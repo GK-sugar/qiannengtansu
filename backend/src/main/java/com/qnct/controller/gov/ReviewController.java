@@ -3,6 +3,7 @@ package com.qnct.controller.gov;
 import com.qnct.common.Result;
 import com.qnct.service.LlmGateway;
 import com.qnct.service.RuleEngineService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -18,21 +19,35 @@ public class ReviewController {
 
     private final RuleEngineService ruleEngine;
     private final LlmGateway llm;
+    private final JdbcTemplate jdbc;
 
-    public ReviewController(RuleEngineService ruleEngine, LlmGateway llm) {
+    public ReviewController(RuleEngineService ruleEngine, LlmGateway llm, JdbcTemplate jdbc) {
         this.ruleEngine = ruleEngine;
         this.llm = llm;
+        this.jdbc = jdbc;
     }
 
     @GetMapping("/tasks")
     public Result<List<Map<String, Object>>> tasks() {
-        return Result.ok(List.of(
-                Map.of("no", "CS-2026-0421", "org", "贵州黔能矿业", "period", "2026-10", "score", 96.2,
-                        "status", "PENDING", "flag", "购电环比 +27.4%"),
-                Map.of("no", "CS-2026-0419", "org", "遵义铝业", "period", "2026-10", "score", 91.4,
-                        "status", "PENDING", "flag", "范围一环比 +18.6%"),
-                Map.of("no", "CS-2026-0417", "org", "贵州磷化集团", "period", "2026-10", "score", 98.8,
-                        "status", "PASSED", "flag", "")));
+        return Result.ok(jdbc.queryForList("""
+                SELECT t.task_no AS no, o.name AS org, o.city,
+                       CASE t.data_type
+                           WHEN 'REPORT' THEN (SELECT r.period FROM carbon_report r WHERE r.id = t.source_biz_id)
+                           WHEN 'PACKAGE' THEN (SELECT p.period FROM data_package p WHERE p.id = t.source_biz_id)
+                           ELSE NULL
+                       END AS period,
+                       NULL AS score,
+                       t.status, t.data_type AS dataType, t.source_biz_id AS sourceBizId,
+                       t.anomaly_count AS anomalyCount, t.rule_hits AS ruleHits,
+                       (SELECT a.alert_desc FROM gov_anomaly_alert a
+                        WHERE a.data_type = t.data_type AND a.data_id = t.source_biz_id
+                        ORDER BY a.create_time DESC LIMIT 1) AS flag,
+                       t.create_time AS createTime
+                FROM gov_review_task t
+                LEFT JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0
+                ORDER BY t.create_time DESC, t.id DESC
+                LIMIT 100
+                """));
     }
 
     /** F6 波动判定：批量指标对比阈值 */

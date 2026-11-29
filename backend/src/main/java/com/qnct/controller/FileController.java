@@ -58,7 +58,7 @@ public class FileController {
         if (toChain) {
             var block = hashChain.append(bizType.toUpperCase(), bizId, name,
                     Map.of("fileId", stored.id(), "fileName", name, "sha256", stored.sha256(), "size", stored.size()),
-                    SecurityUtils.userId(2L));
+                    SecurityUtils.userId());
             m.put("blockSeq", block.getBlockSeq());
             m.put("chainHash", block.getDataHash());
         }

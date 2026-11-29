@@ -5,22 +5,20 @@ import com.qnct.common.PageResult;
 import com.qnct.common.Result;
 import com.qnct.entity.EntActivityData;
 import com.qnct.mapper.EntActivityDataMapper;
-import com.qnct.security.LoginUser;
+import com.qnct.security.SecurityUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qnct.util.IdGen;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
  * 企业端 · 碳数据填报（范围一/二/三活动数据）
- * 正式版走 ent_activity_data 表；库不可用时返回演示记录。
+ * 数据从 ent_activity_data 表按当前登录企业实时读取。
  */
 @RestController
 @RequestMapping("/api/v1/enterprise/energy-data")
@@ -32,50 +30,21 @@ public class EnergyDataController {
         this.mapper = mapper;
     }
 
-    /** 从 SecurityContext 取当前登录企业的 orgId，确保数据隔离 */
+    /** 从有效登录身份取当前企业 orgId；缺失时失败关闭。 */
     private Long currentOrgId() {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof LoginUser lu && lu.getOrgId() != null) {
-            return lu.getOrgId();
-        }
-        return 1001L; // 演示兜底
+        return SecurityUtils.orgId();
     }
 
     @GetMapping("/list")
     public Result<PageResult<EntActivityData>> list(@RequestParam(defaultValue = "1") long page,
                                                     @RequestParam(defaultValue = "10") long size,
                                                     @RequestParam(required = false) String period) {
-        try {
-            var q = new LambdaQueryWrapper<EntActivityData>()
-                    .eq(period != null && !period.isBlank(), EntActivityData::getPeriod, period)
-                    .eq(EntActivityData::getOrgId, currentOrgId())
-                    .orderByDesc(EntActivityData::getCreateTime);
-            return Result.ok(PageResult.of(mapper.selectPage(new Page<>(page, size), q)));
-        } catch (Exception e) {
-            List<EntActivityData> demo = new ArrayList<>();
-            demo.add(row(1L, "2026-10", "ENERGY", "电力（外购）", new BigDecimal("842.6"), "万kWh", "0.5703", "2"));
-            demo.add(row(2L, "2026-10", "ENERGY", "原煤", new BigDecimal("1280.5"), "t", "0.0251", "1"));
-            demo.add(row(3L, "2026-10", "ENERGY", "柴油", new BigDecimal("36.2"), "t", "3.16", "1"));
-            demo.add(row(4L, "2026-10", "TRANSPORT", "公路运输", new BigDecimal("58640"), "t·km", "0.078", "3"));
-            return Result.ok(PageResult.of(demo, demo.size(), page, size));
-        }
-    }
-
-    private EntActivityData row(Long id, String period, String type, String name, BigDecimal q, String unit, String factor, String scope) {
-        EntActivityData d = new EntActivityData();
-        d.setId(id);
-        d.setOrgId(1001L);
-        d.setPeriod(period);
-        d.setPeriodType("MONTH");
-        d.setActivityType(type);
-        d.setActivityName(name);
-        d.setQuantity(q);
-        d.setUnit(unit);
-        d.setFactorValue(new BigDecimal(factor));
-        d.setScope(scope);
-        d.setDataStatus("DRAFT");
-        d.setCreateTime(LocalDateTime.now());
-        return d;
+        Long orgId = currentOrgId();
+        var q = new LambdaQueryWrapper<EntActivityData>()
+                .eq(period != null && !period.isBlank(), EntActivityData::getPeriod, period)
+                .eq(EntActivityData::getOrgId, orgId)
+                .orderByDesc(EntActivityData::getCreateTime);
+        return Result.ok(PageResult.of(mapper.selectPage(new Page<>(page, size), q)));
     }
 
     /** 保存活动数据 —— 校验必填字段、写入 orgId、异常向上抛出 */
@@ -93,7 +62,8 @@ public class EnergyDataController {
         }
 
         // 数据隔离：强制写入当前企业 orgId，前端伪造也无效
-        data.setOrgId(currentOrgId());
+        Long orgId = currentOrgId();
+        data.setOrgId(orgId);
         data.setDataStatus(data.getDataStatus() == null ? "DRAFT" : data.getDataStatus());
         // period_type 为库表必填，按月填报缺省补 MONTH
         if (data.getPeriodType() == null || data.getPeriodType().isBlank()) {
@@ -110,7 +80,7 @@ public class EnergyDataController {
             } else {
                 // 更新时也强制锁死 orgId，防止跨企业篡改
                 EntActivityData existing = mapper.selectById(data.getId());
-                if (existing != null && !existing.getOrgId().equals(currentOrgId())) {
+                if (existing != null && !existing.getOrgId().equals(orgId)) {
                     throw new BizException(403, "无权修改其他企业的数据");
                 }
                 data.setUpdateTime(LocalDateTime.now());
@@ -132,12 +102,13 @@ public class EnergyDataController {
     /** 提交活动数据 —— 状态改为 SUBMITTED，返回后续核算引用 */
     @PostMapping("/submit/{id}")
     public Result<Map<String, Object>> submit(@PathVariable Long id) {
+        Long orgId = currentOrgId();
         try {
             EntActivityData existing = mapper.selectById(id);
             if (existing == null) {
                 return Result.fail(404, "活动数据不存在");
             }
-            if (!existing.getOrgId().equals(currentOrgId())) {
+            if (!existing.getOrgId().equals(orgId)) {
                 return Result.fail(403, "无权操作其他企业的数据");
             }
             existing.setDataStatus("SUBMITTED");

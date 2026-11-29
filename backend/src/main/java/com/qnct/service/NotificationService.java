@@ -12,12 +12,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
  * 站内通知中心：统一承接审批退回、核查派发/完成、因子生效、整改提交、授信申请等事件。
- * 表不可用时降级为演示通知列表，保证前端不白屏。
+ * 列表与未读数仅来自 sys_notification，不构造演示通知。
  */
 @Slf4j
 @Service
@@ -74,7 +73,8 @@ public class NotificationService {
                             .orderByDesc(SysNotification::getCreateTime));
             return PageResult.of(p);
         } catch (Exception e) {
-            return demoPage(page, size, unreadOnly);
+            log.warn("站内通知列表读取失败（{}）：{}", userId, e.getMessage());
+            return PageResult.of(List.of(), 0, page, size);
         }
     }
 
@@ -85,7 +85,8 @@ public class NotificationService {
                     .eq(SysNotification::getReadFlag, 0));
             return n == null ? 0 : n;
         } catch (Exception e) {
-            return 2;
+            log.warn("站内通知未读数读取失败（{}）：{}", userId, e.getMessage());
+            return 0;
         }
     }
 
@@ -116,29 +117,4 @@ public class NotificationService {
         }
     }
 
-    private PageResult<SysNotification> demoPage(long page, long size, boolean unreadOnly) {
-        List<SysNotification> demo = new ArrayList<>();
-        demo.add(demo("INSPECTION", "线下核查任务待接收", "任务 HC-2026-0018 已派发至你，请按时到现场打卡并拍照留痕。", 0, "2026-11-27 09:12:00"));
-        demo.add(demo("REVIEW", "月度核算被退回", "2026-10 范围二购电活动数据缺少发票佐证，请补充后重新提交。", 0, "2026-11-26 16:40:00"));
-        demo.add(demo("FACTOR", "因子版本已生效", "西南电网电力排放因子 V3.3 已审核生效，新填报将按新版本计算。", 1, "2026-11-25 11:05:00"));
-        demo.add(demo("PASSPORT", "碳足迹护照已签发", "护照 QN-PP-2026-0041 已完成终审签发，可下载防伪二维码。", 1, "2026-11-24 18:20:00"));
-        if (unreadOnly) {
-            demo.removeIf(n -> n.getReadFlag() != 0);
-        }
-        long total = demo.size();
-        long from = Math.min((page - 1) * size, total);
-        long to = Math.min(from + size, total);
-        return PageResult.of(new ArrayList<>(demo.subList((int) from, (int) to)), total, page, size);
-    }
-
-    private SysNotification demo(String biz, String title, String content, int read, String time) {
-        SysNotification n = new SysNotification();
-        n.setUserId(4L);
-        n.setBizType(biz);
-        n.setTitle(title);
-        n.setContent(content);
-        n.setReadFlag(read);
-        n.setCreateTime(LocalDateTime.parse(time.replace(' ', 'T')));
-        return n;
-    }
 }

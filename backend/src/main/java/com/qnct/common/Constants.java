@@ -9,13 +9,6 @@ public final class Constants {
 
     private Constants() {}
 
-    /** 演示账号口令（开发期固定；生产必须迁移到 sys_user + BCrypt） */
-    public static final String DEV_ADMIN_PWD = "admin888";
-    public static final String DEV_GOV_PWD = "gov888";
-    public static final String DEV_AGENCY_PWD = "agency888";
-    public static final String DEV_ENT_PWD = "ent888";
-    public static final String DEV_NATIONAL_PWD = "nat888";
-
     /** 角色键（前端 auth store 同构） */
     public static final String ROLE_ADMIN = "admin";
     public static final String ROLE_GOV = "gov";

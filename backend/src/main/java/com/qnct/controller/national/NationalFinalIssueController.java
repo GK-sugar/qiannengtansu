@@ -33,27 +33,21 @@ public class NationalFinalIssueController {
         this.passportService = passportService;
     }
 
-    /** 待终审清单（数据库优先，缺表或暂无数据时返回演示数据） */
+    /** 待终审清单：仅返回 nat_final_issue 中真实待终审记录。 */
     @GetMapping("/pending")
     public Result<List<Map<String, Object>>> pending() {
         List<Map<String, Object>> out = new ArrayList<>();
         try {
             List<NatFinalIssue> rows = finalIssueMapper.selectList(
                     new QueryWrapper<NatFinalIssue>().eq("status", "PENDING").orderByDesc("create_time"));
-            if (rows != null && !rows.isEmpty()) {
+            if (rows != null) {
                 for (NatFinalIssue r : rows) {
                     out.add(toRow(r));
                 }
-                return Result.ok(out);
             }
         } catch (Exception ignored) {
+            // 查询失败时返回真实空列表，不再用演示申请兜底。
         }
-        out.add(demo("SQ-2026-0041", "贵州黔能矿业有限责任公司", "2026-Q3", "精煤（洗选产品）",
-                "ISO 14067 / CBAM", "3842.75", "0.1842", "PASSED"));
-        out.add(demo("SQ-2026-0038", "贵州中伟新能源材料有限公司", "2026-09", "磷酸铁锂正极材料",
-                "EU Battery", "1286.40", "1.2080", "PASSED"));
-        out.add(demo("SQ-2026-0045", "贵州磷化集团有限责任公司", "2026-09", "磷酸二铵",
-                "CBAM", "7640.20", "0.9400", "REJECTED"));
         return Result.ok(out);
     }
 
@@ -126,49 +120,22 @@ public class NationalFinalIssueController {
         return Result.ok(result);
     }
 
-    /** 已签发护照列表 */
+    /** 已签发护照列表：仅返回 nat_final_issue 中真实签发记录。 */
     @GetMapping("/issued")
     public Result<List<Map<String, Object>>> issued() {
         List<Map<String, Object>> out = new ArrayList<>();
         try {
             List<NatFinalIssue> rows = finalIssueMapper.selectList(
                     new QueryWrapper<NatFinalIssue>().eq("status", "APPROVED").orderByDesc("issue_time"));
-            if (rows != null && !rows.isEmpty()) {
+            if (rows != null) {
                 for (NatFinalIssue r : rows) {
                     out.add(toRow(r));
                 }
-                return Result.ok(out);
             }
         } catch (Exception ignored) {
-        }
-        out.add(demo("SQ-2026-0008", "贵州黔能矿业有限责任公司", "2026-09", "精煤（洗选产品）",
-                "ISO 14067 / CBAM", "3619.12", "0.1810", "PASSED"));
-        out.add(demo("SQ-2026-0006", "贵州中伟新能源材料有限公司", "2026-08", "磷酸铁锂正极材料",
-                "EU Battery", "1210.55", "1.1860", "PASSED"));
-        for (Map<String, Object> m : out) {
-            m.put("status", "APPROVED");
-            m.put("passportNo", "QN-PP-2026-" + String.format("%04d", 5000 + out.indexOf(m)));
-            m.put("hashChainSeq", 94120L + out.indexOf(m));
+            // 查询失败时返回真实空列表，不再生成演示护照号或区块号。
         }
         return Result.ok(out);
-    }
-
-    private Map<String, Object> demo(String no, String ent, String period, String product,
-                                     String standard, String co2e, String intensity, String conclusion) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("applicationNo", no);
-        m.put("entName", ent);
-        m.put("period", period);
-        m.put("productName", product);
-        m.put("standard", standard);
-        m.put("totalCo2e", co2e);
-        m.put("intensity", intensity + " tCO2e/t");
-        m.put("agencyConclusion", conclusion);
-        m.put("status", "PENDING");
-        m.put("passportNo", null);
-        m.put("hashChainSeq", null);
-        m.put("createTime", "2026-11-" + (10 + (no.length() % 15)));
-        return m;
     }
 
     private Map<String, Object> toRow(NatFinalIssue r) {

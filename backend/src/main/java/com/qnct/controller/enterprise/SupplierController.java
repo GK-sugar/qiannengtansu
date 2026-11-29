@@ -42,22 +42,15 @@ public class SupplierController {
 
     @GetMapping("/suppliers")
     public Result<List<Map<String, Object>>> suppliers() {
-        Long orgId = SecurityUtils.orgId(1001L);
-        try {
-            List<ScSupplier> rows = supplierMapper.selectList(new LambdaQueryWrapper<ScSupplier>()
-                    .eq(ScSupplier::getOrgId, orgId)
-                    .orderByDesc(ScSupplier::getCreateTime));
-            if (rows.isEmpty()) {
-                return Result.ok(demoSuppliers());
-            }
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (ScSupplier s : rows) {
-                out.add(supplierView(s));
-            }
-            return Result.ok(out);
-        } catch (Exception e) {
-            return Result.ok(demoSuppliers());
+        Long orgId = SecurityUtils.orgId();
+        List<ScSupplier> rows = supplierMapper.selectList(new LambdaQueryWrapper<ScSupplier>()
+                .eq(ScSupplier::getOrgId, orgId)
+                .orderByDesc(ScSupplier::getCreateTime));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (ScSupplier s : rows) {
+            out.add(supplierView(s));
         }
+        return Result.ok(out);
     }
 
     @PostMapping("/suppliers")
@@ -67,7 +60,7 @@ public class SupplierController {
             throw new BizException("供应商名称不能为空");
         }
         ScSupplier s = new ScSupplier();
-        s.setOrgId(SecurityUtils.orgId(1001L));
+        s.setOrgId(SecurityUtils.orgId());
         s.setPartnerType(str(body.get("partnerType"), "SUPPLIER"));
         s.setName(name);
         s.setCreditCode(str(body.get("creditCode"), str(body.get("cert"), null)));
@@ -88,7 +81,7 @@ public class SupplierController {
 
     @GetMapping("/flows")
     public Result<List<Map<String, Object>>> flows() {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         try {
             List<ScMaterialFlow> rows = flowMapper.selectList(new LambdaQueryWrapper<ScMaterialFlow>()
                     .eq(ScMaterialFlow::getOrgId, orgId)
@@ -126,7 +119,7 @@ public class SupplierController {
             throw new BizException("物料名称不能为空");
         }
         ScMaterialFlow f = new ScMaterialFlow();
-        f.setOrgId(SecurityUtils.orgId(1001L));
+        f.setOrgId(SecurityUtils.orgId());
         f.setPartnerId(lng(body.get("partnerId"), 1L));
         f.setFlowType(str(body.get("flowType"), "IN"));
         f.setMaterialName(material);
@@ -149,9 +142,10 @@ public class SupplierController {
 
     @GetMapping("/tasks")
     public Result<List<ScCollabTask>> tasks() {
+        Long orgId = SecurityUtils.orgId();
         try {
             return Result.ok(taskMapper.selectList(new LambdaQueryWrapper<ScCollabTask>()
-                    .eq(ScCollabTask::getOrgId, SecurityUtils.orgId(1001L))
+                    .eq(ScCollabTask::getOrgId, orgId)
                     .orderByDesc(ScCollabTask::getCreateTime)));
         } catch (Exception e) {
             return Result.ok(List.of());
@@ -161,7 +155,7 @@ public class SupplierController {
     @PostMapping("/tasks")
     public Result<Map<String, Object>> addTask(@RequestBody Map<String, Object> body) {
         ScCollabTask t = new ScCollabTask();
-        t.setOrgId(SecurityUtils.orgId(1001L));
+        t.setOrgId(SecurityUtils.orgId());
         t.setPartnerId(lng(body.get("partnerId"), null));
         t.setTaskType(str(body.get("taskType"), "DATA_COLLECT"));
         t.setTitle(str(body.get("title"), "供应链数据收集"));
@@ -192,13 +186,6 @@ public class SupplierController {
         m.put("status", "ENABLED".equals(s.getStatus()) ? "合作中" : "停用");
         m.put("statusCode", s.getStatus());
         return m;
-    }
-
-    private List<Map<String, Object>> demoSuppliers() {
-        return List.of(
-                Map.of("name", "贵州盘江供应链有限公司", "type", "供应商", "scope", "原煤", "status", "合作中", "region", "六盘水"),
-                Map.of("name", "南方电网贵州分公司", "type", "供应商", "scope", "电力", "status", "合作中", "region", "贵阳"),
-                Map.of("name", "贵州公路运输集团", "type", "供应商", "scope", "公路运输", "status", "合作中", "region", "贵阳"));
     }
 
     private static String str(Object o, String def) {

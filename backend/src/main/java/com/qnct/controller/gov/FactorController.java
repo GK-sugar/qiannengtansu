@@ -11,7 +11,6 @@ import com.qnct.security.SecurityUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -39,25 +38,17 @@ public class FactorController {
 
     @GetMapping
     public Result<List<EmissionFactor>> list() {
-        try {
-            return Result.ok(mapper.selectList(new LambdaQueryWrapper<EmissionFactor>()
-                    .orderByDesc(EmissionFactor::getCreateTime)));
-        } catch (Exception e) {
-            return Result.ok(List.of(demo()));
-        }
+        return Result.ok(mapper.selectList(new LambdaQueryWrapper<EmissionFactor>()
+                .orderByDesc(EmissionFactor::getCreateTime)));
     }
 
     /** 指定因子编码的全部版本（含历史 ARCHIVED） */
     @GetMapping("/versions")
     public Result<List<EmissionFactor>> versions(@RequestParam String factorCode) {
-        try {
-            List<EmissionFactor> rows = mapper.selectList(new LambdaQueryWrapper<EmissionFactor>()
-                    .eq(EmissionFactor::getFactorCode, factorCode)
-                    .orderByDesc(EmissionFactor::getCreateTime));
-            return Result.ok(rows.isEmpty() ? List.of(demo()) : rows);
-        } catch (Exception e) {
-            return Result.ok(List.of(demo()));
-        }
+        List<EmissionFactor> rows = mapper.selectList(new LambdaQueryWrapper<EmissionFactor>()
+                .eq(EmissionFactor::getFactorCode, factorCode)
+                .orderByDesc(EmissionFactor::getCreateTime));
+        return Result.ok(rows);
     }
 
     @PostMapping
@@ -66,13 +57,14 @@ public class FactorController {
         factor.setStatus(factor.getStatus() == null ? "PENDING" : factor.getStatus());
         factor.setCreateTime(now);
         factor.setUpdateTime(now);
+        Long auditBy = "EFFECTIVE".equals(factor.getStatus()) ? SecurityUtils.userId() : null;
         try {
             if (factor.getVersion() == null || factor.getVersion().isBlank()) {
                 factor.setVersion(nextVersion(factor.getFactorCode()));
             }
             if ("EFFECTIVE".equals(factor.getStatus())) {
                 archiveOthers(factor.getFactorCode(), null);
-                factor.setAuditBy(SecurityUtils.userId(2L));
+                factor.setAuditBy(auditBy);
                 factor.setAuditTime(now);
             }
             mapper.insert(factor);
@@ -89,7 +81,7 @@ public class FactorController {
         EmissionFactor target = require(id);
         archiveOthers(target.getFactorCode(), target.getId());
         target.setStatus("EFFECTIVE");
-        target.setAuditBy(SecurityUtils.userId(2L));
+        target.setAuditBy(SecurityUtils.userId());
         target.setAuditTime(LocalDateTime.now());
         target.setUpdateTime(LocalDateTime.now());
         mapper.updateById(target);
@@ -121,7 +113,7 @@ public class FactorController {
         }
         archiveOthers(previous.getFactorCode(), previous.getId());
         previous.setStatus("EFFECTIVE");
-        previous.setAuditBy(SecurityUtils.userId(2L));
+        previous.setAuditBy(SecurityUtils.userId());
         previous.setAuditTime(LocalDateTime.now());
         previous.setUpdateTime(LocalDateTime.now());
         mapper.updateById(previous);
@@ -178,24 +170,5 @@ public class FactorController {
         } catch (Exception ignored) {
         }
         return "V" + major + "." + (minor + 1);
-    }
-
-    private EmissionFactor demo() {
-        EmissionFactor f = new EmissionFactor();
-        f.setId(1L);
-        f.setFactorCode("E-GRID-SC");
-        f.setFactorName("西南电网电力排放因子");
-        f.setCategory("ENERGY");
-        f.setFactorValue(new BigDecimal("0.5703"));
-        f.setUnit("kgCO2e/kWh");
-        f.setScope("2");
-        f.setFactorYear(2025);
-        f.setGeoScope("PROVINCE_GZ");
-        f.setVersion("V3.2");
-        f.setSourceOrg("生态环境部/省级实测");
-        f.setStatus("EFFECTIVE");
-        f.setAuditTime(LocalDateTime.now());
-        f.setCreateTime(LocalDateTime.now());
-        return f;
     }
 }
