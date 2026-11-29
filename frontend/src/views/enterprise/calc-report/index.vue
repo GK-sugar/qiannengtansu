@@ -89,7 +89,7 @@
       </div>
       <template #footer>
         <el-button @click="reportVisible = false">关闭</el-button>
-        <el-button type="primary" @click="downloadReport">下载 PDF / 存证</el-button>
+        <el-button type="primary" :loading="reportDownloading" @click="downloadReport">生成并下载报告 / 存证</el-button>
       </template>
     </el-dialog>
   </div>
@@ -103,12 +103,15 @@ import StatCard from '@/components/StatCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { formulaHint } from '@/utils/formulas'
 import { sha256Hex } from '@/utils/hash'
+import request from '@/utils/request'
+import { downloadFileById } from '@/utils/file'
 
 const auth = useAuthStore()
 const month = ref('2026-10')
 const months = ['2026-10', '2026-09', '2026-08']
 const unit = ref('t')
 const reportVisible = ref(false)
+const reportDownloading = ref(false)
 const barRef = ref<HTMLElement>()
 const pieRef = ref<HTMLElement>()
 let barChart: echarts.ECharts | null = null
@@ -191,9 +194,21 @@ const resize = () => { barChart?.resize(); pieChart?.resize() }
 onMounted(() => { renderCharts(); window.addEventListener('resize', resize); void refreshHash() })
 onBeforeUnmount(() => { window.removeEventListener('resize', resize); barChart?.dispose(); pieChart?.dispose() })
 
-function downloadReport() {
-  ElMessage.success('报告已生成：QN-R-202610-031.pdf，并写入哈希链存证（F10）')
-  reportVisible.value = false
+async function downloadReport() {
+  reportDownloading.value = true
+  try {
+    const r: any = await request.post('/v1/enterprise/report/download', { period: month.value })
+    if (r?.code === 0 && r.data?.fileId) {
+      await downloadFileById(r.data.fileId, r.data.name)
+      ElMessage.success(`报告已落盘下载（区块 #${r.data.blockSeq} · SHA-256 ${String(r.data.sha256).slice(0, 12)}…），浏览器打开后可「打印 → 另存为 PDF」`)
+      reportVisible.value = false
+      void refreshHash()
+    }
+  } catch {
+    /* 错误提示由拦截器统一弹出 */
+  } finally {
+    reportDownloading.value = false
+  }
 }
 
 function exportDetail() {

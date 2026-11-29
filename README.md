@@ -6,13 +6,13 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - 配套文档：《黔能碳溯_功能清单与需求分析.pdf》（全量功能 + 需求分析）、《黔能碳溯_功能差距清单.pdf》（只列差额）
-- 数据库设计：`sql/init.sql`（52 张表全量 DDL + 演示数据）
+- 数据库设计：`sql/init.sql`（58 张表全量 DDL + 基础演示数据），增量补丁见 `sql/patch_2026-11-29_*.sql`
 
 ## 功能概览
 
 系统按角色隔离功能入口，五端 + 一个公开验真页：
 
-- **企业端**（煤矿 / 新能源材料工厂，11 页）：碳数据填报（按范围一/二/三存储）、化验单识别（多模态读图抽出灰分/硫分/低位发热量等字段，人工确认后入库）、碳排核算与报告（F1~F5 汇总，ECharts 饼/柱/趋势图，**国标 / 行标 / 团标切换全页联动重算**，一键生成可下载报告并写哈希链）、AI 碳管家（带企业上下文的流式问答）、护照申请（状态机：填报 → 省审 → 复核 → 终审 → 发证）、供应链协同、物流追踪（高德真实底图绘轨迹，未配 Key 自动切 Canvas 自绘，F4 折算范围三排放）、绿色金融（信誉分雷达图 + 预授信额度）、出海数据包（按 CBAM 模板拼装 Excel）、整改计划与预算（AI 生成整改措施 + 分项预算，含 10% 预备费）、数据看板。
+- **企业端**（煤矿 / 新能源材料工厂，15 页）：碳数据填报（按范围一/二/三存储）、化验单识别（多模态读图抽出灰分/硫分/低位发热量等字段，人工确认后入库）、碳排核算与报告（F1~F5 汇总，ECharts 饼/柱/趋势图，**国标 / 行标 / 团标切换全页联动重算**，一键生成可下载报告并写哈希链）、AI 碳管家（带企业上下文的流式问答）、护照申请（状态机：填报 → 省审 → 复核 → 终审 → 发证）、供应链协同、物流追踪（高德真实底图绘轨迹，未配 Key 自动切 Canvas 自绘，F4 折算范围三排放）、绿色金融（信誉分雷达图 + 预授信额度）、出海数据包（按 CBAM 模板拼装 Excel）、整改计划与预算（AI 生成整改措施 + 分项预算，含 10% 预备费）、瓦斯与合规（GB 21522）、CBAM 正式期申报、碳账户与履约、产品碳足迹与 EPD、数据看板。
 - **省厅监管端**（6 页 + 移动执法 H5）：态势感知大屏（贵州 GeoJSON 热力图 F12、滚动数字、行业排行）、智能初审台（与历史/行业基准比对，异常标红 + 预警原因 F6）、核查派单、因子库管理（省级因子版本）、电子签章（盖章叠审批单）、移动执法 H5（GPS 定位校验是否在企业范围内，打卡 F9）。
 - **第三方核查机构端**（国际合规复核，3 页）：出海数据包接收与下载、国际标准复核（核对方法学/因子/边界，通过或退回）、复核结论提交（推送国家级终审）。
 - **国家级审批部门端**（终审发证，5 页）：终审与发证中心（护照编号 → 哈希链 F10 → 防伪二维码 F11）、跨国互认监控（海外扫码回流趋势/来源国 Top5/异常令牌预警）、宏观预测驾驶舱（全国排放历史回放 + 2030 情景内生外推 + 省域排行 + 达峰结论）、国际关税预警（欧盟 CBAM 规则库与影响测算 F13）、企业黑名单通报（跨省通报、权限冻结/解除、留痕审计）。
@@ -58,9 +58,9 @@
 │  ├─ .env                          真实密钥（DASHSCOPE_API_KEY 等，已被 Git 忽略）
 │  └─ src/main/
 │     ├─ java/com/qnct/
-│     │  ├─ controller/             31 个控制器、112 个接口（五端 + 公开）
+│     │  ├─ controller/             36 个控制器、131 个接口（五端 + 公开）
 │     │  ├─ service/                业务服务（核算引擎 / 哈希链 / AI 网关 / 视觉网关 / 降级）
-│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（52 张表）
+│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（58 张表）
 │     │  ├─ config/                 SecurityConfig（JWT + URL 角色隔离 + SSE ASYNC 放行）
 │     │  ├─ security/               JwtAuthFilter / LoginUser
 │     │  └─ common/ task/ util/     统一响应体 / 定时采集 / 工具
@@ -74,16 +74,16 @@
 │  ├─ package.json  vite.config.ts  /api 代理到 8082
 │  ├─ .env.development / .env.production   VITE_USE_MOCK / VITE_AMAP_JS_KEY
 │  └─ src/
-│     ├─ views/                     35 个页面（企业 11 + 省厅 7 + 核查 3 + 国家 5 + 超管 5 + 公共/通用 4）
+│     ├─ views/                     40 个页面（企业 15 + 省厅 8 + 核查 3 + 国家 5 + 超管 5 + 公共/通用 4）
 │     ├─ components/ layout/        StatCard / EmptyState / 主布局
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ sql/init.sql                     MySQL 8 全量 DDL（52 表）+ 演示数据
+├─ sql/init.sql                     MySQL 8 全量 DDL（58 表）+ 基础演示数据
 ├─ 黔能碳溯_功能清单与需求分析.pdf   全量功能 + 需求分析
 ├─ 黔能碳溯_功能差距清单.pdf         只列差额
 ├─ deploy/                          docker-compose.yml + nginx.conf + .env.example
-├─ scripts/                         gen-assets.mjs（素材生成）/ start-backend.ps1
+├─ scripts/                         gen-assets.mjs / build-backend.ps1 / start-backend.ps1
 └─ README.md
 ```
 
@@ -97,11 +97,15 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 
 ### 1. 初始化数据库
 
-```bash
-mysql -uroot -p --default-character-set=utf8mb4 < sql/init.sql
+```powershell
+# 按顺序执行：全量结构 → 增量列/字典 → 6 张新表 → 演示数据
+Get-Content -Raw -Encoding UTF8 sql\init.sql | mysql -uroot -p --default-character-set=utf8mb4
+Get-Content -Raw -Encoding UTF8 sql\patch_2026-11-29_quickwins.sql | mysql -uroot -p --default-character-set=utf8mb4
+Get-Content -Raw -Encoding UTF8 sql\patch_2026-11-29_phase23.sql | mysql -uroot -p --default-character-set=utf8mb4
+Get-Content -Raw -Encoding UTF8 sql\seed_demo_data_2026-11-29.sql | mysql -uroot -p --default-character-set=utf8mb4
 ```
 
-`init.sql` 建 `qnct` 库、52 张表并写入演示数据（含整改事项 / 审计日志 / 哈希链）。**不建库也能启动**，系统全站演示数据兜底。
+`init.sql` 建 `qnct` 库、58 张表并写入基础演示数据；后三个脚本补齐增量字段、6 张新表和瓦斯/CBAM/碳账户/足迹/核查演示数据。**不建库也能启动**，旧模块走演示数据兜底；新模块缺少上述表时会返回空数据，需先执行补丁。
 
 ### 2. 配置密钥（可选，不填走降级）
 
@@ -117,12 +121,22 @@ cp deploy/.env.example backend/.env
 
 ### 3. 启动后端
 
-```bash
+```powershell
+# 一键构建（脚本自动选择 JDK 17）
+powershell -ExecutionPolicy Bypass -File scripts\build-backend.ps1
+
+# 启动（脚本自动使用 JDK 17 的 java）
+powershell -ExecutionPolicy Bypass -File scripts\start-backend.ps1
+```
+
+手动构建/启动：
+
+```powershell
+$env:JAVA_HOME = 'D:\jdk\temurin-17\jdk-17.0.20.1+1'
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
 cd backend
-# Windows 显式指定 Temurin17，不要用系统默认 JDK
-export JAVA_HOME='D:\jdk\temurin-17\jdk-17.0.20.1+1'
-mvn -DskipTests package          # → target/qnct-backend.jar
-java -jar target/qnct-backend.jar
+mvn -DskipTests package          # → target\qnct-backend.jar
+& "$env:JAVA_HOME\bin\java.exe" -jar target\qnct-backend.jar
 ```
 
 或直接在 IDEA 运行 `com.qnct.QnctApplication`（`application.yml` 已配 `spring.config.import` 自动读取 `backend/.env`，无需手动配环境变量）。服务：http://127.0.0.1:8082 ，健康检查 `/actuator/health`。
@@ -143,9 +157,12 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `sql/init.sql` | 建库建表（52 张表）+ 演示数据 | 首次初始化或重置时执行 |
+| `sql/init.sql` | 建库建表（58 张表）+ 基础演示数据 | 首次初始化或重置时执行 |
+| `sql/patch_2026-11-29_quickwins.sql` | 因子年度/地域、煤质/GB21522/CBAM 字典 | 已有库升级时执行 |
+| `sql/patch_2026-11-29_phase23.sql` | 瓦斯/CBAM/碳账户/足迹/核查 6 张新表 | 已有库升级时执行 |
+| `sql/seed_demo_data_2026-11-29.sql` | 补齐 2026 演示数据 | 演示环境可选执行 |
 
-52 张表按域划分：系统域 `sys_*`（组织/用户/角色/权限/字典/配置/通知/文件/审计/哈希链/服务器指标/接口调用/验真日志）、企业域 `ent_*`（产品/设施/活动数据/物流/整改事项/整改预算）、化验 `lab_report*`、供应链 `sc_*`、因子 `emission_factor`、核算 `carbon_*`、数据包 `data_package*`、护照 `passport_application` / `carbon_passport`、AI `ai_*` / `ocr_task`、省厅 `gov_*`、核查 `agency_review`、金融 `fin_*`、国家级 `nat_*`。
+58 张表按域划分：系统域 `sys_*`（组织/用户/角色/权限/字典/配置/通知/文件/审计/哈希链/服务器指标/接口调用/验真日志）、企业域 `ent_*`（产品/设施/活动数据/物流/整改事项/整改预算/瓦斯台账/CBAM 设施与申报/碳账户/产品足迹）、化验 `lab_report*`、供应链 `sc_*`、因子 `emission_factor`、核算 `carbon_*`、数据包 `data_package*`、护照 `passport_application` / `carbon_passport`、AI `ai_*` / `ocr_task`、省厅 `gov_*`（含核查发现项）、核查 `agency_review`、金融 `fin_*`、国家级 `nat_*`。
 
 ## 演示账号
 
@@ -199,43 +216,49 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 - **F10 哈希链防篡改**：`h_i = SHA256(h_{i−1} ‖ data_i ‖ salt)`，链式牵制，任意篡改整链断裂。
 - **F11 护照验真签名**：`token = SHA256(passport_no + ":" + site_salt)` 取前 16 位，二维码防伪。
 - **F12 大屏热力分级**：市州排放 ÷ 全省总量映射五级着色（ECharts GeoJSON + visualMap）。
-- **F13 CBAM 关税影响**：`影响额 ≈ Q出口 × I产品 × (1 − f免费配额) × R税率`，EU ETS 基准 71.50 €/tCO₂e。
+- **F13 CBAM 关税影响**：`影响额 ≈ Q出口 × I产品 × (1 − CBAM 因子) × EUA 参考价`，EUA 参考价按 87.27 €/tCO₂e（2026-11-19）配置，CBAM 因子按欧盟年度表 2026 年 97.5% → 2034 年 0。
 
 ## API 一览
 
-共 **31 个控制器、112 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
+共 **36 个控制器、131 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
 
 | 端 | 控制器 | 前缀 | 接口数 | 主要职责 |
 | --- | --- | --- | --- | --- |
 | 认证 / 公开 | AuthController | `/auth` | 3 | 登录 / 验证码 / 当前用户 |
 | 认证 / 公开 | PublicController | `/public` | 3 | 扫码验真（免登录） |
+| 通用 | NotificationController | `/notify` | 4 | 站内通知列表 / 未读数 / 已读 |
 | 企业端 | EnergyDataController | `/enterprise/energy-data` | 3 | 碳数据填报 |
 | 企业端 | LabVisionController | `/enterprise/lab-report` | 2 | 化验单多模态识别 / 确认入库 |
 | 企业端 | CarbonCalcController | `/enterprise/calc` | 2 | 碳排核算 |
 | 企业端 | ReportController | `/enterprise/report` | 2 | 核算报告生成 / 存证 |
 | 企业端 | AiController | `/enterprise/ai` | 1 | AI 碳管家流式问答（SSE） |
-| 企业端 | PassportController | `/enterprise/passport` | 2 | 护照申请状态机 |
-| 企业端 | SupplierController | `/enterprise/supply` | 3 | 供应链协同 |
-| 企业端 | LogisticsController | `/enterprise/logistics` | 3 | 物流轨迹 / 里程 / F4 |
-| 企业端 | FinanceController | `/enterprise/finance` | 2 | 绿色金融信誉分 / 授信 |
+| 企业端 | PassportController | `/enterprise/passport` | 3 | 护照申请状态机 |
+| 企业端 | SupplierController | `/enterprise/supply` | 6 | 供应链协同 |
+| 企业端 | LogisticsController | `/enterprise/logistics` | 4 | 物流轨迹 / 里程 / F4 |
+| 企业端 | FinanceController | `/enterprise/finance` | 3 | 绿色金融信誉分 / 授信 |
 | 企业端 | PackageController | `/enterprise/package` | 2 | 出海数据包（CBAM） |
 | 企业端 | RectifyController | `/enterprise/rectify` | 4 | 整改计划 / 预算预估 / 提交 |
+| 企业端 | VamController | `/enterprise/vam` | 3 | 瓦斯台账 / GB 21522 合规 |
+| 企业端 | CarbonAccountController | `/enterprise/carbon-account` | 2 | 企业碳账户 / 碳市场履约 |
+| 企业端 | ProductFootprintController | `/enterprise/product-footprint` | 3 | 产品碳足迹 / EPD |
+| 企业端 | CbamController | `/enterprise/cbam` | 5 | CBAM 设施注册 / 年度申报 |
 | 省厅端 | ScreenController | `/gov/screen` | 4 | 态势大屏 |
 | 省厅端 | ReviewController | `/gov/review` | 4 | 智能初审 / 预警 |
-| 省厅端 | InspectionController | `/gov/inspection` | 2 | 核查派单 |
+| 省厅端 | InspectionController | `/gov/inspection` | 8 | 核查派单 / 打卡 / 归档 |
 | 省厅端 | CheckinController | `/gov/checkin` | 1 | 移动执法 GPS 打卡 |
-| 省厅端 | FactorController | `/gov/factors` | 2 | 省级因子库管理 |
+| 省厅端 | FactorController | `/gov/factors` | 5 | 省级因子库管理 |
 | 省厅端 | SealController | `/gov/seal` | 1 | 电子签章 |
+| 省厅端 | GovVerificationController | `/gov/verification` | 5 | 核查工作台 / 发现项 / 整改 |
 | 核查机构端 | AgencyPackageController | `/agency/packages` | 2 | 数据包接收 / 下载 |
 | 核查机构端 | AgencyReviewController | `/agency/review` | 3 | 国际标准复核 / 结论提交 |
 | 国家级端 | NationalFinalIssueController | `/national/issuance` | 3 | 终审发证 / 哈希链 / 二维码 |
-| 国家级端 | NationalMonitorController | `/national/monitor` | 3 | 跨国互认监控 |
+| 国家级端 | NationalMonitorController | `/national/monitor` | 5 | 跨国互认监控 |
 | 国家级端 | NationalForecastController | `/national/forecast` | 2 | 宏观预测驾驶舱 |
 | 国家级端 | NationalTariffController | `/national/tariff` | 3 | 国际关税预警（CBAM） |
 | 国家级端 | NationalBlacklistController | `/national/blacklist` | 4 | 企业黑名单通报 |
 | 超管端 | RbacController | `/admin/rbac` | 7 | 用户 / 角色 / 菜单 / 四级隔离 |
 | 超管端 | AuditCenterController | `/admin/audit-center` | 5 | 操作审计 / 快照比对 / 验链 |
-| 超管端 | DictController | `/admin/dict` | 8 | 数据字典 / 基础配置 |
+| 超管端 | DictController | `/admin/dict` | 9 | 数据字典 / 基础配置 |
 | 超管端 | MonitorController | `/admin/monitor` | 5 | 系统运行 / 接口监控 |
 
 统一响应体：`{ code, msg, data }`，`code=0` 成功；错误码：401 未登录 / Token 过期、403 越权、400 参数/业务校验、500 服务器异常。SSE/异步 dispatch 已放行二次鉴权，避免流式回答中途被截断。
@@ -244,7 +267,8 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 ```bash
 # 后端打包
-cd backend && mvn clean package -DskipTests
+# 后端构建（脚本自动选择 JDK 17）
+powershell -ExecutionPolicy Bypass -File scripts\build-backend.ps1
 
 # 前端构建
 cd frontend && npm run build      # 产物 frontend/dist
@@ -257,16 +281,17 @@ docker compose --env-file .env up -d --build
 
 - 访问 http://localhost/ （Nginx 托管 `frontend/dist` + `/api` 反代后端）。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
-- MySQL 首次启动自动执行 `sql/init.sql`（全量表结构 + 演示数据）。
+- MySQL 首次启动按 `01-init.sql → 02-quickwins.sql → 03-phase23.sql → 04-seed.sql` 顺序执行，建齐 58 表并写入演示数据。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须 `mysqldump` 备份。
 
 ## 测试
 
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（qwen3-vl-plus，字段精确匹配）→ 确认入库（不再跳登录）→ AI 碳管家流式回答 → 核算标准切换（国标 12864.6 / 行标 13028.5 / 团标 12703.5 联动）→ 物流地图真实底图渲染。
-- **接口冒烟**：112 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
+- **接口冒烟**：131 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
+- **自动化回归**：后端 `mvn test`（`CarbonMathTest` 覆盖 CBAM 2026—2034 年度因子、2027 年证书成本、钢铁/铝与水泥/化肥的间接排放范围）；前端 `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时自动降级演示数据，全站不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
-- **页面走查**：五端 35 个页面全角色回归（推荐演示路线即回归清单）。
+- **页面走查**：五端 40 个页面全角色回归（推荐演示路线即回归清单）。
 
 ## AI 使用说明
 

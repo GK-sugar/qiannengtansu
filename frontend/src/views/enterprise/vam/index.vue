@@ -14,12 +14,19 @@
         <el-form label-width="120px" label-position="left">
           <el-form-item label="核算期"><el-input v-model="form.period" placeholder="YYYY-MM" /></el-form-item>
           <el-form-item label="矿井名称"><el-input v-model="form.mineName" /></el-form-item>
+          <el-form-item label="矿井类型">
+            <el-select v-model="form.mineType" style="width:60%">
+              <el-option label="新建矿井（2025-04-01 起）" value="NEW" />
+              <el-option label="现有矿井（2027-04-01 起）" value="EXISTING" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="抽采量"><el-input-number v-model="form.drainageVolume" :min="0" :step="10" style="width:60%" /><span class="unit">万m³</span></el-form-item>
           <el-form-item label="甲烷浓度"><el-input-number v-model="form.ch4Conc" :min="0" :max="100" :step="0.5" style="width:60%" /><span class="unit">%</span></el-form-item>
           <el-form-item label="抽采纯量"><el-input-number v-model="form.pureFlow" :min="0" :step="1" style="width:60%" /><span class="unit">m³/min</span></el-form-item>
           <el-form-item label="利用量"><el-input-number v-model="form.utilizationVolume" :min="0" :step="5" style="width:60%" /><span class="unit">万m³</span></el-form-item>
           <el-form-item label="销毁量"><el-input-number v-model="form.destroyedVolume" :min="0" :step="1" style="width:60%" /><span class="unit">万m³</span></el-form-item>
           <el-form-item label="VAM 通风瓦斯"><el-input-number v-model="form.vamVolume" :min="0" :step="10" style="width:60%" /><span class="unit">万m³</span></el-form-item>
+          <el-form-item label="VAM 浓度"><el-input-number v-model="form.vamConc" :min="0" :max="5" :step="0.05" style="width:60%" /><span class="unit">%</span></el-form-item>
           <el-form-item>
             <el-button type="primary" :loading="saving" @click="onSave">保存并校验</el-button>
           </el-form-item>
@@ -36,6 +43,9 @@
         </div>
         <el-table :data="rows" size="small" stripe v-loading="loading" max-height="520">
           <el-table-column prop="period" label="核算期" width="92" />
+          <el-table-column prop="mine_type" label="类型" width="80">
+            <template #default="{ row }">{{ row.mine_type === 'NEW' ? '新建' : '现有' }}</template>
+          </el-table-column>
           <el-table-column prop="drainage_volume" label="抽采(万m³)" width="105" />
           <el-table-column prop="ch4_conc" label="浓度(%)" width="85" />
           <el-table-column prop="pure_flow" label="纯量(m³/min)" width="110" />
@@ -63,12 +73,14 @@ const result = ref<any>(null)
 const form = reactive({
   period: new Date().toISOString().slice(0, 7),
   mineName: '主矿井',
+  mineType: 'EXISTING',
   drainageVolume: 120,
   ch4Conc: 12,
   pureFlow: 14,
   utilizationVolume: 40,
   destroyedVolume: 10,
-  vamVolume: 260
+  vamVolume: 260,
+  vamConc: 0.75
 })
 
 async function load() {

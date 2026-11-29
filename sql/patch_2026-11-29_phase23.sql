@@ -15,12 +15,15 @@ CREATE TABLE IF NOT EXISTS `ent_vam_record` (
   `org_id`              BIGINT UNSIGNED NOT NULL COMMENT '企业id',
   `period`              VARCHAR(16) NOT NULL COMMENT '核算期 YYYY-MM',
   `mine_name`           VARCHAR(128) DEFAULT NULL COMMENT '矿井名称',
+  `mine_type`           VARCHAR(16) NOT NULL DEFAULT 'EXISTING' COMMENT 'NEW新建/EXISTING现有',
   `drainage_volume`     DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '瓦斯抽采量(万m³)',
   `ch4_conc`            DECIMAL(6,2) NOT NULL DEFAULT 0 COMMENT '甲烷浓度(%)',
   `pure_flow`           DECIMAL(12,4) NOT NULL DEFAULT 0 COMMENT '抽采纯量(m³/min)',
   `utilization_volume`  DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '利用量(万m³)',
   `destroyed_volume`    DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '销毁量(万m³)',
   `vam_volume`          DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '通风瓦斯VAM量(万m³)',
+  `vam_conc`            DECIMAL(6,2) NOT NULL DEFAULT 0.75 COMMENT 'VAM 甲烷浓度(%)',
+  `gwp_ch4`             DECIMAL(6,2) NOT NULL DEFAULT 28 COMMENT '甲烷 GWP（AR5=28）',
   `emission_co2e`       DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '逃逸排放(tCO2e)',
   `compliance_status`   VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'COMPLIANT合规/WARNING预警/VIOLATION违规/PENDING待核',
   `violation_note`      VARCHAR(255) DEFAULT NULL COMMENT '违规说明',
@@ -30,6 +33,28 @@ CREATE TABLE IF NOT EXISTS `ent_vam_record` (
   PRIMARY KEY (`id`),
   KEY `idx_vam_org_period` (`org_id`,`period`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='煤矿瓦斯抽采利用台账（GB 21522）';
+
+-- 兼容旧版 phase23：旧库表已存在但缺新列，幂等补列
+SET @ddl = (SELECT IF(COUNT(*)=0,
+  'ALTER TABLE `ent_vam_record` ADD COLUMN `mine_type` VARCHAR(16) NOT NULL DEFAULT ''EXISTING''',
+  'SELECT 1')
+  FROM information_schema.columns
+  WHERE table_schema=DATABASE() AND table_name='ent_vam_record' AND column_name='mine_type');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*)=0,
+  'ALTER TABLE `ent_vam_record` ADD COLUMN `vam_conc` DECIMAL(6,2) NOT NULL DEFAULT 0.75',
+  'SELECT 1')
+  FROM information_schema.columns
+  WHERE table_schema=DATABASE() AND table_name='ent_vam_record' AND column_name='vam_conc');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*)=0,
+  'ALTER TABLE `ent_vam_record` ADD COLUMN `gwp_ch4` DECIMAL(6,2) NOT NULL DEFAULT 28',
+  'SELECT 1')
+  FROM information_schema.columns
+  WHERE table_schema=DATABASE() AND table_name='ent_vam_record' AND column_name='gwp_ch4');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 -- ---------- G3.4 CBAM 安装设施注册 ----------
 CREATE TABLE IF NOT EXISTS `ent_cbam_installation` (

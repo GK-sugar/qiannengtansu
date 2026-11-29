@@ -12,7 +12,7 @@ services:
     container_name: qnct-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-qnct123456}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in deploy/.env}
       MYSQL_DATABASE: ${MYSQL_DB:-qnct}
       TZ: Asia/Shanghai
     command:
@@ -20,9 +20,12 @@ services:
       - --collation-server=utf8mb4_unicode_ci
     volumes:
       - mysql-data:/var/lib/mysql
-      - ../sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ../sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ../sql/patch_2026-11-29_quickwins.sql:/docker-entrypoint-initdb.d/02-quickwins.sql:ro
+      - ../sql/patch_2026-11-29_phase23.sql:/docker-entrypoint-initdb.d/03-phase23.sql:ro
+      - ../sql/seed_demo_data_2026-11-29.sql:/docker-entrypoint-initdb.d/04-seed.sql:ro
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p$$MYSQL_ROOT_PASSWORD"]
       interval: 10s
@@ -34,7 +37,7 @@ services:
     container_name: qnct-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -57,12 +60,14 @@ services:
       MYSQL_PORT: "3306"
       MYSQL_DB: ${MYSQL_DB:-qnct}
       MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-qnct123456}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in deploy/.env}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
-      JWT_SECRET: ${JWT_SECRET:-qnct-demo-secret-key-please-rotate-2026-11}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in deploy/.env}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
-      HASH_SALT: ${HASH_SALT:-QNCT-SITE-SALT-2026}
+      HASH_SALT: ${HASH_SALT:?HASH_SALT must be set in deploy/.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set in deploy/.env}
+      AUTH_DEMO_FALLBACK: "false"
       # ----------【此处需填入API Key】留空自动降级演示 ----------
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}

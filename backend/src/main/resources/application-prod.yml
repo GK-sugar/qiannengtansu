@@ -14,3 +14,13 @@ spring:
 logging:
   level:
     com.qnct: info
+app:
+  jwt:
+    # 生产环境必须由环境变量提供，禁止回退到演示密钥
+    secret: ${JWT_SECRET}
+  hash:
+    salt: ${HASH_SALT}
+  cors:
+    allowed-origins: ${CORS_ORIGINS}
+  auth:
+    demo-fallback: false

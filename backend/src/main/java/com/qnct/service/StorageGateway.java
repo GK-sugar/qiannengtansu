@@ -74,6 +74,36 @@ public class StorageGateway {
         }
     }
 
+    public String type() {
+        return type;
+    }
+
+    /** 读取已保存文件字节：/files/** 为本地映射路径，oss 模式走 getObject */
+    public byte[] read(String savedPath) {
+        if (savedPath == null || savedPath.isBlank()) {
+            throw new com.qnct.common.BizException("文件路径为空");
+        }
+        if (savedPath.startsWith("http://") || savedPath.startsWith("https://")) {
+            throw new com.qnct.common.BizException("OSS 文件请使用签名地址直接下载");
+        }
+        try {
+            if (savedPath.startsWith("/files/")) {
+                return Files.readAllBytes(Paths.get(localDir, savedPath.substring("/files/".length())));
+            }
+            if ("oss".equalsIgnoreCase(type)) {
+                com.aliyun.oss.OSS client = new com.aliyun.oss.OSSClientBuilder().build(endpoint, ak, sk);
+                try (var in = client.getObject(bucket, savedPath).getObjectContent()) {
+                    return in.readAllBytes();
+                } finally {
+                    client.shutdown();
+                }
+            }
+            return Files.readAllBytes(Paths.get(savedPath));
+        } catch (IOException e) {
+            throw new com.qnct.common.BizException("文件读取失败：" + e.getMessage());
+        }
+    }
+
     /** 保存 Base64（mobile 拍照 / OCR） */
     public String saveBase64(String dir, String dataUrl) {
         int i = dataUrl.indexOf("base64,");

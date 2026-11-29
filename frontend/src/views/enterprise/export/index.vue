@@ -32,7 +32,7 @@
       </div>
 
       <el-alert type="info" show-icon :closable="false" class="tip-alert"
-        title="CSV 可直接用 Excel 打开；正式出海数据包由 /api/v1/export/cbam 生成带企业章与哈希清单的 .xlsx（存证于哈希链）。" />
+        title="数据包由 /api/v1/enterprise/package/export 服务端拼装（CSV 可直接用 Excel 打开），文件落库 sys_file 并写入哈希链存证，历史列表可重新下载。" />
 
       <!-- 报表预览 -->
       <el-table :data="preview" size="small" border class="mt16">
@@ -71,8 +71,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import request from '@/utils/request'
+import { downloadFileById } from '@/utils/file'
 
 const period = ref('2026-Q3')
 const tpl = ref('cbam')
@@ -98,7 +100,7 @@ const preview = computed(() => {
   ]
 })
 
-const history = [
+const demoHistory = [
   { name: 'CBAM-2026Q3-黔能矿业.xlsx', period: '2026-Q3', size: '48KB', hash: '1f3a8c2e…9d41' },
   { name: 'CBAM-2026Q2-黔能矿业.xlsx', period: '2026-Q2', size: '47KB', hash: '0b7e26fa…3c88' },
   { name: 'ISO14067-2026-09.xlsx', period: '2026-09', size: '36KB', hash: '7d1c04ab…e2f5' },
@@ -109,40 +111,57 @@ const history = [
   { name: 'CBAM-2026-07-黔能矿业.xlsx', period: '2026-07', size: '42KB', hash: 'e07b46d2…1a5c' }
 ]
 
-function onGenerate() {
+const history = ref<any[]>(demoHistory)
+
+async function loadHistory() {
+  try {
+    const r: any = await request.get('/v1/enterprise/package/list')
+    if (r?.code === 0 && Array.isArray(r.data) && r.data.length) history.value = r.data
+  } catch { /* 接口不可用时保留演示清单 */ }
+}
+onMounted(loadHistory)
+
+async function onGenerate() {
   genLoading.value = true
-  setTimeout(() => {
-    const rows = [['字段', '取值'], ...preview.value.map((r) => [r.module, r.value])]
-    const csv = '\uFEFF' + rows.map((r) => r.join(',')).join('\r\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `CBAM-${period.value}-黔能矿业.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-    ElMessage.success('数据包已生成并下载：' + a.download + '（存证哈希 ' + '0x' + Array.from({ length: 10 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('') + '…）')
+  try {
+    const r: any = await request.post('/v1/enterprise/package/export', { period: period.value, tpl: tpl.value })
+    if (r?.code === 0 && r.data?.fileId) {
+      await downloadFileById(r.data.fileId, r.data.name)
+      ElMessage.success(`数据包已生成并下载：${r.data.name}（${r.data.rows} 条活动数据 · 存证哈希 ${String(r.data.sha256).slice(0, 16)}… · 区块 #${r.data.blockSeq}）`)
+      await loadHistory()
+    }
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
     genLoading.value = false
-  }, 1200)
+  }
 }
 
-function onDownload(row: { name: string; period: string; size: string; hash: string }) {
+async function onDownload(row: any) {
+  if (row.fileId) {
+    try {
+      await downloadFileById(row.fileId, row.name || row.no)
+      ElMessage.success('数据包已下载：' + row.name)
+      return
+    } catch { /* 降级导出元数据 */ }
+  }
   const rows = [
     ['字段', '取值'],
     ['文件名', row.name],
     ['核算期', row.period],
     ['文件大小', row.size],
     ['存证哈希', row.hash],
-    ['模板', row.name.startsWith('CBAM') ? 'EU CBAM 过渡期报告' : 'ISO 14067 产品碳足迹'],
-    ['说明', '数据包内容清单；正式 .xlsx 含企业章与哈希清单']
+    ['模板', String(row.name).startsWith('CBAM') ? 'EU CBAM 过渡期报告' : 'ISO 14067 产品碳足迹'],
+    ['说明', '数据包内容清单；正式文件由后端 export 生成并落库（sys_file + 哈希链）']
   ]
   const csv = '\uFEFF' + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = row.name.replace(/\.xlsx$/i, '') + '.csv'
+  a.download = String(row.name).replace(/\.xlsx$/i, '') + '-元数据.csv'
   a.click()
   URL.revokeObjectURL(a.href)
-  ElMessage.success('数据包已下载：' + a.download)
+  ElMessage.info('该历史演示包无落盘文件，已导出元数据清单；新生成的数据包将直接下载真实文件')
 }
 </script>
 

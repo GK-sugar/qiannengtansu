@@ -188,10 +188,12 @@ VALUES
 
 INSERT INTO ent_cbam_declaration
   (org_id,installation_id,period_year,cn_code,product_name,export_qty,direct_emission,indirect_emission,embedded_emission,free_allowance_pct,eua_price,certificate_cost,exempt,status)
-SELECT 1001, i.id, y.yr, '7207', '粗钢（钢坯）', y.qty, y.de, y.ie, y.de+y.ie,
-       CASE WHEN y.yr<=2026 THEN 97.50 WHEN y.yr>=2034 THEN 0 ELSE ROUND(97.5*(2034-y.yr)/8,2) END,
+SELECT 1001, i.id, y.yr, '7207', '粗钢（钢坯）', y.qty, y.de, y.ie, y.de,
+       CASE y.yr WHEN 2026 THEN 97.50 WHEN 2027 THEN 95.00 WHEN 2028 THEN 90.00 WHEN 2029 THEN 77.50
+                 WHEN 2030 THEN 51.50 WHEN 2031 THEN 39.00 WHEN 2032 THEN 26.50 WHEN 2033 THEN 14.00 ELSE 0 END,
        87.2700,
-       ROUND((y.de+y.ie)*(1-(CASE WHEN y.yr<=2026 THEN 97.50 WHEN y.yr>=2034 THEN 0 ELSE 97.5*(2034-y.yr)/8 END)/100)*87.27,2),
+       ROUND(y.de*(1-(CASE y.yr WHEN 2026 THEN 97.50 WHEN 2027 THEN 95.00 WHEN 2028 THEN 90.00 WHEN 2029 THEN 77.50
+                 WHEN 2030 THEN 51.50 WHEN 2031 THEN 39.00 WHEN 2032 THEN 26.50 WHEN 2033 THEN 14.00 ELSE 0 END)/100)*87.27,2),
        0,'DRAFT'
 FROM ent_cbam_installation i
 JOIN (SELECT 2026 yr,120 qty,2100 de,340 ie UNION ALL SELECT 2027,150,2050,330 UNION ALL SELECT 2028,180,1980,320) y
@@ -199,7 +201,7 @@ WHERE i.installation_code='INST-GZ-STEEL-01';
 
 INSERT INTO ent_cbam_declaration
   (org_id,installation_id,period_year,cn_code,product_name,export_qty,direct_emission,indirect_emission,embedded_emission,free_allowance_pct,eua_price,certificate_cost,exempt,status)
-SELECT 1001, i.id, 2026, '7601', '原铝锭', 30, 520, 90, 610, 97.50, 87.2700, 0.00, 1, 'DRAFT'
+SELECT 1001, i.id, 2026, '7601', '原铝锭', 30, 520, 90, 520, 97.50, 87.2700, 0.00, 1, 'DRAFT'
 FROM ent_cbam_installation i WHERE i.installation_code='INST-ZY-AL-01';
 
 -- ---------- 3.5 企业碳账户（按活动数据实时汇总） ----------

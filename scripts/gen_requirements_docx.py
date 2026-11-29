@@ -405,11 +405,11 @@ def add_code_block(doc, lines, usable_width_cm):
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
-        p.paragraph_format.line_spacing = Pt(10.2)
+        p.paragraph_format.line_spacing = Pt(9.4)
         run = p.add_run(line if line else " ")
         # 英文用等宽 Consolas，中文用微软雅黑，避免中文变成方块
         run.font.name = MONO_FONT
-        run.font.size = Pt(7.6)
+        run.font.size = Pt(7.4)
         run.font.color.rgb = RGBColor(0x23, 0x33, 0x2C)
         rpr = run._element.get_or_add_rPr()
         rfonts = rpr.find(qn("w:rFonts"))
@@ -455,9 +455,9 @@ def add_cover(doc, cover_lines, title="黔能碳溯", subtitle="需求分析与�
 
     # 元信息
     meta = [
-        ("文档版本", "v1.0"),
+        ("文档版本", "v1.1"),
         ("编制日期", "2026-11-29"),
-        ("编制依据", "项目代码与数据库、README、docs/01~04、国家/贵州省/欧盟公开政策与标准"),
+        ("编制依据", "项目代码与数据库、README、国家/贵州省/欧盟公开政策与标准"),
         ("适用范围", "五端平台的功能规划、迭代排期、答辩说明与后续产品化"),
         ("状态图例", "✅ 已实现　🟡 部分实现　❌ 缺失　🔵 政策驱动新增"),
     ]
@@ -550,7 +550,7 @@ def main():
     doc = Document()
     set_section_layout(doc.sections[0], landscape=False)
     setup_styles(doc)
-    add_header(doc.sections[0], f"{args.title} · {args.subtitle}", "v1.0 · 2026-11-29")
+    add_header(doc.sections[0], f"{args.title} · {args.subtitle}", "v1.1 · 2026-11-29")
     add_page_number_footer(doc.sections[0])
 
     add_cover(doc, cover_lines, args.title, args.subtitle, args.tagline)

@@ -67,8 +67,11 @@ public class CarbonAccountController {
         Long orgId = SecurityUtils.orgId(1001L);
         int year = toBig(body.get("year")).intValue() == 0 ? LocalDate.now().getYear() : toBig(body.get("year")).intValue();
         BigDecimal quota = toBig(body.get("quota"));
-        BigDecimal ccer = toBig(body.get("ccerOffset"));
+        BigDecimal ccerInput = toBig(body.get("ccerOffset"));
         BigDecimal actual = actualEmission(orgId, year);
+        // 全国碳市场 CCER 抵消上限为实际排放的 5%
+        BigDecimal ccerCap = actual.multiply(new BigDecimal("0.05")).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal ccer = ccerInput.min(ccerCap);
         BigDecimal balance = quota.add(ccer).subtract(actual).setScale(4, RoundingMode.HALF_UP);
         String status = balance.compareTo(BigDecimal.ZERO) > 0 ? "SURPLUS"
                 : balance.compareTo(BigDecimal.ZERO) < 0 ? "DEFICIT" : "BALANCED";
@@ -83,6 +86,8 @@ public class CarbonAccountController {
         out.put("saved", true);
         out.put("year", year);
         out.put("actualEmission", actual);
+        out.put("ccerCap", ccerCap);
+        out.put("ccerCapped", ccerInput.compareTo(ccer) > 0);
         out.put("balance", balance);
         out.put("complianceStatus", status);
         return Result.ok(out);

@@ -19,7 +19,21 @@
       </div>
     </header>
 
-    <main class="vp-main">
+    <div v-if="loading" class="vp-state">
+      <div class="vs-spinner"></div>
+      <div class="vs-title">正在验真…</div>
+      <div class="vs-sub">正在查询护照签发记录并复算哈希链存证</div>
+    </div>
+
+    <div v-else-if="notFound" class="vp-state">
+      <div class="vs-icon bad">!</div>
+      <div class="vs-title">未查询到有效护照</div>
+      <div class="vs-sub">{{ data?.reason || '令牌无效、护照已被撤销或尚未签发' }}</div>
+      <div class="vs-token mono">{{ token }}</div>
+      <el-button class="vs-retry" @click="load">重新验真</el-button>
+    </div>
+
+    <main v-else class="vp-main">
       <!-- ========== 左：护照展示 + 验真结论 ========== -->
       <div class="vp-left">
       <section class="vp-pass">
@@ -29,13 +43,14 @@
             <div class="pp-title">碳足迹护照</div>
             <div class="pp-sub">贵州省重点产业 · 多级溯源防伪认证</div>
             <div class="pp-kv">
-              <div class="pp-row"><label>护照编号</label><b class="mono">{{ pno }}</b></div>
-              <div class="pp-row"><label>持证企业</label><b>{{ company }}</b></div>
-              <div class="pp-row"><label>产品 / 单位</label><b>{{ product }} · {{ unit }}</b></div>
-              <div class="pp-row"><label>核算期</label><b>{{ period }}</b></div>
-              <div class="pp-row"><label>碳足迹</label><b class="pp-carbon">{{ carbon }} <i>tCO₂e/{{ unit }}</i></b></div>
-              <div class="pp-row"><label>签发日期</label><b>2026-11-26</b></div>
-              <div class="pp-row"><label>核查标准</label><b>ISO 14067 / EU CBAM</b></div>
+              <div class="pp-row"><label>护照编号</label><b class="mono">{{ passport.passportNo || pno }}</b></div>
+              <div class="pp-row"><label>持证企业</label><b>{{ passport.companyName || company }}</b></div>
+              <div class="pp-row"><label>产品 / 单位</label><b>{{ passport.productName || product }} · {{ unit }}</b></div>
+              <div class="pp-row"><label>核算期</label><b>{{ passport.period || period }}</b></div>
+              <div class="pp-row"><label>碳足迹</label><b class="pp-carbon">{{ intensityText }} <i>tCO₂e/{{ unit }}</i></b></div>
+              <div class="pp-row"><label>签发日期</label><b>{{ issueDate }}</b></div>
+              <div class="pp-row"><label>有效期</label><b>{{ passport.validFrom }} ~ {{ passport.validTo }}</b></div>
+              <div class="pp-row"><label>核查标准</label><b>{{ passport.standard || 'ISO 14067 / EU CBAM' }}</b></div>
             </div>
             <div class="pp-qr">
               <qrcode-vue :value="selfUrl" :size="104" level="M" render-as="svg" :margin="1" class="qr-svg" />
@@ -60,11 +75,11 @@
       <div class="vp-stamp">
         <div class="vs-left">
           <div class="vs-time">{{ verifyTime }}</div>
-          <div class="vs-token mono"><i class="pulse-dot"></i>Token {{ shortToken }} · 校验通过（F11）</div>
+          <div class="vs-token mono"><i class="pulse-dot"></i>Token {{ shortToken }} · {{ chainStatusText }}</div>
         </div>
         <div class="vs-right">
           <img src="@/assets/seal/gov-seal.svg" class="vs-seal" />
-          <span>验真完成</span>
+          <span>{{ resultLabel }}</span>
         </div>
       </div>
       </div>
@@ -73,20 +88,26 @@
       <section class="vp-right">
         <!-- 核算汇总 -->
         <div class="vp-card">
-          <div class="vc-head"><h3>核算汇总</h3><el-tag size="small" type="success" round effect="dark">核算口径 GB/T 24067</el-tag></div>
-          <div class="scope-list">
+          <div class="vc-head"><h3>核算汇总</h3><el-tag size="small" type="success" round effect="dark">{{ passport.standard || '核算口径 GB/T 24067' }}</el-tag></div>
+          <div v-if="scopes.length" class="scope-list">
             <div class="scope-item" v-for="s in scopes" :key="s.k">
-              <div class="si-bar" :style="{ width: (tampered ? 86 : s.w) + '%', background: s.color }"></div>
+              <div class="si-bar" :style="{ width: s.w + '%', background: s.color }"></div>
               <div class="si-row">
                 <span class="si-name">{{ s.k }} {{ s.name }}</span>
-                <span class="si-val">{{ (tampered ? Math.round(s.val * 1.21) : s.val).toLocaleString() }} <i>tCO₂e</i></span>
+                <span class="si-val">{{ Number(s.val).toLocaleString() }} <i>tCO₂e</i></span>
                 <span class="si-pct">{{ s.pct }}%</span>
               </div>
             </div>
           </div>
+          <div v-else class="scope-summary">
+            <div class="ss-row"><span>核算期</span><b>{{ passport.period || '—' }}</b></div>
+            <div class="ss-row"><span>产品碳强度</span><b>{{ intensityText }} <i>tCO₂e/{{ unit }}</i></b></div>
+            <div class="ss-row"><span>有效期</span><b>{{ passport.validFrom || '—' }} ~ {{ passport.validTo || '—' }}</b></div>
+            <div class="ss-row"><span>签发机构</span><b>{{ passport.signer || '—' }}</b></div>
+          </div>
           <div class="total-row">
-            <span>产品碳足迹合计（F5）</span>
-            <b>{{ carbon }} tCO₂e/{{ unit }}<em> ≈ {{ total.toLocaleString() }} tCO₂e</em></b>
+            <span>核证排放总量（F5）</span>
+            <b>{{ totalText }} <em>tCO₂e</em></b>
           </div>
         </div>
 
@@ -94,26 +115,24 @@
         <div class="vp-card">
           <div class="vc-head">
             <h3>哈希链存证查验（F10）</h3>
-            <el-button size="small" plain :type="tampered ? 'danger' : 'warning'" @click="tampered = !tampered">
-              {{ tampered ? '恢复原始账本' : '模拟篡改' }}
-            </el-button>
+            <el-button size="small" plain type="primary" :loading="loading" @click="load">重新验真</el-button>
           </div>
           <div class="chain">
-            <div class="chain-link" v-for="(b, i) in blocks" :key="i">
+            <div class="chain-link" v-for="(b, i) in blocks" :key="b.seq ?? i">
               <div class="cl-head">
-                <span class="cl-tag">区块 #{{ i }}</span>
+                <span class="cl-tag">区块 #{{ b.seq ?? i }}</span>
                 <span class="cl-name">{{ b.name }}</span>
                 <span class="cl-status" :class="b.ok ? 'ok' : 'bad'">{{ b.ok ? '√ 一致' : '× 异常' }}</span>
               </div>
-              <div class="cl-data">数据快照：{{ b.dataText }}<span v-if="tampered && b.touched" class="cl-dirty">（副本已被恶意改写 1.21×）</span></div>
+              <div class="cl-data">数据快照：{{ b.data }}</div>
               <div class="cl-hash mono">h{{ i }} = {{ b.hash }}</div>
             </div>
           </div>
           <div class="chain-result" :class="chainOk ? 'good' : 'bad'">
             <div class="cr-icon">{{ chainOk ? '✓' : '!' }}</div>
             <div class="cr-txt">
-              <div class="cr-title">{{ chainOk ? '整链校验通过 · 存证未被篡改' : '整链校验失败 · 检测到存证异常' }}</div>
-              <div class="cr-sub">SHA-256 逐区块重算比对：h<sub>i</sub> = SHA256(h<sub>i−1</sub> ‖ data<sub>i</sub> ‖ salt)，篡改将导致断链并传导至后续区块</div>
+              <div class="cr-title">{{ resultTitle }}</div>
+              <div class="cr-sub">SHA-256 逐区块重算比对：h<sub>i</sub> = SHA256(salt ‖ h<sub>i−1</sub> ‖ SHA256(data<sub>i</sub> ‖ salt))，篡改将导致断链</div>
             </div>
           </div>
         </div>
@@ -129,98 +148,80 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import QrcodeVue from 'qrcode.vue'
 import { publicOrigin, isLocalOrigin } from '@/utils/publicUrl'
-import { sha256Hex } from '@/utils/hash'
 
 const route = useRoute()
+const token = computed(() => String(route.params.token || ''))
+const loading = ref(true)
+const notFound = ref(false)
+const data = ref<any>(null)
 
-/* ---------------- 数据模型（演示模式：真实后端将替换为 /api/v1/public/passports/{token}） ---------------- */
-const pno = ref('QN-PP-2026-0058')
-const company = ref('贵州黔能矿业有限责任公司')
-const product = ref('精煤')
+const passport = computed<Record<string, any>>(() => data.value?.passport || {})
+const blocks = computed<any[]>(() => data.value?.blocks || [])
+const scopes = computed<any[]>(() => data.value?.scopes || [])
+const chainStatus = computed(() => String(data.value?.chainStatus || 'DISCREPANCY'))
+const chainOk = computed(() => chainStatus.value === 'VERIFIED' || chainStatus.value === 'EXPIRED')
+
+const pno = computed(() => token.value.toUpperCase())
+const company = ref('—')
+const product = ref('—')
 const unit = ref('t')
-const period = ref('2026-Q4')
-const carbon = ref(0.642)
-const total = ref(115320)
-const scopes = ref([
-  { k: '范围一', name: '直接排放（自用煤燃烧 · F1）', val: 58920, pct: 51.1, color: 'linear-gradient(90deg,#ff7a59,#ffb020)', w: 51 },
-  { k: '范围二', name: '外购电力隐含排放（F2）', val: 34780, pct: 30.2, color: 'linear-gradient(90deg,#00b581,#2bd8a2)', w: 30 },
-  { k: '范围三', name: '运输与供应链（F3）', val: 21620, pct: 18.7, color: 'linear-gradient(90deg,#4da3ff,#00d1ff)', w: 19 }
-])
-
-/* F10 哈希链：h_i = SHA256(h_{i-1} ‖ data_i ‖ salt) */
-const SALT = 'qnct-site-salt' // 正式环境：加密存于 sys_config，后端注入
-const tampered = ref(false)
-
-interface Block { name: string; dataText: string; hash: string; ok: boolean; touched: boolean }
-const blocks = ref<Block[]>([])
-const chainOk = ref(true)
+const period = ref('—')
+const totalText = computed(() => {
+  const n = Number(passport.value.totalCo2e)
+  return Number.isFinite(n) ? n.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '—'
+})
+const intensityText = computed(() => {
+  const n = Number(passport.value.intensity)
+  return Number.isFinite(n) ? n.toFixed(3) : '—'
+})
+const issueDate = computed(() => String(passport.value.issueTime || passport.value.validFrom || '').slice(0, 10) || '—')
 
 const qrBase = ref(location.origin)
 const qrHost = computed(() => qrBase.value.replace(/^https?:\/\//, ''))
-const selfUrl = computed(() => qrBase.value + '/verify/' + route.params.token)
-const fullToken = ref('')
-const shortToken = computed(() => (fullToken.value || '').slice(0, 16).toUpperCase())
-const verifyTime = computed(() => new Date().toLocaleString('zh-CN', { hour12: false }))
+const selfUrl = computed(() => qrBase.value + '/verify/' + token.value)
+const shortToken = computed(() => token.value.slice(0, 16).toUpperCase())
+const verifyTime = computed(() => {
+  const t = data.value?.checkedAt
+  return t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : new Date().toLocaleString('zh-CN', { hour12: false })
+})
 
-async function seedFromToken(t: string): Promise<number> {
-  const h = await sha256Hex(t)
-  return parseInt(h.slice(0, 8), 16)
-}
+const resultTitle = computed(() => ({
+  VERIFIED: '整链校验通过 · 存证未被篡改',
+  EXPIRED: '存证链完整 · 护照已过有效期',
+  DISCREPANCY: '存证校验失败 · 疑似数据被改写'
+} as Record<string, string>)[chainStatus.value] || '存证校验失败')
+const chainStatusText = computed(() => ({
+  VERIFIED: '校验通过（F11）',
+  EXPIRED: '存证完整 · 已过期',
+  DISCREPANCY: '校验异常'
+} as Record<string, string>)[chainStatus.value] || '校验异常')
+const resultLabel = computed(() => chainStatus.value === 'VERIFIED' ? '验真完成'
+  : chainStatus.value === 'EXPIRED' ? '已过期' : '验真异常')
 
-/* 依据 URL 令牌派生护照数据 + 按 F10 重算整条哈希链，并对账本进行一致性比对 */
-async function init() {
-  const token = String(route.params.token || 'QN-PP-2026-0058')
-  if (/^qn-pp-\d{4}-\d{4}$/i.test(token)) pno.value = token.toUpperCase()
-  const seed = await seedFromToken(token)
-
-  period.value = `2026-Q${(seed % 4) + 1}`
-  carbon.value = +(0.6 + ((seed % 100) / 1000)).toFixed(3)
-  total.value = 100000 + (seed % 40000)
-
-  const tx = [
-    { name: '核算数据存证', data: { period: period.value, total: total.value } },
-    { name: '核算报告上链', data: { report: 'QN-BG-' + token.slice(-4), carbon: carbon.value } },
-    { name: '护照签发', data: { passportNo: pno.value, standard: 'ISO 14067 / CBAM' } }
-  ]
-
-  let ledgerPrev = await sha256Hex('QNCT-GENESIS' + '\u0001' + SALT) // 链上账本：始终按原始数据推进
-  let dirtyPrev = ledgerPrev                                        // 现场副本：用读取到的数据重算
-  let allOk = true
-  const list: Block[] = []
-
-  for (let i = 0; i < tx.length; i++) {
-    const clean = JSON.stringify(tx[i].data)
-    ledgerPrev = await sha256Hex(ledgerPrev + '\u0001' + clean + '\u0002' + SALT)
-
-    // 篡改演示：默认篡改首个区块，验证“断链传导”
-    let dirtyText = clean
-    if (tampered.value && i === 0) {
-      dirtyText = JSON.stringify({ period: tx[i].data.period, total: 99999 })
+async function load() {
+  loading.value = true
+  notFound.value = false
+  try {
+    const res = await fetch('/api/v1/public/verify/' + encodeURIComponent(token.value))
+    const body = await res.json()
+    if (body?.code === 0 && body.data?.passport) {
+      data.value = body.data
+    } else {
+      data.value = body?.data || { reason: body?.msg || '验真接口返回异常' }
+      notFound.value = true
     }
-    dirtyPrev = await sha256Hex(dirtyPrev + '\u0001' + dirtyText + '\u0002' + SALT)
-
-    const ok = dirtyPrev === ledgerPrev
-    if (!ok) allOk = false
-    list.push({
-      name: tx[i].name,
-      dataText: Object.entries(tx[i].data).map(([k, v]) => `${k}=${v}`).join(' ｜ '),
-      hash: '0x' + dirtyPrev.slice(0, 26) + '…' + dirtyPrev.slice(-8),
-      ok,
-      touched: tampered.value && i === 0
-    })
+  } catch {
+    data.value = { reason: '无法连接验真服务，请稍后重试' }
+    notFound.value = true
+  } finally {
+    loading.value = false
   }
-
-  blocks.value = list
-  chainOk.value = allOk
-
-  // F11：防伪令牌 = SHA256(passport_no + ':' + site_salt)，取前 16 位展示
-  fullToken.value = await sha256Hex(pno.value + ':' + SALT)
 }
 
-watch(tampered, () => { void init() })
+watch(token, () => { void load() })
 onMounted(async () => {
   qrBase.value = await publicOrigin()
-  await init()
+  await load()
 })
 </script>
 
@@ -342,6 +343,26 @@ onMounted(async () => {
 @keyframes seal-in { from { opacity: 0; transform: scale(2) rotate(-40deg); } to { opacity: 1; transform: scale(1) rotate(-12deg); } }
 .vs-right span { font-size: 13px; font-weight: 700; color: #ff9c8f; letter-spacing: 2px; }
 
+.scope-summary { display: flex; flex-direction: column; gap: 2px; }
+.ss-row { display: flex; justify-content: space-between; gap: 14px; padding: 11px 14px; border-radius: 10px; background: rgba(255,255,255,0.03); font-size: 12.5px;
+  span { color: #9db6cc; }
+  b { color: #eaf6ff; text-align: right; i { font-style: normal; font-size: 10.5px; color: #6686a3; } } }
+
+.vp-state {
+  position: relative; z-index: 2; width: min(620px, 92vw); margin: 14vh auto 0; text-align: center;
+  padding: 34px 28px; border-radius: 20px;
+  background: rgba(10, 30, 50, 0.62); border: 1px solid rgba(120, 190, 255, 0.14);
+  backdrop-filter: blur(16px); box-shadow: 0 18px 46px rgba(0,0,0,0.3);
+}
+.vs-spinner { width: 34px; height: 34px; margin: 0 auto 18px; border-radius: 50%; border: 3px solid rgba(0,209,255,0.18); border-top-color: #00d1ff; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.vs-icon { width: 44px; height: 44px; margin: 0 auto 16px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 800;
+  &.bad { color: #fff; background: #ff4d3c; box-shadow: 0 0 20px rgba(255,77,60,0.35); } }
+.vp-state .vs-title { font-size: 19px; font-weight: 800; color: #eaf6ff; }
+.vp-state .vs-sub { margin-top: 8px; font-size: 12.5px; color: #8fb3d4; line-height: 1.7; }
+.vp-state .vs-token { margin-top: 12px; font-size: 12px; color: #4ce6b8; word-break: break-all; }
+.vs-retry { margin-top: 18px; border-radius: 999px; }
+
 .vp-foot { position: relative; z-index: 2; margin-top: 38px; text-align: center; font-size: 11px; letter-spacing: 2px; color: #3d5474; }
 
 .mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; }
@@ -402,6 +423,10 @@ onMounted(async () => {
   .vs-token { font-size: 11px; word-break: break-all; }
   .vs-seal { width: 48px; height: 48px; }
   .vs-right { gap: 8px; align-self: flex-end; span { font-size: 12px; letter-spacing: 1px; } }
+  .scope-summary .ss-row { padding: 9px 10px; font-size: 11.5px; }
+  .vp-state { margin-top: 10vh; padding: 26px 18px; }
+  .vp-state .vs-title { font-size: 17px; }
+  .vp-state .vs-sub { font-size: 11.5px; }
   .vp-foot { margin-top: 22px; font-size: 9.5px; letter-spacing: 1px; padding: 0 16px; }
 }
 </style>

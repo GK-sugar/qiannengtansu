@@ -7,10 +7,15 @@ import com.qnct.entity.EntActivityData;
 import com.qnct.mapper.CarbonReportMapper;
 import com.qnct.mapper.EntActivityDataMapper;
 import com.qnct.security.SecurityUtils;
+import com.qnct.service.FileService;
+import com.qnct.service.HashChainService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,10 +33,17 @@ public class ReportController {
 
     private final EntActivityDataMapper activityMapper;
     private final CarbonReportMapper reportMapper;
+    private final FileService files;
+    private final HashChainService hashChain;
+    private final JdbcTemplate jdbc;
 
-    public ReportController(EntActivityDataMapper activityMapper, CarbonReportMapper reportMapper) {
+    public ReportController(EntActivityDataMapper activityMapper, CarbonReportMapper reportMapper,
+                            FileService files, HashChainService hashChain, JdbcTemplate jdbc) {
         this.activityMapper = activityMapper;
         this.reportMapper = reportMapper;
+        this.files = files;
+        this.hashChain = hashChain;
+        this.jdbc = jdbc;
     }
 
     @GetMapping("/{period}")
@@ -178,9 +190,124 @@ public class ReportController {
         return kg.divide(new BigDecimal("1000"), 2, RoundingMode.HALF_UP).doubleValue();
     }
 
+    /**
+     * 下载核算报告：服务端渲染 A4 可打印 HTML → 存 sys_file（本地/OSS）→
+     * SHA-256 写哈希链（F10）→ 回填 carbon_report 归档记录。
+     */
     @PostMapping("/download")
     public Result<Map<String, Object>> download(@RequestBody Map<String, String> body) {
-        return Result.ok(Map.of("file", "/files/report/QR-" + body.getOrDefault("period", "2026-10") + ".pdf",
-                "note", "报告模板渲染（本地模板）+ 电子签章"));
+        String period = body.getOrDefault("period", "2026-10");
+        Long orgId = SecurityUtils.orgId(1001L);
+        var login = SecurityUtils.current();
+        String orgName = login != null && login.getOrgName() != null ? login.getOrgName() : "贵州黔能矿业";
+
+        List<EntActivityData> rows = List.of();
+        try {
+            rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
+                    .eq(EntActivityData::getOrgId, orgId)).stream()
+                    .filter(r -> period.equals(r.getPeriod())).toList();
+        } catch (Exception ignored) {
+        }
+
+        String html = renderReport(period, orgName, orgId, rows);
+        String fileName = orgName + "_" + period + "_碳排放核算报告.html";
+        byte[] bytes = FileService.utf8(html);
+        var stored = files.store("REPORT_FILE", null, fileName, "html", bytes, orgId, SecurityUtils.userId(1L));
+
+        var block = hashChain.append("REPORT", orgId, "QR-" + period, Map.of(
+                "period", period, "orgId", orgId, "orgName", orgName,
+                "fileId", stored.id(), "fileName", fileName,
+                "sha256", stored.sha256(), "size", stored.size(), "rows", rows.size()),
+                SecurityUtils.userId(1L));
+
+        archiveReport(orgId, period, rows, stored.id(), stored.sha256());
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("fileId", stored.id());
+        m.put("file", stored.path());
+        m.put("name", fileName);
+        m.put("sha256", stored.sha256());
+        m.put("size", stored.size());
+        m.put("rows", rows.size());
+        m.put("blockSeq", block.getBlockSeq());
+        m.put("chainHash", block.getDataHash());
+        m.put("note", "报告文件已落库 sys_file 并写入哈希链；下载后可用浏览器「打印 → 另存为 PDF」归档");
+        return Result.ok(m);
+    }
+
+    /** carbon_report 归档：已有同组织同期记录则回填，否则新建 */
+    private void archiveReport(Long orgId, String period, List<EntActivityData> rows, long fileId, String sha) {
+        try {
+            int updated = jdbc.update("UPDATE carbon_report SET report_file_id=?, hash_value=?, status='PUBLISHED', "
+                            + "generate_time=NOW(), total_co2e=? WHERE org_id=? AND period=? AND deleted=0",
+                    fileId, sha, sum(rows), orgId, period);
+            if (updated == 0) {
+                String no = "QR-" + period + "-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+                jdbc.update("INSERT INTO carbon_report (report_no,org_id,task_id,report_name,report_type,period,"
+                                + "total_co2e,report_file_id,status,hash_value,generate_time,create_by) "
+                                + "VALUES (?,?,0,?,'CARBON_FOOTPRINT',?,?,?,?,NOW(),?)",
+                        no, orgId, orgId + " " + period + " 碳排放核算报告", period, sum(rows), fileId, "PUBLISHED", sha);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String renderReport(String period, String orgName, Long orgId, List<EntActivityData> rows) {
+        BigDecimal total = sum(rows);
+        BigDecimal s1 = rows.stream().filter(r -> "1".equals(r.getScope())).map(this::nz).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal s2 = rows.stream().filter(r -> "2".equals(r.getScope())).map(this::nz).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal s3 = rows.stream().filter(r -> "3".equals(r.getScope())).map(this::nz).reduce(BigDecimal.ZERO, BigDecimal::add);
+        StringBuilder detail = new StringBuilder();
+        for (EntActivityData r : rows) {
+            detail.append("<tr><td>范围").append(FileService.esc(r.getScope())).append("</td><td>")
+                    .append(FileService.esc(r.getActivityName())).append("</td><td class=\"num\">")
+                    .append(r.getQuantity() == null ? "-" : r.getQuantity().toPlainString()).append("</td><td>")
+                    .append(FileService.esc(r.getUnit())).append("</td><td class=\"num\">")
+                    .append(r.getFactorValue() == null ? "-" : r.getFactorValue().toPlainString()).append("</td><td class=\"num\">")
+                    .append(r.getGwp() == null ? "-" : r.getGwp().toPlainString()).append("</td><td class=\"num\">")
+                    .append(nz(r.getEmissionCo2e()).toPlainString()).append("</td></tr>");
+        }
+        if (detail.length() == 0) {
+            detail.append("<tr><td colspan=\"7\" style=\"text-align:center;color:#888\">本期无活动数据（演示模式归档）</td></tr>");
+        }
+        String genTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        return """
+                <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+                <title>%1$s %2$s 碳排放核算报告</title>
+                <style>
+                  @page { size: A4; margin: 18mm; }
+                  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1a2433; font-size: 13px; line-height: 1.8; }
+                  h1 { text-align: center; font-size: 22px; margin: 0 0 4px; }
+                  .sub { text-align: center; font-size: 11px; color: #66738a; letter-spacing: 2px; margin-bottom: 22px; }
+                  .meta { display: flex; flex-wrap: wrap; gap: 6px 26px; font-size: 12px; color: #3d4a60; border-bottom: 2px solid #0f2744; padding-bottom: 10px; margin-bottom: 16px; }
+                  .cards { display: flex; gap: 10px; margin-bottom: 16px; }
+                  .card { flex: 1; border: 1px solid #d7e0ec; border-radius: 8px; padding: 10px 12px; }
+                  .card b { display: block; font-size: 18px; color: #0b7a55; }
+                  table { width: 100%%; border-collapse: collapse; font-size: 12px; }
+                  th, td { border: 1px solid #d7e0ec; padding: 6px 8px; }
+                  th { background: #eef4fa; }
+                  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+                  .foot { margin-top: 30px; font-size: 11px; color: #66738a; border-top: 1px solid #d7e0ec; padding-top: 10px; }
+                </style></head><body>
+                <h1>%1$s %2$s 碳排放核算报告</h1>
+                <div class="sub">QIANNENG CARBON TRACE · 一键核算 · 哈希链存证</div>
+                <div class="meta"><span>企业：%1$s</span><span>核算期：%2$s</span><span>生成时间：%3$s</span><span>记录数：%4$d 条</span></div>
+                <div class="cards">
+                  <div class="card">排放总量<b>%5$.2f tCO₂e</b></div>
+                  <div class="card">范围一<b>%6$.2f t</b></div>
+                  <div class="card">范围二<b>%7$.2f t</b></div>
+                  <div class="card">范围三<b>%8$.2f t</b></div>
+                </div>
+                <table><thead><tr><th>范围</th><th>排放源</th><th>活动数据(AD)</th><th>单位</th><th>排放因子(EF)</th><th>GWP</th><th>排放量(kgCO₂e)</th></tr></thead>
+                <tbody>%9$s</tbody></table>
+                <div class="foot">本报告由黔能碳溯平台按 ent_activity_data 实时聚合生成（kgCO₂e → tCO₂e）；
+                文件 SHA-256 与区块号已写入 sys_hash_chain 存证，可在「审计中心 / 验真页」复核。机构号：%10$d。</div>
+                </body></html>
+                """.formatted(FileService.esc(orgName), FileService.esc(period), genTime, rows.size(),
+                t(total), t(s1), t(s2), t(s3), detail, orgId);
+    }
+
+    private BigDecimal nz(EntActivityData r) {
+        return nz(r.getEmissionCo2e());
     }
 }

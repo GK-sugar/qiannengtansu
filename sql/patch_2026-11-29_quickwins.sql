@@ -82,12 +82,12 @@ WHERE NOT EXISTS (SELECT 1 FROM `sys_dict_type` WHERE `dict_code`='CBAM_FACTOR_Y
 
 INSERT INTO `sys_dict_item` (`dict_code`,`item_label`,`item_value`,`sort`,`enabled`)
 SELECT 'COAL_QUALITY_LIMIT', t.l, t.v, t.s, 1 FROM (
-  SELECT '灰分 Ad ≤ 30%（600 km 以上 ≤ 25%）' AS l, 'ASH_AD' AS v, 1 AS s UNION ALL
-  SELECT '硫分 St,d ≤ 1.0%（高硫煤 ≤ 1.5%）', 'SULFUR_ST', 2 UNION ALL
-  SELECT '发热量 Qnet,ar ≥ 18.0 MJ/kg', 'LHV_MIN', 3 UNION ALL
+  SELECT '灰分 Ad：褐煤≤30%，其他≤40%（600 km 以上褐煤≤20%，其他≤30%）' AS l, 'ASH_AD' AS v, 1 AS s UNION ALL
+  SELECT '硫分 St,d：褐煤≤1.5%，其他≤3%（600 km 以上褐煤≤1%，其他≤2%）', 'SULFUR_ST', 2 UNION ALL
+  SELECT '发热量 Qnet,ar：褐煤≥16.5 MJ/kg，其他≥18 MJ/kg（600 km 以上）', 'LHV_MIN', 3 UNION ALL
   SELECT '汞 Hg ≤ 0.6 μg/g', 'HG_LIMIT', 4 UNION ALL
   SELECT '砷 As ≤ 80 μg/g', 'AS_LIMIT', 5 UNION ALL
-  SELECT '磷 P ≤ 0.10%', 'P_LIMIT', 6 UNION ALL
+  SELECT '磷 P ≤ 0.15%', 'P_LIMIT', 6 UNION ALL
   SELECT '氯 Cl ≤ 0.30%', 'CL_LIMIT', 7 UNION ALL
   SELECT '氟 F ≤ 200 μg/g', 'F_LIMIT', 8
 ) t
@@ -104,11 +104,21 @@ WHERE NOT EXISTS (SELECT 1 FROM `sys_dict_item` i WHERE i.`dict_code`='GB21522_T
 
 INSERT INTO `sys_dict_item` (`dict_code`,`item_label`,`item_value`,`sort`,`enabled`)
 SELECT 'CBAM_FACTOR_YEAR', t.l, t.v, t.s, 1 FROM (
-  SELECT '2026 年免费配额 97.5%' AS l, 'CBAM_2026' AS v, 1 AS s UNION ALL
-  SELECT '2030 年免费配额 48.5%', 'CBAM_2030', 2 UNION ALL
-  SELECT '2034 年免费配额 0%', 'CBAM_2034', 3
+  SELECT '2026 年 CBAM 因子 97.5%' AS l, 'CBAM_2026' AS v, 1 AS s UNION ALL
+  SELECT '2027 年 CBAM 因子 95.0%', 'CBAM_2027', 2 UNION ALL
+  SELECT '2028 年 CBAM 因子 90.0%', 'CBAM_2028', 3 UNION ALL
+  SELECT '2029 年 CBAM 因子 77.5%', 'CBAM_2029', 4 UNION ALL
+  SELECT '2030 年 CBAM 因子 51.5%', 'CBAM_2030', 5 UNION ALL
+  SELECT '2031 年 CBAM 因子 39.0%', 'CBAM_2031', 6 UNION ALL
+  SELECT '2032 年 CBAM 因子 26.5%', 'CBAM_2032', 7 UNION ALL
+  SELECT '2033 年 CBAM 因子 14.0%', 'CBAM_2033', 8 UNION ALL
+  SELECT '2034 年 CBAM 因子 0%', 'CBAM_2034', 9
 ) t
 WHERE NOT EXISTS (SELECT 1 FROM `sys_dict_item` i WHERE i.`dict_code`='CBAM_FACTOR_YEAR' AND i.`item_value`=t.v);
+
+-- 修正旧库中 2030 年错误值 48.5%
+UPDATE `sys_dict_item` SET `item_label`='2030 年 CBAM 因子 51.5%'
+WHERE `dict_code`='CBAM_FACTOR_YEAR' AND `item_value`='CBAM_2030';
 
 -- 完成
 SELECT 'quickwins patch applied' AS result;

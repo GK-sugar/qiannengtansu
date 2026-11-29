@@ -52,6 +52,7 @@ public class VamController {
         m.put("newMineDate", "2025-04-01");
         m.put("existMineDate", "2027-04-01");
         m.put("standard", "GB 21522—2024《煤层气（煤矿瓦斯）排放标准》");
+        m.put("mineTypes", List.of(Map.of("value", "NEW", "label", "新建矿井"), Map.of("value", "EXISTING", "label", "现有矿井")));
         return Result.ok(m);
     }
 
@@ -59,39 +60,47 @@ public class VamController {
     public Result<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
         Long orgId = SecurityUtils.orgId(1001L);
         String period = str(body.get("period"), LocalDate.now().toString().substring(0, 7));
+        String mineType = str(body.get("mineType"), "EXISTING");
         BigDecimal drainage = num(body.get("drainageVolume"));
         BigDecimal conc = num(body.get("ch4Conc"));
         BigDecimal pureFlow = num(body.get("pureFlow"));
         BigDecimal utilized = num(body.get("utilizationVolume"));
         BigDecimal destroyed = num(body.get("destroyedVolume"));
         BigDecimal vam = num(body.get("vamVolume"));
+        BigDecimal vamConc = body.get("vamConc") == null ? new BigDecimal("0.75") : num(body.get("vamConc"));
+        BigDecimal gwp = body.get("gwpCh4") == null ? GWP_CH4 : num(body.get("gwpCh4"));
 
-        // 逃逸排放 = (抽采纯甲烷 − 利用 − 销毁) × 密度 × GWP，VAM 按 0.75% 浓度估算后并入
+        // 逃逸排放 = (抽采纯甲烷 − 利用 − 销毁) × 密度 × GWP；VAM 按实际浓度估算后并入
         BigDecimal pureCh4 = drainage.multiply(new BigDecimal("10000")).multiply(conc).divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
         BigDecimal usedCh4 = utilized.add(destroyed).multiply(new BigDecimal("10000"))
                 .multiply(conc).divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
         BigDecimal net = pureCh4.subtract(usedCh4).max(BigDecimal.ZERO);
-        BigDecimal vamCh4 = vam.multiply(new BigDecimal("10000")).multiply(new BigDecimal("0.0075"));
-        BigDecimal emission = net.add(vamCh4).multiply(CH4_DENSITY).divide(new BigDecimal("1000"), 4, RoundingMode.HALF_UP).multiply(GWP_CH4)
+        BigDecimal vamCh4 = vam.multiply(new BigDecimal("10000")).multiply(vamConc).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP);
+        BigDecimal emission = net.add(vamCh4).multiply(CH4_DENSITY).divide(new BigDecimal("1000"), 4, RoundingMode.HALF_UP).multiply(gwp)
                 .setScale(4, RoundingMode.HALF_UP);
 
-        // GB 21522 合规判定
+        // GB 21522 合规判定：新建矿井 2025-04-01 起、现有矿井 2027-04-01 起
         boolean overThreshold = conc.compareTo(new BigDecimal("8")) > 0 && pureFlow.compareTo(new BigDecimal("10")) > 0;
+        LocalDate applicableDate = "NEW".equalsIgnoreCase(mineType)
+                ? LocalDate.of(2025, 4, 1) : LocalDate.of(2027, 4, 1);
         String status = "COMPLIANT";
         String note = "未触发 GB 21522 禁止排放条件";
         if (overThreshold) {
-            if (!LocalDate.now().isBefore(LocalDate.of(2027, 4, 1))) {
+            if (!LocalDate.now().isBefore(applicableDate)) {
                 status = "VIOLATION";
-                note = "浓度>8% 且抽纯量>10 m³/min，现有矿井自 2027-04-01 起禁止排放，须立即利用或销毁";
+                note = "浓度>8% 且抽纯量>10 m³/min，" + ("NEW".equalsIgnoreCase(mineType) ? "新建" : "现有")
+                        + "矿井自 " + applicableDate + " 起禁止排放，须立即利用或销毁";
             } else {
                 status = "WARNING";
-                note = "已触发阈值，现有矿井过渡期至 2027-04-01，请提前建设利用/销毁设施";
+                note = "已触发阈值，" + ("NEW".equalsIgnoreCase(mineType) ? "新建" : "现有")
+                        + "矿井过渡期至 " + applicableDate + "，请提前建设利用/销毁设施";
             }
         }
 
         try {
-            jdbc.update("INSERT INTO ent_vam_record (org_id,period,mine_name,drainage_volume,ch4_conc,pure_flow,utilization_volume,destroyed_volume,vam_volume,emission_co2e,compliance_status,violation_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    orgId, period, str(body.get("mineName"), "主矿井"), drainage, conc, pureFlow, utilized, destroyed, vam, emission, status, note);
+            jdbc.update("INSERT INTO ent_vam_record (org_id,period,mine_name,mine_type,drainage_volume,ch4_conc,pure_flow,utilization_volume,destroyed_volume,vam_volume,vam_conc,gwp_ch4,emission_co2e,compliance_status,violation_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    orgId, period, str(body.get("mineName"), "主矿井"), mineType, drainage, conc, pureFlow, utilized, destroyed, vam,
+                    vamConc, gwp, emission, status, note);
         } catch (Exception e) {
             return Result.fail(500, "瓦斯台账保存失败，请稍后重试");
         }
@@ -99,6 +108,7 @@ public class VamController {
         out.put("saved", true);
         out.put("emissionCo2e", emission);
         out.put("complianceStatus", status);
+        out.put("applicableDate", applicableDate.toString());
         out.put("note", note);
         return Result.ok(out);
     }

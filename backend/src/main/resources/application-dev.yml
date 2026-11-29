@@ -14,3 +14,7 @@ spring:
 logging:
   level:
     com.qnct: debug
+app:
+  auth:
+    # 开发/演示环境：数据库不可用时可降级到内置演示口令；生产必须为 false
+    demo-fallback: ${AUTH_DEMO_FALLBACK:true}

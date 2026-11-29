@@ -28,3 +28,5 @@ logs/
 .idea/
 .vscode/
 .DS_Store
+# 本地存储（运行生成文件）
+/data/

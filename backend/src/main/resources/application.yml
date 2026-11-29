@@ -47,6 +47,11 @@ mybatis-plus:
 
 # ---------- 应用自定义参数 ----------
 app:
+  auth:
+    # 生产必须 false：禁止用内置演示口令登录；开发配置文件会覆盖为 true
+    demo-fallback: ${AUTH_DEMO_FALLBACK:false}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5175,http://127.0.0.1:5175}
   jwt:
     # 生产环境请通过 JWT_SECRET 配置随机长字符串（>=32 字符）
     secret: ${JWT_SECRET:qnct-demo-secret-key-please-rotate-2026-11}

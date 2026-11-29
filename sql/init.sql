@@ -1259,11 +1259,11 @@ INSERT INTO `sys_org` (`id`,`org_type`,`name`,`short_name`,`org_code`,`parent_id
 -- 10.2 用户与角色绑定（口令列为演示占位，正式环境统一替换为 BCrypt 哈希）
 -- ----------------------------------------------------------------------------
 INSERT INTO `sys_user` (`id`,`org_id`,`username`,`password`,`real_name`,`phone`,`email`,`user_type`,`position`,`status`,`last_login_time`,`last_login_ip`) VALUES
-  (1,0,'superadmin','$2a$10$demo.bcrypt.hash.admin','系统管理员','18885000001','superadmin@qnct.example.gov.cn','ADMIN','平台运维主管','ENABLED','2026-11-27 08:30:00','127.0.0.1'),
-  (2,1,'gov','$2a$10$demo.bcrypt.hash.gov','李处长','18885000002','gov@qnct.example.gov.cn','GOV','省厅审核处处长','ENABLED','2026-11-27 09:05:00','202.75.211.10'),
+  (1,0,'superadmin','$2a$10$HrZ9Y5c4EFts9yHaUO7S6e6OLEk/IX62IkAFph/hGtYSYtZOWGqe.','系统管理员','18885000001','superadmin@qnct.example.gov.cn','ADMIN','平台运维主管','ENABLED','2026-11-27 08:30:00','127.0.0.1'),
+  (2,1,'gov','$2a$10$za79rLBsO11sucFZd.kwS.IyRpbepf9cQcly.WZIRhNjdfrfdPBmq','李处长','18885000002','gov@qnct.example.gov.cn','GOV','省厅审核处处长','ENABLED','2026-11-27 09:05:00','202.75.211.10'),
   (3,2,'agency','$2a$10$demo.bcrypt.hash.agency','陈主任','18885000003','agency@qnct.example.gov.cn','AGENCY','国际核查中心主任','ENABLED','2026-11-27 09:12:00','202.75.211.21'),
   (4,1001,'enterprise','$2a$10$demo.bcrypt.hash.ent','王总','18885000004','wangzong@qncoalmine.cn','ENTERPRISE','企业总经理','ENABLED','2026-11-27 09:20:00','222.86.10.88'),
-  (5,1,'gov2','$2a$10$demo.bcrypt.hash.gov2','张副处','18885000005','zhangfu@qnct.example.gov.cn','GOV','省厅初审专员','ENABLED','2026-11-27 09:25:00','202.75.211.11'),
+  (5,1,'gov2','$2a$10$za79rLBsO11sucFZd.kwS.IyRpbepf9cQcly.WZIRhNjdfrfdPBmq2','张副处','18885000005','zhangfu@qnct.example.gov.cn','GOV','省厅初审专员','ENABLED','2026-11-27 09:25:00','202.75.211.11'),
   (6,1002,'ent2','$2a$10$demo.bcrypt.hash.ent2','赵厂','18885000006','zhaochang@zhongwei.com','ENTERPRISE','能碳管理厂长','ENABLED','2026-11-27 09:31:00','222.86.10.90'),
   (7,999,'national','$2a$10$demo.bcrypt.hash.national','周司长','18885000007','zhou@ncecc.gov.cn','GOV','国家级终审专员','ENABLED','2026-11-27 09:40:00','123.126.10.5'),
   (8,1003,'ent3','$2a$10$demo.bcrypt.hash.ent3','何经理','18885000008','hejingli@phosphorus.cn','ENTERPRISE','生产运行经理','ENABLED','2026-11-26 16:00:00','222.86.10.91'),
@@ -1276,7 +1276,7 @@ INSERT INTO `sys_user` (`id`,`org_id`,`username`,`password`,`real_name`,`phone`,
   (15,1011,'ent10','$2a$10$demo.bcrypt.hash.ent10','遵经理','18885000015','zunjingli@zunyial.cn','ENTERPRISE','厂长','ENABLED','2026-11-25 16:20:00','222.86.10.98'),
   (16,1013,'ent11','$2a$10$demo.bcrypt.hash.ent11','开经理','18885000016','kaijingli@kailinfertilizer.cn','ENTERPRISE','经营经理','ENABLED','2026-11-25 15:00:00','222.86.10.99'),
   (17,1014,'ent12','$2a$10$demo.bcrypt.hash.ent12','精经理','18885000017','jingjingli@panjiangcleancoal.cn','ENTERPRISE','洗选厂长','ENABLED','2026-11-25 14:10:00','222.86.10.100'),
-  (18,11,'gov3','$2a$10$demo.bcrypt.hash.gov3','刘科长','18885000018','liuke@qnct.example.gov.cn','GOV','贵阳市局执法员','ENABLED','2026-11-25 11:00:00','202.75.211.12');
+  (18,11,'gov3','$2a$10$za79rLBsO11sucFZd.kwS.IyRpbepf9cQcly.WZIRhNjdfrfdPBmq3','刘科长','18885000018','liuke@qnct.example.gov.cn','GOV','贵阳市局执法员','ENABLED','2026-11-25 11:00:00','202.75.211.12');
 
 INSERT INTO `sys_user_role` (`user_id`,`role_id`) VALUES
   (1,1),(2,2),(3,5),(4,6),(5,3),(6,6),(7,2),
@@ -1344,21 +1344,27 @@ INSERT INTO `sys_dict_item` (`dict_code`,`item_label`,`item_value`,`sort`,`enabl
   ('ACTIVITY_TYPE','运输','TRANSPORT',3,1),
   ('ACTIVITY_TYPE','工艺排放','PROCESS',4,1),
   ('ACTIVITY_TYPE','废弃物','WASTE',5,1),
-  ('COAL_QUALITY_LIMIT','灰分 Ad ≤ 30%（600 km 以上 ≤ 25%）','ASH_AD',1,1),
-  ('COAL_QUALITY_LIMIT','硫分 St,d ≤ 1.0%（高硫煤 ≤ 1.5%）','SULFUR_ST',2,1),
-  ('COAL_QUALITY_LIMIT','发热量 Qnet,ar ≥ 18.0 MJ/kg','LHV_MIN',3,1),
+  ('COAL_QUALITY_LIMIT','灰分 Ad：褐煤≤30%，其他≤40%（600 km 以上褐煤≤20%，其他≤30%）','ASH_AD',1,1),
+  ('COAL_QUALITY_LIMIT','硫分 St,d：褐煤≤1.5%，其他≤3%（600 km 以上褐煤≤1%，其他≤2%）','SULFUR_ST',2,1),
+  ('COAL_QUALITY_LIMIT','发热量 Qnet,ar：褐煤≥16.5 MJ/kg，其他≥18 MJ/kg（600 km 以上）','LHV_MIN',3,1),
   ('COAL_QUALITY_LIMIT','汞 Hg ≤ 0.6 μg/g','HG_LIMIT',4,1),
   ('COAL_QUALITY_LIMIT','砷 As ≤ 80 μg/g','AS_LIMIT',5,1),
-  ('COAL_QUALITY_LIMIT','磷 P ≤ 0.10%','P_LIMIT',6,1),
+  ('COAL_QUALITY_LIMIT','磷 P ≤ 0.15%','P_LIMIT',6,1),
   ('COAL_QUALITY_LIMIT','氯 Cl ≤ 0.30%','CL_LIMIT',7,1),
   ('COAL_QUALITY_LIMIT','氟 F ≤ 200 μg/g','F_LIMIT',8,1),
   ('GB21522_THRESHOLD','瓦斯浓度 > 8%','CH4_CONC_GT_8',1,1),
   ('GB21522_THRESHOLD','抽采纯量 > 10 m³/min','PURE_FLOW_GT_10',2,1),
   ('GB21522_THRESHOLD','新建矿井执行日 2025-04-01','NEW_MINE_DATE',3,1),
   ('GB21522_THRESHOLD','现有矿井执行日 2027-04-01','EXIST_MINE_DATE',4,1),
-  ('CBAM_FACTOR_YEAR','2026 年免费配额 97.5%','CBAM_2026',1,1),
-  ('CBAM_FACTOR_YEAR','2030 年免费配额 48.5%','CBAM_2030',2,1),
-  ('CBAM_FACTOR_YEAR','2034 年免费配额 0%','CBAM_2034',3,1),
+  ('CBAM_FACTOR_YEAR','2026 年 CBAM 因子 97.5%','CBAM_2026',1,1),
+  ('CBAM_FACTOR_YEAR','2027 年 CBAM 因子 95.0%','CBAM_2027',2,1),
+  ('CBAM_FACTOR_YEAR','2028 年 CBAM 因子 90.0%','CBAM_2028',3,1),
+  ('CBAM_FACTOR_YEAR','2029 年 CBAM 因子 77.5%','CBAM_2029',4,1),
+  ('CBAM_FACTOR_YEAR','2030 年 CBAM 因子 51.5%','CBAM_2030',5,1),
+  ('CBAM_FACTOR_YEAR','2031 年 CBAM 因子 39.0%','CBAM_2031',6,1),
+  ('CBAM_FACTOR_YEAR','2032 年 CBAM 因子 26.5%','CBAM_2032',7,1),
+  ('CBAM_FACTOR_YEAR','2033 年 CBAM 因子 14.0%','CBAM_2033',8,1),
+  ('CBAM_FACTOR_YEAR','2034 年 CBAM 因子 0%','CBAM_2034',9,1),
   ('ENERGY_TYPE','电力','ELECTRICITY',1,1),
   ('ENERGY_TYPE','原煤','RAW_COAL',2,1),
   ('ENERGY_TYPE','焦炭','COKE',3,1),
@@ -1382,7 +1388,8 @@ INSERT INTO `sys_config` (`config_key`,`config_value`,`config_desc`,`is_secret`)
   ('F6_ALERT_THRESHOLD','0.20','初审波动预警阈值（±20%）',0),
   ('F7_CREDIT_STABILITY_WEIGHT','0.25','绿色金融信誉分-稳定性权重',0),
   ('export.hotline','0851-85500088','企业出海合规咨询专线',0),
-  ('passport.verify.url','https://qnct.example.gov.cn/verify','碳足迹护照公开验真入口',0);
+  ('passport.verify.url','https://qnct.example.gov.cn/verify','碳足迹护照公开验真入口',0),
+  ('cbam.eua.price','87.27','EUA 参考价（EUR/t，2026-11-19）',0);
 -- ----------------------------------------------------------------------------
 -- 10.4 企业产品（碳足迹核算对象）
 -- ----------------------------------------------------------------------------
@@ -3401,3 +3408,137 @@ WHERE deleted = 0 AND end_name LIKE '%上海洋山港%' AND JSON_LENGTH(route_js
 
 SELECT 'sea routes applied' AS result;
 
+-- ============================================================================
+-- Phase 2/3 新表（2026-11-29 合并进全量初始化，保证全新库一次建齐 58 表）
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `ent_vam_record` (
+  `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `org_id`              BIGINT UNSIGNED NOT NULL COMMENT '企业id',
+  `period`              VARCHAR(16) NOT NULL COMMENT '核算期 YYYY-MM',
+  `mine_name`           VARCHAR(128) DEFAULT NULL COMMENT '矿井名称',
+  `mine_type`           VARCHAR(16) NOT NULL DEFAULT 'EXISTING' COMMENT 'NEW新建/EXISTING现有',
+  `drainage_volume`     DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '瓦斯抽采量(万m³)',
+  `ch4_conc`            DECIMAL(6,2) NOT NULL DEFAULT 0 COMMENT '甲烷浓度(%)',
+  `pure_flow`           DECIMAL(12,4) NOT NULL DEFAULT 0 COMMENT '抽采纯量(m³/min)',
+  `utilization_volume`  DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '利用量(万m³)',
+  `destroyed_volume`    DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '销毁量(万m³)',
+  `vam_volume`          DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '通风瓦斯VAM量(万m³)',
+  `vam_conc`            DECIMAL(6,2) NOT NULL DEFAULT 0.75 COMMENT 'VAM 甲烷浓度(%)',
+  `gwp_ch4`             DECIMAL(6,2) NOT NULL DEFAULT 28 COMMENT '甲烷 GWP（AR5=28）',
+  `emission_co2e`       DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '逃逸排放(tCO2e)',
+  `compliance_status`   VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'COMPLIANT合规/WARNING预警/VIOLATION违规/PENDING待核',
+  `violation_note`      VARCHAR(255) DEFAULT NULL COMMENT '违规说明',
+  `create_time`         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`             TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_vam_org_period` (`org_id`,`period`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='煤矿瓦斯抽采利用台账（GB 21522）';
+
+-- ---------- G3.4 CBAM 安装设施注册 ----------
+CREATE TABLE IF NOT EXISTS `ent_cbam_installation` (
+  `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `org_id`            BIGINT UNSIGNED NOT NULL COMMENT '企业id',
+  `installation_code` VARCHAR(64) NOT NULL COMMENT 'CBAM 安装设施编号',
+  `name`              VARCHAR(128) NOT NULL COMMENT '设施名称',
+  `cn_code`           VARCHAR(32) DEFAULT NULL COMMENT 'CN 编码',
+  `country_region`    VARCHAR(64) DEFAULT NULL COMMENT '所在国家/地区',
+  `latitude`          DECIMAL(10,6) DEFAULT NULL COMMENT '纬度',
+  `longitude`         DECIMAL(10,6) DEFAULT NULL COMMENT '经度',
+  `capacity`          DECIMAL(18,4) DEFAULT NULL COMMENT '年产能(t/a)',
+  `process_route`     VARCHAR(128) DEFAULT NULL COMMENT '工艺路线',
+  `parent_company`    VARCHAR(128) DEFAULT NULL COMMENT '母公司',
+  `verifier`          VARCHAR(128) DEFAULT NULL COMMENT '认可核查机构',
+  `status`            VARCHAR(16) NOT NULL DEFAULT 'REGISTERED' COMMENT 'REGISTERED/VERIFIED/DISABLED',
+  `create_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `deleted`           TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cbam_inst_code` (`installation_code`),
+  KEY `idx_cbam_inst_org` (`org_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CBAM 安装设施注册表';
+
+-- ---------- G3.1 CBAM 年度申报 ----------
+CREATE TABLE IF NOT EXISTS `ent_cbam_declaration` (
+  `id`                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `org_id`              BIGINT UNSIGNED NOT NULL,
+  `installation_id`     BIGINT UNSIGNED DEFAULT NULL,
+  `period_year`         INT NOT NULL COMMENT '申报年度',
+  `cn_code`             VARCHAR(32) DEFAULT NULL,
+  `product_name`        VARCHAR(128) DEFAULT NULL,
+  `export_qty`          DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '出口量(t)，50t 以下豁免',
+  `direct_emission`     DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '直接排放(tCO2e)',
+  `indirect_emission`   DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '间接排放(tCO2e)',
+  `embedded_emission`   DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '隐含排放合计(tCO2e)',
+  `free_allowance_pct`  DECIMAL(6,2) NOT NULL DEFAULT 97.5 COMMENT '免费配额比例(%)',
+  `eua_price`           DECIMAL(12,4) NOT NULL DEFAULT 87.27 COMMENT 'EUA 参考价(EUR/t)',
+  `certificate_cost`    DECIMAL(18,2) NOT NULL DEFAULT 0 COMMENT '应购证书成本(EUR)',
+  `exempt`              TINYINT NOT NULL DEFAULT 0 COMMENT '1=50t 豁免',
+  `status`              VARCHAR(16) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/SUBMITTED/ACCEPTED',
+  `create_time`         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `deleted`             TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_cbam_decl_org` (`org_id`,`period_year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CBAM 年度申报表';
+
+-- ---------- G6.1 企业碳账户 ----------
+CREATE TABLE IF NOT EXISTS `ent_carbon_account` (
+  `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `org_id`            BIGINT UNSIGNED NOT NULL,
+  `period_year`       INT NOT NULL,
+  `quota`             DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '年度配额(tCO2e)',
+  `actual_emission`   DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '实际排放(tCO2e)',
+  `ccer_offset`       DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT 'CCER 抵消量(tCO2e)',
+  `balance`           DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '结余=配额+CCER-实际',
+  `compliance_status` VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'SURPLUS盈余/DEFICIT缺口/BALANCED平衡/PENDING',
+  `create_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`           TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_carbon_acct` (`org_id`,`period_year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='企业碳账户与履约表';
+
+-- ---------- G7.1 产品碳足迹 / G7.3 EPD ----------
+CREATE TABLE IF NOT EXISTS `ent_product_footprint` (
+  `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `org_id`           BIGINT UNSIGNED NOT NULL,
+  `product_name`     VARCHAR(128) NOT NULL,
+  `functional_unit`  VARCHAR(64) NOT NULL DEFAULT '1 t' COMMENT '功能单位',
+  `period`           VARCHAR(16) NOT NULL,
+  `output_qty`       DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '产量',
+  `total_co2e`       DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '总排放(tCO2e)',
+  `per_unit`         DECIMAL(18,6) NOT NULL DEFAULT 0 COMMENT '单位产品碳足迹',
+  `standard`         VARCHAR(32) NOT NULL DEFAULT 'ISO14067',
+  `boundary`         VARCHAR(128) DEFAULT NULL,
+  `epd_no`           VARCHAR(64) DEFAULT NULL COMMENT 'EPD 声明编号',
+  `epd_status`       VARCHAR(16) NOT NULL DEFAULT 'NONE' COMMENT 'NONE/DECLARED/VERIFIED',
+  `create_time`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `deleted`          TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_fp_org` (`org_id`,`period`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='产品碳足迹与 EPD 声明';
+
+-- ---------- G8.1 核查工作台发现项 ----------
+CREATE TABLE IF NOT EXISTS `gov_verification_finding` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `task_id`     BIGINT UNSIGNED DEFAULT NULL COMMENT '关联核查任务id',
+  `task_no`     VARCHAR(64) DEFAULT NULL COMMENT '核查任务编号',
+  `ent_name`    VARCHAR(128) DEFAULT NULL COMMENT '被核查企业',
+  `category`    VARCHAR(16) NOT NULL DEFAULT 'FINDING' COMMENT 'SAMPLING抽样/FINDING发现/CAP整改/STATEMENT声明',
+  `content`     VARCHAR(500) NOT NULL COMMENT '内容',
+  `risk`        VARCHAR(8) NOT NULL DEFAULT '中' COMMENT '高/中/低',
+  `owner`       VARCHAR(64) DEFAULT NULL COMMENT '责任人',
+  `deadline`    DATE DEFAULT NULL COMMENT '整改期限',
+  `status`      VARCHAR(16) NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CLOSED',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `deleted`     TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_finding_task` (`task_id`),
+  KEY `idx_finding_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='核查工作台发现/整改/声明';
+-- 演示账号密码占位符 → 真实 BCrypt 哈希（口令保持各端演示口令）
+-- superadmin/admin888 · gov*/gov888 · agency/agency888 · enterprise*/ent888 · national/nat888
+UPDATE `sys_user` SET `password`='$2a$10$HrZ9Y5c4EFts9yHaUO7S6e6OLEk/IX62IkAFph/hGtYSYtZOWGqe.' WHERE `username`='superadmin';
+UPDATE `sys_user` SET `password`='$2a$10$TmoA5jFNej.lmurPdpawDOvWrENB0ouvHox9sjWblrkNEzgYbbal.' WHERE `username`='national';
+UPDATE `sys_user` SET `password`='$2a$10$za79rLBsO11sucFZd.kwS.IyRpbepf9cQcly.WZIRhNjdfrfdPBmq' WHERE `user_type`='GOV' AND `username`<>'national';
+UPDATE `sys_user` SET `password`='$2a$10$yA2cuMy8L7jYzv2GUC2uSOQlElUiMdxGSDFeO4GboiR0ugJHCHGWm' WHERE `user_type`='AGENCY';
+UPDATE `sys_user` SET `password`='$2a$10$hT.60lWFF1xaGBshpSiQFOSRkrrE7fF298hOD5EKB2zhpdsiBMOma' WHERE `user_type`='ENTERPRISE';

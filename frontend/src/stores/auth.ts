@@ -31,6 +31,8 @@ export const useAuthStore = defineStore('auth', {
         } catch (e: any) {
           const status = e?.response?.status
           if (status === 401 || status === 400) throw new Error('账号或密码错误，请使用下方演示账号快速登录')
+          // 生产环境绝不降级 Mock 登录；仅本地开发允许后端不可达时预览
+          if (!import.meta.env.DEV) throw e
           // 后端未启动/不可达：降级本地 mock 校验
         }
         const user = Object.values(demoUserMap).find(

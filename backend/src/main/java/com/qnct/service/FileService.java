@@ -1,0 +1,82 @@
+package com.qnct.service;
+
+import com.qnct.common.BizException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 交付物文件登记：生成的报告 / 数据包 / 盖章回传件统一落 sys_file，
+ * 返回 SHA-256 供哈希链存证（F10），下载走 /api/v1/files/{id}/download（需登录）。
+ */
+@Service
+public class FileService {
+
+    private final JdbcTemplate jdbc;
+    private final StorageGateway storage;
+
+    public FileService(JdbcTemplate jdbc, StorageGateway storage) {
+        this.jdbc = jdbc;
+        this.storage = storage;
+    }
+
+    public record Stored(long id, String fileName, String path, long size, String sha256) {}
+
+    /** 保存字节 + sys_file 落库，返回文件 id 与 SHA-256 */
+    public Stored store(String bizType, Long bizId, String fileName, String ext,
+                        byte[] content, Long orgId, Long userId) {
+        String path = storage.save(bizType.toLowerCase(), ext, content);
+        String md5 = digest("MD5", content);
+        String sha = sha256(content);
+        jdbc.update("INSERT INTO sys_file (org_id,user_id,file_name,file_path,file_type,file_size,md5,storage_type,biz_type,biz_id) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                orgId, userId, fileName, path, ext, content.length, md5,
+                "oss".equalsIgnoreCase(storage.type()) ? "OSS" : "LOCAL", bizType, bizId);
+        Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        return new Stored(id == null ? 0L : id, fileName, path, content.length, sha);
+    }
+
+    public Map<String, Object> find(long id) {
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM sys_file WHERE id=? AND deleted=0", id);
+        if (rows.isEmpty()) {
+            throw new BizException("文件不存在或已删除");
+        }
+        return rows.get(0);
+    }
+
+    public byte[] read(Map<String, Object> meta) {
+        return storage.read(String.valueOf(meta.get("file_path")));
+    }
+
+    public static String sha256(byte[] content) {
+        return digest("SHA-256", content);
+    }
+
+    /** UTF-8 文本 → 存储字节 */
+    public static byte[] utf8(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** 防 XSS / 防文档注入：所有动态文本先转义再拼 HTML */
+    public static String esc(Object s) {
+        if (s == null) {
+            return "";
+        }
+        return String.valueOf(s)
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    private static String digest(String algo, byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance(algo).digest(content));
+        } catch (Exception e) {
+            throw new BizException("文件摘要计算失败：" + e.getMessage());
+        }
+    }
+}

@@ -2,6 +2,7 @@ package com.qnct.controller.enterprise;
 
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
+import com.qnct.util.CarbonMath;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,8 +14,8 @@ import java.util.Map;
 
 /**
  * 企业端 · CBAM 正式期申报（G3.1）与安装设施注册（G3.4）
- * 规则：出口量 <50 t 豁免；免费配额比例 2026 年 97.5% 线性退坡至 2034 年 0；
- * 应购证书成本 = 隐含排放 × (1 − 免费配额比例) × EUA 参考价。
+ * 规则：出口量 <50 t/年豁免；CBAM 因子按欧盟年度表（2026 年 97.5% → 2034 年 0）；
+ * 应购证书成本 = 隐含排放 × (1 − CBAM 因子) × EUA 参考价。
  */
 @RestController
 @RequestMapping("/api/v1/enterprise/cbam")
@@ -75,10 +76,10 @@ public class CbamController {
     public Result<Map<String, Object>> rule(@RequestParam(defaultValue = "2026") int year) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("year", year);
-        m.put("freeAllowancePct", allowancePct(year));
+        m.put("freeAllowancePct", CarbonMath.cbamFactor(year));
         m.put("euaPrice", euaPrice());
         m.put("exemptThreshold", 50);
-        m.put("note", "CBAM 2026-01-01 正式期；50 t 以下豁免；免费配额 2026 年 97.5% 线性退坡至 2034 年 0");
+        m.put("note", "CBAM 2026-01-01 正式期；50 t/年以下豁免；CBAM 因子按欧盟年度表 2026 年 97.5% 退坡至 2034 年 0");
         return Result.ok(m);
     }
 
@@ -89,17 +90,30 @@ public class CbamController {
         BigDecimal exportQty = num(body.get("exportQty"));
         BigDecimal direct = num(body.get("directEmission"));
         BigDecimal indirect = num(body.get("indirectEmission"));
-        BigDecimal embedded = direct.add(indirect).setScale(4, RoundingMode.HALF_UP);
-        BigDecimal allowance = allowancePct(year);
+        String cnCode = str(body.get("cnCode"));
+        boolean includeIndirect = CarbonMath.includeIndirect(cnCode);
+        BigDecimal embedded = direct.add(includeIndirect ? indirect : BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal allowance = CarbonMath.cbamFactor(year);
         BigDecimal price = euaPrice();
-        boolean exempt = exportQty.compareTo(new BigDecimal("50")) < 0;
-        BigDecimal cost = exempt ? BigDecimal.ZERO
-                : embedded.multiply(BigDecimal.ONE.subtract(allowance.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP)))
-                .multiply(price).setScale(2, RoundingMode.HALF_UP);
+
+        // 50 t 是“进口商年度累计”豁免线，不是单次申报线
+        BigDecimal priorExport = BigDecimal.ZERO;
+        try {
+            BigDecimal sum = jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(export_qty),0) FROM ent_cbam_declaration WHERE org_id=? AND period_year=? AND deleted=0",
+                    BigDecimal.class, orgId, year);
+            if (sum != null) {
+                priorExport = sum;
+            }
+        } catch (Exception ignored) {
+        }
+        BigDecimal annualExport = priorExport.add(exportQty);
+        boolean exempt = annualExport.compareTo(new BigDecimal("50")) < 0;
+        BigDecimal cost = exempt ? BigDecimal.ZERO : CarbonMath.cbamCost(embedded, year, price);
 
         try {
             jdbc.update("INSERT INTO ent_cbam_declaration (org_id,installation_id,period_year,cn_code,product_name,export_qty,direct_emission,indirect_emission,embedded_emission,free_allowance_pct,eua_price,certificate_cost,exempt,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    orgId, body.get("installationId"), year, str(body.get("cnCode")), str(body.get("productName"), "出口产品"),
+                    orgId, body.get("installationId"), year, cnCode, str(body.get("productName"), "出口产品"),
                     exportQty, direct, indirect, embedded, allowance, price, cost, exempt ? 1 : 0, "DRAFT");
         } catch (Exception e) {
             return Result.fail(500, "CBAM 申报保存失败，请稍后重试");
@@ -109,32 +123,24 @@ public class CbamController {
         out.put("embeddedEmission", embedded);
         out.put("freeAllowancePct", allowance);
         out.put("euaPrice", price);
+        out.put("annualExportQty", annualExport);
         out.put("exempt", exempt);
+        out.put("indirectIncluded", includeIndirect);
         out.put("certificateCost", cost);
         return Result.ok(out);
     }
 
-    /** 免费配额比例：2026=97.5%，2034=0，中间线性插值 */
-    private BigDecimal allowancePct(int year) {
-        if (year <= 2026) {
-            return new BigDecimal("97.5");
-        }
-        if (year >= 2034) {
-            return BigDecimal.ZERO;
-        }
-        return new BigDecimal("97.5").multiply(new BigDecimal(2034 - year))
-                .divide(new BigDecimal("8"), 2, RoundingMode.HALF_UP);
-    }
-
-    /** EUA 参考价：取关税规则表当前有效值，缺省 87.27 */
+    /** EUA 参考价：优先读 sys_config 的 cbam.eua.price，缺省 87.27 */
     private BigDecimal euaPrice() {
         try {
-            BigDecimal p = jdbc.queryForObject(
-                    "SELECT MAX(tariff_rate) FROM nat_tariff_rule WHERE deleted=0 AND status='ACTIVE'", BigDecimal.class);
-            return p == null ? new BigDecimal("87.27") : p;
-        } catch (Exception e) {
-            return new BigDecimal("87.27");
+            String v = jdbc.queryForObject(
+                    "SELECT config_value FROM sys_config WHERE config_key='cbam.eua.price'", String.class);
+            if (v != null && !v.isBlank()) {
+                return new BigDecimal(v.trim());
+            }
+        } catch (Exception ignored) {
         }
+        return new BigDecimal("87.27");
     }
 
     private String str(Object v) {

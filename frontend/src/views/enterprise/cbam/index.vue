@@ -12,13 +12,13 @@
           <el-select v-model="year" style="width: 110px" @change="loadRule">
             <el-option v-for="y in years" :key="y" :label="y + ' 年'" :value="y" />
           </el-select>
-          <el-tag type="success" round>免费配额 {{ rule.freeAllowancePct }}%</el-tag>
+          <el-tag type="success" round>CBAM 因子 {{ rule.freeAllowancePct }}%</el-tag>
           <el-tag type="warning" round>EUA {{ rule.euaPrice }} €/t</el-tag>
-          <el-tag type="info" round>豁免线 {{ rule.exemptThreshold }} t</el-tag>
+          <el-tag type="info" round>豁免线 {{ rule.exemptThreshold }} t/年</el-tag>
         </div>
       </el-card>
       <el-alert type="info" :closable="false" show-icon class="xborder"
-        title="跨境合规：申报数据出境前已做字段最小化与标识脱敏，原始凭证留存境内；导出文件仅含欧盟申报必需字段" />
+        title="跨境合规：正式申报前需按欧盟要求做字段最小化、标识脱敏与第三方核查；本页数据仅用于测算与内部留档" />
     </div>
 
     <div class="grid">
@@ -50,8 +50,10 @@
         </el-form>
         <el-descriptions v-if="declResult" :column="2" border size="small" class="result">
           <el-descriptions-item label="隐含排放">{{ declResult.embeddedEmission }} tCO₂e</el-descriptions-item>
-          <el-descriptions-item label="免费配额">{{ declResult.freeAllowancePct }}%</el-descriptions-item>
+          <el-descriptions-item label="CBAM 因子">{{ declResult.freeAllowancePct }}%</el-descriptions-item>
+          <el-descriptions-item label="年度累计出口">{{ declResult.annualExportQty }} t</el-descriptions-item>
           <el-descriptions-item label="50t 豁免">{{ declResult.exempt ? '是（免购证书）' : '否' }}</el-descriptions-item>
+          <el-descriptions-item label="间接排放计入">{{ declResult.indirectIncluded ? '是' : '否（钢铁/铝仅直接）' }}</el-descriptions-item>
           <el-descriptions-item label="应购证书成本">{{ declResult.certificateCost }} €</el-descriptions-item>
         </el-descriptions>
       </div>
@@ -96,7 +98,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 
-const years = [2026, 2027, 2028, 2029, 2030, 2032, 2034]
+const years = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034]
 const year = ref(2026)
 const rule = reactive<any>({ freeAllowancePct: 97.5, euaPrice: 87.27, exemptThreshold: 50 })
 const installations = ref<any[]>([])
