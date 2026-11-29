@@ -77,7 +77,7 @@ public class FileController {
         byte[] bytes = files.read(meta);
         String name = String.valueOf(meta.get("file_name"));
         String cd = org.springframework.http.ContentDisposition.attachment()
-                .filename(name, java.nio.charset.StandardCharsets.UTF_8).toString();
+                .filename(name, java.nio.charset.StandardCharsets.UTF_8).build().toString();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, cd)
                 .contentType(guessType(name))

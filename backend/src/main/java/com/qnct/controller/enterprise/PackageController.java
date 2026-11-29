@@ -52,7 +52,7 @@ public class PackageController {
                        p.package_file_id AS fileId, f.file_path AS file,
                        COALESCE(f.file_size, 0) AS size,
                        (SELECT COUNT(*) FROM data_package_item i
-                        WHERE i.package_id = p.id AND i.include_flag = 1) AS rows,
+                        WHERE i.package_id = p.id AND i.include_flag = 1) AS `rows`,
                        p.create_time AS createTime
                 FROM data_package p
                 LEFT JOIN sys_file f ON f.id = p.package_file_id AND f.deleted = 0
