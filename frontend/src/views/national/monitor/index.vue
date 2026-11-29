@@ -2,143 +2,242 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">跨国互认监控</div>
-      <div class="sub">碳足迹护照海外扫码查验回流：欧盟海关、采购商扫码后实时返校核查结果，异常令牌（DISCREPANCY）自动标红预警</div>
+      <div class="sub">海外扫码查验记录从后端回流；趋势与国家分布直接根据真实扫描明细聚合，不生成本地随机曲线</div>
     </div>
 
-    <div class="stat-grid">
-      <StatCard label="近 7 日海外查验" :value="summary.total" icon="Connection" tint="#00b581" suffix=" 次" extra="实时回流" />
-      <StatCard label="覆盖国家 / 地区" :value="summary.countries" icon="Position" tint="#00d1ff" suffix=" 个" extra="欧盟成员国为主" />
-      <StatCard label="异常告警" :value="summary.discrepancy" icon="Warning" tint="#ff5f56" suffix=" 次" extra="疑似伪造/篡改" trend="较上周 +1" trendType="down" />
-      <StatCard label="互认通过率" :value="99.8" icon="Medal" tint="#ffb020" suffix=" %" extra="令牌健康度" :decimals="1" :animated="false" />
+    <el-alert v-if="summaryError" class="error-alert" title="互认汇总加载失败" type="error" show-icon :closable="false" />
+    <el-alert v-if="scansError" class="error-alert" title="海外扫描明细加载失败" type="error" show-icon :closable="false" />
+
+    <div v-if="summaryLoaded" class="stat-grid">
+      <StatCard label="海外查验总数" :value="summary.total" icon="Connection" tint="#00b581" suffix=" 次" extra="后端汇总" :animated="false" />
+      <StatCard label="覆盖国家 / 地区" :value="summary.countries" icon="Position" tint="#00d1ff" suffix=" 个" extra="扫描明细去重" :animated="false" />
+      <StatCard label="异常告警" :value="summary.discrepancy" icon="Warning" tint="#ff5f56" suffix=" 次" extra="DISCREPANCY" :animated="false" />
+      <StatCard label="互认通过率" :value="healthValue" icon="Medal" tint="#ffb020" suffix=" %" extra="后端健康度" :decimals="2" :animated="false" />
     </div>
+    <el-empty v-else-if="!summaryLoading && summaryError" description="暂无真实互认汇总" />
 
     <div class="grid-2">
-      <div class="page-card">
-        <div class="page-card-title"><h3>逐日查验趋势（14 日）</h3></div>
+      <div class="page-card chart-card">
+        <div class="page-card-title"><h3>逐日查验趋势（扫描明细聚合）</h3></div>
         <div ref="trendRef" class="chart-box"></div>
+        <el-empty v-if="!trendData.days.length" class="chart-empty" description="暂无真实查验趋势" :image-size="70" />
       </div>
-      <div class="page-card">
+      <div class="page-card chart-card">
         <div class="page-card-title"><h3>查验来源国家 TOP5</h3></div>
         <div ref="countryRef" class="chart-box"></div>
+        <el-empty v-if="!countryData.names.length" class="chart-empty" description="暂无真实国家分布" :image-size="70" />
       </div>
     </div>
 
     <div class="page-card">
-      <div class="page-card-title"><h3>海外扫描明细</h3></div>
-      <el-table :data="scans" size="small">
+      <div class="page-card-title">
+        <h3>海外扫描明细</h3>
+        <el-button size="small" plain :loading="scansLoading" @click="refresh">刷新</el-button>
+      </div>
+      <el-table :data="scans" size="small" v-loading="scansLoading" empty-text="暂无海外扫描记录">
         <el-table-column prop="passportNo" label="护照编号" width="180">
-          <template #default="{ row }"><b class="mono">{{ row.passportNo }}</b></template>
+          <template #default="{ row }"><b class="mono">{{ row.passportNo || '—' }}</b></template>
         </el-table-column>
         <el-table-column label="查验地点" min-width="180">
-          <template #default="{ row }"><span class="flag">{{ flag(row.country) }}</span> {{ row.country }} · {{ row.city }}</template>
+          <template #default="{ row }">{{ row.country || '—' }} · {{ row.city || '—' }}</template>
         </el-table-column>
         <el-table-column prop="ip" label="来源 IP" width="140">
-          <template #default="{ row }"><span class="mono dim">{{ row.ip }}</span></template>
+          <template #default="{ row }"><span class="mono dim">{{ row.ip || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="验真结果" width="130">
+        <el-table-column label="验真结果" width="140">
           <template #default="{ row }">
-            <el-tag :type="row.verifyResult === 'VERIFIED' ? 'success' : 'danger'" size="small" round effect="dark">
-              {{ row.verifyResult === 'VERIFIED' ? 'VERIFIED' : 'DISCREPANCY' }}
+            <el-tag :type="row.verifyResult === 'VERIFIED' ? 'success' : row.verifyResult === 'DISCREPANCY' ? 'danger' : 'info'" size="small" round effect="dark">
+              {{ row.verifyResult || '未知' }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="scanTime" label="扫码时间" width="170" />
-        <el-table-column label="处置" width="110" fixed="right">
+        <el-table-column label="处置状态" width="120" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.verifyResult === 'DISCREPANCY'" link type="danger" size="small" @click="alertRow(row)">启动核查</el-button>
-            <span v-else class="dim">已互认</span>
+            <el-tag v-if="row.verifyResult === 'DISCREPANCY'" type="danger" size="small" round>待人工核查</el-tag>
+            <span v-else-if="row.verifyResult === 'VERIFIED'" class="dim">已互认</span>
+            <span v-else class="dim">待确认</span>
           </template>
         </el-table-column>
       </el-table>
+      <div class="table-note">后端暂未提供异常扫描核查处置接口，页面不展示“一键启动核查”的模拟成功提示。</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import * as echarts from 'echarts'
-import request from '@/utils/request'
+import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
 
-interface Scan { passportNo: string; country: string; city: string; ip: string; verifyResult: string; scanTime: string }
-
-const summary = ref({ total: 346, countries: 13, discrepancy: 3 })
-const scans = ref<Scan[]>([
-  { passportNo: 'QN-PP-2026-0041', country: '德国', city: '汉堡', ip: '91.66.8.120', verifyResult: 'VERIFIED', scanTime: '2026-11-25 14:23:08' },
-  { passportNo: 'QN-PP-2026-0038', country: '法国', city: '马赛', ip: '176.148.21.90', verifyResult: 'VERIFIED', scanTime: '2026-11-25 11:02:44' },
-  { passportNo: 'QN-PP-2026-0021', country: '荷兰', city: '鹿特丹', ip: '80.112.3.77', verifyResult: 'DISCREPANCY', scanTime: '2026-11-24 22:41:19' },
-  { passportNo: 'QN-PP-2026-0055', country: '比利时', city: '安特卫普', ip: '81.246.18.12', verifyResult: 'VERIFIED', scanTime: '2026-11-24 09:16:30' },
-  { passportNo: 'QN-PP-2026-0033', country: '德国', city: '杜伊斯堡', ip: '91.65.44.201', verifyResult: 'VERIFIED', scanTime: '2026-11-23 18:37:55' },
-  { passportNo: 'QN-PP-2026-0048', country: '意大利', city: '热那亚', ip: '93.66.102.35', verifyResult: 'VERIFIED', scanTime: '2026-11-23 08:12:03' },
-  { passportNo: 'QN-PP-2026-0036', country: '西班牙', city: '巴塞罗那', ip: '46.26.11.58', verifyResult: 'VERIFIED', scanTime: '2026-11-22 16:45:12' },
-  { passportNo: 'QN-PP-2026-0030', country: '波兰', city: '格但斯克', ip: '83.9.140.66', verifyResult: 'VERIFIED', scanTime: '2026-11-22 10:28:37' },
-  { passportNo: 'QN-PP-2026-0027', country: '奥地利', city: '维也纳', ip: '178.113.9.24', verifyResult: 'VERIFIED', scanTime: '2026-11-21 15:54:20' },
-  { passportNo: 'QN-PP-2026-0041', country: '荷兰', city: '鹿特丹', ip: '80.112.9.103', verifyResult: 'DISCREPANCY', scanTime: '2026-11-21 09:03:48' }
-])
-const trendRef = ref<HTMLElement>()
-let trendChart: echarts.ECharts | null = null
-const countryRef = ref<HTMLElement>()
-let countryChart: echarts.ECharts | null = null
-
-const flagMap: Record<string, string> = { 德国: '🇩🇪', 法国: '🇫🇷', 荷兰: '🇳🇱', 比利时: '🇧🇪', 意大利: '🇮🇹', 西班牙: '🇪🇸', 波兰: '🇵🇱', 奥地利: '🇦🇹' }
-function flag(c: string) { return flagMap[c] || '🌐' }
-function alertRow(row: Scan) { ElMessage.warning('已启动跨部门核查：' + row.passportNo + '（' + row.city + '）') }
-
-onMounted(async () => {
-  try {
-    const r = (await request.get('/v1/national/monitor/trend')) as any
-    if (r?.code === 0 && r.data?.days?.length) {
-      renderTrend(r.data.days, r.data.total, r.data.discrepancy, r.data.topCountries, r.data.topValues)
-    } else renderTrendLocal()
-    const s = (await request.get('/v1/national/monitor/summary')) as any
-    if (s?.code === 0 && s.data) summary.value = { total: s.data.total, countries: s.data.countries, discrepancy: s.data.discrepancy }
-  } catch { renderTrendLocal() }
-  window.addEventListener('resize', resize)
-  // 明细 attempt
-  try {
-    const r = (await request.get('/v1/national/monitor/scans')) as any
-    if (r?.code === 0 && Array.isArray(r.data) && r.data.length) scans.value = r.data
-  } catch { /* fallback to local demo */ }
-})
-
-function renderTrendLocal() {
-  const days: string[] = [], total: number[] = [], bad: number[] = []
-  for (let i = 13; i >= 0; i--) { days.push('11-' + String(26 - i).padStart(2, '0')); total.push(18 + Math.round(Math.sin(i / 2.2) * 8 + (i % 5) * 3 + Math.random() * 5)); bad.push(Math.floor(Math.random() * 3)) }
-  renderTrend(days, total, bad, ['德国', '荷兰', '法国', '比利时', '意大利'], [126, 88, 64, 41, 27])
+interface Scan {
+  passportNo?: string
+  country?: string
+  city?: string
+  ip?: string
+  verifyResult?: string
+  scanTime?: string
 }
 
-function renderTrend(days: string[], total: number[], bad: number[], topCountries: string[], topValues: number[]) {
-  trendChart = echarts.init(trendRef.value!)
+interface Summary {
+  total: number
+  countries: number
+  discrepancy: number
+  health: string
+}
+
+const summary = ref<Summary>({ total: 0, countries: 0, discrepancy: 0, health: '' })
+const summaryLoaded = ref(false)
+const summaryLoading = ref(false)
+const summaryError = ref(false)
+const scans = ref<Scan[]>([])
+const scansLoading = ref(false)
+const scansError = ref(false)
+
+const trendRef = ref<HTMLDivElement>()
+const countryRef = ref<HTMLDivElement>()
+let trendChart: echarts.ECharts | null = null
+let countryChart: echarts.ECharts | null = null
+
+const healthValue = computed(() => {
+  const parsed = Number.parseFloat(summary.value.health)
+  return Number.isFinite(parsed) ? parsed : 0
+})
+
+const trendData = computed(() => {
+  const grouped = new Map<string, { total: number; discrepancy: number }>()
+  for (const row of scans.value) {
+    const day = String(row.scanTime || '').slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+    const item = grouped.get(day) || { total: 0, discrepancy: 0 }
+    item.total += 1
+    if (row.verifyResult === 'DISCREPANCY') item.discrepancy += 1
+    grouped.set(day, item)
+  }
+  const rows = [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))
+  return {
+    days: rows.map(([day]) => day),
+    total: rows.map(([, item]) => item.total),
+    discrepancy: rows.map(([, item]) => item.discrepancy)
+  }
+})
+
+const countryData = computed(() => {
+  const grouped = new Map<string, number>()
+  for (const row of scans.value) {
+    const country = row.country || '未知'
+    grouped.set(country, (grouped.get(country) || 0) + 1)
+  }
+  const rows = [...grouped.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  return { names: rows.map(([name]) => name), values: rows.map(([, value]) => value) }
+})
+
+function renderTrend() {
+  if (!trendChart) return
   trendChart.setOption({
     tooltip: { trigger: 'axis' },
     legend: { top: 0, right: 0, textStyle: { color: '#93a1b5' } },
     grid: { left: 10, right: 10, top: 32, bottom: 6, containLabel: true },
-    xAxis: { type: 'category', data: days, axisLabel: { color: '#93a1b5' } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
-    series: [
-      { name: '查验总数', type: 'line', smooth: true, data: total, itemStyle: { color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.12)' } },
-      { name: '异常令牌', type: 'bar', barWidth: 10, data: bad, itemStyle: { color: '#ff5f56', borderRadius: [4, 4, 0, 0] } }
-    ]
-  })
-  countryChart = echarts.init(countryRef.value!)
+    xAxis: { type: 'category', data: trendData.value.days, axisLabel: { color: '#93a1b5' } },
+    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
+    series: trendData.value.days.length ? [
+      { name: '查验总数', type: 'line', smooth: true, data: trendData.value.total, itemStyle: { color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.12)' } },
+      { name: '异常令牌', type: 'bar', barWidth: 10, data: trendData.value.discrepancy, itemStyle: { color: '#ff5f56', borderRadius: [4, 4, 0, 0] } }
+    ] : []
+  }, true)
+}
+
+function renderCountries() {
+  if (!countryChart) return
   countryChart.setOption({
     tooltip: { trigger: 'axis' },
     grid: { left: 10, right: 16, top: 16, bottom: 6, containLabel: true },
-    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
-    yAxis: { type: 'category', data: [...topCountries].reverse(), axisLabel: { color: '#93a1b5' } },
-    series: [{ type: 'bar', barWidth: 14, data: [...topValues].reverse(), itemStyle: { color: '#00d1ff', borderRadius: [0, 5, 5, 0] }, label: { show: true, position: 'right', color: '#00d1ff' } }]
-  })
+    xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
+    yAxis: { type: 'category', data: [...countryData.value.names].reverse(), axisLabel: { color: '#93a1b5' } },
+    series: countryData.value.names.length ? [{
+      type: 'bar',
+      barWidth: 14,
+      data: [...countryData.value.values].reverse(),
+      itemStyle: { color: '#00d1ff', borderRadius: [0, 5, 5, 0] },
+      label: { show: true, position: 'right', color: '#00d1ff' }
+    }] : []
+  }, true)
 }
+
+async function loadSummary() {
+  summaryLoading.value = true
+  summaryError.value = false
+  try {
+    const data = unwrapData<Summary>(await request.get('/v1/national/monitor/summary'))
+    if (!data) throw new Error('互认汇总响应为空')
+    summary.value = {
+      total: Number(data.total) || 0,
+      countries: Number(data.countries) || 0,
+      discrepancy: Number(data.discrepancy) || 0,
+      health: String(data.health || '')
+    }
+    summaryLoaded.value = true
+  } catch {
+    summary.value = { total: 0, countries: 0, discrepancy: 0, health: '' }
+    summaryLoaded.value = false
+    summaryError.value = true
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+async function loadScans() {
+  scansLoading.value = true
+  scansError.value = false
+  try {
+    const data = unwrapData<Scan[]>(await request.get('/v1/national/monitor/scans'))
+    if (!Array.isArray(data)) throw new Error('扫描明细响应格式不正确')
+    scans.value = data
+    renderTrend()
+    renderCountries()
+  } catch {
+    scans.value = []
+    scansError.value = true
+    renderTrend()
+    renderCountries()
+  } finally {
+    scansLoading.value = false
+  }
+}
+
+async function refresh() {
+  await Promise.all([loadSummary(), loadScans()])
+}
+
 const resize = () => { trendChart?.resize(); countryChart?.resize() }
-onBeforeUnmount(() => { window.removeEventListener('resize', resize); trendChart?.dispose(); countryChart?.dispose() })
+
+onMounted(async () => {
+  await nextTick()
+  trendChart = echarts.init(trendRef.value!)
+  countryChart = echarts.init(countryRef.value!)
+  renderTrend()
+  renderCountries()
+  window.addEventListener('resize', resize)
+  await refresh()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', resize)
+  trendChart?.dispose()
+  countryChart?.dispose()
+})
 </script>
 
 <style scoped lang="scss">
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
 .grid-2 { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-bottom: 16px; }
+.chart-card { position: relative; }
 .chart-box { height: 260px; }
-.flag { font-size: 14px; margin-right: 2px; }
-.mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12.5px; }
+.chart-empty { position: absolute; inset: 52px 0 0; display: grid; place-items: center; pointer-events: none; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .dim { color: var(--qn-text-3); font-size: 12px; }
+.table-note { margin-top: 10px; font-size: 11.5px; color: var(--qn-text-3); }
+.error-alert { margin-bottom: 14px; }
+@media (max-width: 1100px) { .stat-grid { grid-template-columns: 1fr 1fr; } .grid-2 { grid-template-columns: 1fr; } }
 </style>

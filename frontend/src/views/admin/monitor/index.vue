@@ -2,178 +2,310 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">系统运行与接口监控</div>
-      <div class="sub">服务器负载、在线用户与 API 调用频率实时采集（30 秒请求周期模拟 · 正式环境对接 Spring Boot Actuator / Prometheus）</div>
+      <div class="sub">服务器指标由后端实时采集；负载曲线仅记录本页真实刷新结果，接口统计来自审计日志</div>
+      <div class="banner-actions">
+        <el-button :icon="Refresh" :loading="refreshing" @click="refresh">刷新真实指标</el-button>
+      </div>
     </div>
 
-    <div class="stat-grid">
-      <StatCard label="CPU 使用率" :value="cpu" suffix="%" icon="Cpu" tint="#00b581" :trend="cpuTrend" :trend-type="cpu >= 70 ? 'up' : 'down'" />
-      <StatCard label="内存使用率" :value="mem" suffix="%" icon="Memory" tint="#4da3ff" trend="+1.8%" />
-      <StatCard label="磁盘 I/O" :value="disk" suffix="%" icon="Coin" tint="#a06bff" extra="数据库 8 核心 · 主从同步正常" />
-      <StatCard label="在线用户" :value="online" icon="User" tint="#ffb020" trend="+18" extra="峰值 412 · 今日" />
+    <el-alert
+      v-for="item in errors"
+      :key="item"
+      class="error-alert"
+      :title="item"
+      type="error"
+      show-icon
+      :closable="false"
+    />
+
+    <div v-if="metrics" class="stat-grid">
+      <StatCard
+        label="CPU 使用率"
+        :value="metrics.cpu >= 0 ? metrics.cpu : 0"
+        suffix="%"
+        icon="Cpu"
+        tint="#00b581"
+        :trend="cpuTrend"
+        :trend-type="cpuTrendDirection"
+        :extra="metrics.cpu >= 0 ? metrics.processors + ' 核' : '当前系统未提供 CPU 采样'"
+        :animated="false"
+      />
+      <StatCard
+        label="JVM 内存使用率"
+        :value="metrics.memory"
+        suffix="%"
+        icon="Memory"
+        tint="#4da3ff"
+        :extra="'已用 ' + metrics.memoryUsedMb + ' MB'"
+        :animated="false"
+      />
+      <StatCard
+        label="磁盘使用率"
+        :value="metrics.disk"
+        suffix="%"
+        icon="Coin"
+        tint="#a06bff"
+        :extra="'已用 ' + metrics.diskUsedGb + ' / ' + metrics.diskTotalGb + ' GB'"
+        :animated="false"
+      />
+      <StatCard
+        label="服务运行时长"
+        :value="uptimeHours"
+        suffix=" 小时"
+        icon="Timer"
+        tint="#ffb020"
+        :extra="metrics.jvm"
+        :decimals="1"
+        :animated="false"
+      />
     </div>
+    <el-empty v-else-if="!metricsLoading && !refreshing" description="暂无真实服务器指标" />
 
     <div class="chart-grid">
-      <div class="page-card">
-        <div class="page-card-title"><h3>服务器负载趋势（近 30 分钟）</h3><el-tag size="small" round type="info">采集周期 30s</el-tag></div>
+      <div class="page-card chart-card">
+        <div class="page-card-title">
+          <h3>服务器负载趋势</h3>
+          <el-tag size="small" round type="info">本页实际采样 {{ samples.length }} 次</el-tag>
+        </div>
         <div ref="loadRef" class="chart"></div>
+        <el-empty v-if="!samples.length" class="chart-empty" description="暂无真实采样数据" :image-size="70" />
       </div>
-      <div class="page-card">
-        <div class="page-card-title"><h3>API 调用频率（QPS）</h3><span class="dim">峰值 {{ peak }} QPS</span></div>
-        <div ref="apiRef" class="chart"></div>
+
+      <div class="page-card session-card">
+        <div class="page-card-title"><h3>在线会话</h3></div>
+        <el-empty description="后端暂未提供真实会话数据源" :image-size="90" />
+        <div class="dim-note"><el-icon><InfoFilled /></el-icon>当前认证使用无状态 JWT，不展示模拟 Redis 会话或在线人数。</div>
       </div>
     </div>
 
-    <div class="bottom-grid">
-      <div class="page-card">
-        <div class="page-card-title"><h3>接口调用 TOP 10</h3><el-button size="small" plain @click="refresh">刷新</el-button></div>
-        <el-table :data="apis" size="small">
-          <el-table-column prop="path" label="接口路径" min-width="240"><template #default="{ row }"><span class="mono">{{ row.path }}</span></template></el-table-column>
-          <el-table-column prop="module" label="模块" width="110">
-            <template #default="{ row }"><el-tag size="small" round type="info">{{ row.module }}</el-tag></template>
-          </el-table-column>
-          <el-table-column prop="calls" label="今日调用" width="100" align="right"><template #default="{ row }"><b>{{ row.calls.toLocaleString() }}</b></template></el-table-column>
-          <el-table-column prop="avg" label="平均耗时" width="100" align="right" />
-          <el-table-column prop="qps" label="当前 QPS" width="100" align="right"><template #default="{ row }"><b class="qps">{{ row.qps }}</b></template></el-table-column>
-          <el-table-column label="健康度" width="110">
-            <template #default="{ row }"><el-progress :percentage="row.health" :stroke-width="7" :color="row.health > 90 ? '#00b581' : '#ffb020'" :format="() => row.health + '%'" /></template>
-          </el-table-column>
-        </el-table>
+    <div class="page-card">
+      <div class="page-card-title">
+        <h3>接口调用统计</h3>
+        <el-button size="small" plain :loading="logsLoading" @click="loadAuditLogs">刷新审计统计</el-button>
       </div>
-      <div class="page-card">
-        <div class="page-card-title"><h3>在线用户（实时会话）</h3><el-tag size="small" round type="success">Redis Session</el-tag></div>
-        <div class="user-list">
-          <div v-for="u in users.slice(0, 6)" :key="u.name" class="user-row">
-            <span class="u-avatar">{{ u.name[0] }}</span>
-            <div class="u-main">
-              <div class="u-name">{{ u.name }}<span class="u-role">{{ u.role }}</span></div>
-              <div class="u-sub mono">{{ u.ip }} · 活跃 {{ u.dur }}</div>
-            </div>
-            <el-tag size="small" :type="u.health ? 'success' : 'warning'" round>{{ u.health ? '在线' : '空闲' }}</el-tag>
-          </div>
-        </div>
-        <div class="dim-note"><el-icon><InfoFilled /></el-icon>会话由 Redis Token 管理：支持按用户强制下线，踢人后 Token 版本号 +1 立即失效</div>
-      </div>
+      <el-table :data="apiStats" size="small" v-loading="logsLoading" empty-text="暂无接口审计记录">
+        <el-table-column prop="path" label="接口路径" min-width="260">
+          <template #default="{ row }"><span class="mono">{{ row.path }}</span></template>
+        </el-table-column>
+        <el-table-column prop="module" label="模块" width="120" />
+        <el-table-column prop="calls" label="审计样本内调用" width="130" align="right" />
+        <el-table-column prop="avg" label="平均耗时" width="110" align="right" />
+        <el-table-column label="最近响应状态" width="130">
+          <template #default="{ row }">
+            <el-tag size="small" round :type="statusTagType(row.status)">{{ row.status ?? '—' }}</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="table-note">统计范围为最近 200 条 sys_audit_log，仅用于审计样本分析，不代表全量 QPS。</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
-import { InfoFilled } from '@element-plus/icons-vue'
+import { InfoFilled, Refresh } from '@element-plus/icons-vue'
+import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
 
-const cpu = ref(42)
-const mem = ref(61)
-const disk = ref(37)
-const online = ref(286)
-const cpuTrend = ref('+3.2%')
-const peak = ref(132)
+interface Metrics {
+  cpu: number
+  memory: number
+  memoryUsedMb: number
+  disk: number
+  diskUsedGb: number
+  diskTotalGb: number
+  uptimeSec: number
+  jvm: string
+  processors: number
+  collectedAt?: string
+}
+
+interface AuditLog {
+  id?: number
+  module?: string
+  url?: string
+  responseStatus?: number | null
+  durationMs?: number | null
+  operateTime?: string
+}
+
+interface AuditPage {
+  total: number
+  records: AuditLog[]
+}
+
+interface Sample {
+  time: string
+  cpu: number | null
+  memory: number | null
+}
+
+const metrics = ref<Metrics | null>(null)
+const samples = ref<Sample[]>([])
+const logs = ref<AuditLog[]>([])
+const metricsLoading = ref(false)
+const logsLoading = ref(false)
+const refreshing = ref(false)
+const errors = ref<string[]>([])
 
 const loadRef = ref<HTMLDivElement>()
-const apiRef = ref<HTMLDivElement>()
 let loadChart: echarts.ECharts | null = null
-let apiChart: echarts.ECharts | null = null
 
-const times = Array.from({ length: 30 }, (_, i) => ((29 - i) * 30) + 's 前').reverse()
-const cpuSeries = [32, 35, 31, 38, 41, 39, 44, 42, 47, 45, 51, 48, 46, 52, 49, 54, 51, 56, 53, 58, 55, 60, 57, 63, 59, 62, 61, 65, 63, cpu.value]
-const memSeries = [52, 53, 54, 53, 55, 56, 55, 57, 56, 58, 59, 58, 60, 59, 61, 60, 62, 61, 63, 62, 64, 63, 64, 65, 64, 66, 65, 66, 67, mem.value]
-const qpsSeries = syncQps()
-function syncQps() {
-  return Array.from({ length: 30 }, (_, i) => Math.round(60 + Math.sin(i / 4) * 28 + Math.random() * 22))
+const uptimeHours = computed(() => metrics.value ? Number((metrics.value.uptimeSec / 3600).toFixed(1)) : 0)
+const cpuTrend = computed(() => {
+  if (samples.value.length < 2) return ''
+  const previous = samples.value[samples.value.length - 2].cpu
+  const current = samples.value[samples.value.length - 1].cpu
+  if (previous === null || current === null) return ''
+  const diff = current - previous
+  return `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%`
+})
+const cpuTrendDirection = computed<'up' | 'down'>(() => {
+  if (samples.value.length < 2) return 'down'
+  return Number(samples.value[samples.value.length - 1].cpu) >= Number(samples.value[samples.value.length - 2].cpu) ? 'up' : 'down'
+})
+
+const apiStats = computed(() => {
+  const grouped = new Map<string, { path: string; module: string; calls: number; durationTotal: number; durationCount: number; status: number | null }>()
+  for (const row of logs.value) {
+    if (!row.url) continue
+    const key = row.url
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        path: row.url,
+        module: row.module || '—',
+        calls: 0,
+        durationTotal: 0,
+        durationCount: 0,
+        status: row.responseStatus ?? null
+      })
+    }
+    const item = grouped.get(key)!
+    item.calls += 1
+    if (typeof row.durationMs === 'number') {
+      item.durationTotal += row.durationMs
+      item.durationCount += 1
+    }
+  }
+  return [...grouped.values()]
+    .map((item) => ({
+      ...item,
+      avg: item.durationCount ? `${(item.durationTotal / item.durationCount).toFixed(1)} ms` : '—'
+    }))
+    .sort((a, b) => b.calls - a.calls || parseFloat(b.avg) - parseFloat(a.avg) || 0)
+    .slice(0, 10)
+})
+
+function formatSampleTime(value?: string) {
+  if (!value) return new Date().toLocaleTimeString('zh-CN', { hour12: false })
+  return String(value).replace('T', ' ').slice(11, 19)
 }
 
-function renderLoad() {
-  loadChart = echarts.init(loadRef.value)
+function statusTagType(status?: number | null) {
+  if (!status) return 'info' as const
+  return status >= 400 ? 'danger' as const : 'success' as const
+}
+
+function updateLoadChart() {
+  if (!loadChart) return
   loadChart.setOption({
-    grid: { left: 42, right: 14, top: 22, bottom: 28 },
+    grid: { left: 42, right: 14, top: 30, bottom: 28 },
     tooltip: { trigger: 'axis' },
     legend: { data: ['CPU', '内存'], right: 8, top: 0, itemWidth: 12 },
-    xAxis: { type: 'category', data: times, boundaryGap: false, axisLabel: { fontSize: 10, color: '#93a1b5', interval: 5 } },
-    yAxis: { type: 'value', max: 100, axisLabel: { fontSize: 10, color: '#93a1b5', formatter: '{value}%' }, splitLine: { lineStyle: { color: '#edf1f6' } } },
-    series: [
-      { name: 'CPU', type: 'line', smooth: true, data: cpuSeries, symbol: 'none', lineStyle: { width: 2, color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.12)' } },
-      { name: '内存', type: 'line', smooth: true, data: memSeries, symbol: 'none', lineStyle: { width: 2, color: '#4da3ff' }, areaStyle: { color: 'rgba(77,163,255,0.10)' } }
-    ]
-  })
+    xAxis: {
+      type: 'category',
+      data: samples.value.map((item) => item.time),
+      boundaryGap: false,
+      axisLabel: { fontSize: 10, color: '#93a1b5' }
+    },
+    yAxis: {
+      type: 'value',
+      max: 100,
+      axisLabel: { fontSize: 10, color: '#93a1b5', formatter: '{value}%' },
+      splitLine: { lineStyle: { color: '#edf1f6' } }
+    },
+    series: samples.value.length ? [
+      { name: 'CPU', type: 'line', smooth: true, data: samples.value.map((item) => item.cpu), symbol: 'none', lineStyle: { width: 2, color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.12)' } },
+      { name: '内存', type: 'line', smooth: true, data: samples.value.map((item) => item.memory), symbol: 'none', lineStyle: { width: 2, color: '#4da3ff' }, areaStyle: { color: 'rgba(77,163,255,0.10)' } }
+    ] : []
+  }, true)
 }
 
-function renderApi() {
-  apiChart = echarts.init(apiRef.value)
-  apiChart.setOption({
-    grid: { left: 42, right: 14, top: 22, bottom: 28 },
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: times, boundaryGap: false, axisLabel: { fontSize: 10, color: '#93a1b5', interval: 5 } },
-    yAxis: { type: 'value', axisLabel: { fontSize: 10, color: '#93a1b5' }, splitLine: { lineStyle: { color: '#edf1f6' } } },
-    series: [{ name: 'QPS', type: 'bar', data: qpsSeries, barWidth: '55%', itemStyle: { borderRadius: [4, 4, 0, 0], color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#00d1ff' }, { offset: 1, color: '#00b581' }]) } }]
-  })
+async function loadMetrics(showSuccess = false) {
+  metricsLoading.value = true
+  try {
+    const data = unwrapData<Metrics>(await request.get('/v1/admin/monitor/metrics'))
+    if (!data) throw new Error('监控指标响应为空')
+    metrics.value = data
+    samples.value.push({
+      time: formatSampleTime(data.collectedAt),
+      cpu: Number.isFinite(data.cpu) && data.cpu >= 0 ? data.cpu : null,
+      memory: Number.isFinite(data.memory) ? data.memory : null
+    })
+    if (samples.value.length > 30) samples.value.shift()
+    updateLoadChart()
+    if (showSuccess) ElMessage.success('已从后端刷新真实指标')
+  } catch {
+    errors.value = ['服务器指标加载失败，保留已有真实采样']
+    if (showSuccess) ElMessage.error('服务器指标刷新失败')
+  } finally {
+    metricsLoading.value = false
+  }
 }
 
-/* API TOP 列表 */
-const apis = ref([
-  { path: '/api/v1/enterprise/calc/run', module: '碳排核算', calls: 18420, avg: '86 ms', qps: 42, health: 98 },
-  { path: '/api/v1/auth/login', module: '登录鉴权', calls: 16503, avg: '132 ms', qps: 31, health: 99 },
-  { path: '/api/v1/gov/review/list', module: '智能初审', calls: 12108, avg: '74 ms', qps: 26, health: 97 },
-  { path: '/api/v1/enterprise/ai/chat', module: 'AI 碳管家', calls: 9322, avg: '2.4 s', qps: 11, health: 92 },
-  { path: '/api/v1/public/passports/{token}', module: '公开验真', calls: 8750, avg: '58 ms', qps: 18, health: 99 },
-  { path: '/api/v1/screen/snapshot', module: '态势大屏', calls: 7911, avg: '64 ms', qps: 14, health: 96 },
-  { path: '/api/v1/enterprise/lab/ocr', module: '化验单识别', calls: 2430, avg: '1.8 s', qps: 3, health: 88 }
-])
-
-const users = ref([
-  { name: '王总', role: '企业管理员', ip: '223.104.19.6', dur: '12 分钟', health: true },
-  { name: '李处长', role: '省厅审批员', ip: '10.10.3.21', dur: '36 分钟', health: true },
-  { name: '陈主任', role: '核查复核员', ip: '10.11.7.10', dur: '1 小时 04 分', health: true },
-  { name: '张副处', role: '省厅审批员', ip: '10.10.3.28', dur: '22 分钟', health: false },
-  { name: '刘工程师', role: '企业填报员', ip: '111.85.52.19', dur: '8 分钟', health: true },
-  { name: '系统管理员', role: '超级管理员', ip: '10.20.1.9', dur: '1 小时 42 分', health: true }
-])
-
-let timer: ReturnType<typeof setInterval> | null = null
-function tick() {
-  cpu.value = Math.min(96, Math.max(18, cpu.value + Math.round((Math.random() - 0.48) * 6)))
-  mem.value = Math.min(92, Math.max(40, mem.value + Math.round((Math.random() - 0.5) * 2)))
-  disk.value = Math.min(75, Math.max(28, disk.value + Math.round((Math.random() - 0.5) * 2)))
-  online.value = Math.max(220, online.value + Math.round((Math.random() - 0.45) * 10))
-  cpuTrend.value = (Math.random() > 0.5 ? '+' : '−') + (Math.random() * 4).toFixed(1) + '%'
-  cpuSeries.shift(); cpuSeries.push(cpu.value)
-  memSeries.shift(); memSeries.push(mem.value)
-  const q = syncQps(); peak.value = Math.max(...q)
-  qpsSeries.shift(); qpsSeries.push(q[0])
-  apis.value.forEach(a => { a.qps = Math.max(1, Math.round(a.qps * (0.85 + Math.random() * 0.3))); a.health = Math.max(80, Math.min(99, a.health + Math.round(Math.random() * 4 - 2))) })
-  loadChart?.setOption({ series: [{ data: cpuSeries }, { data: memSeries }] })
-  apiChart?.setOption({ series: [{ data: qpsSeries }] })
+async function loadAuditLogs() {
+  logsLoading.value = true
+  try {
+    const data = unwrapData<AuditPage>(await request.get('/v1/admin/audit-center/logs', {
+      params: { page: 1, size: 200 }
+    }))
+    if (!data || !Array.isArray(data.records)) throw new Error('审计日志响应格式不正确')
+    logs.value = data.records
+  } catch {
+    logs.value = []
+    errors.value = ['接口审计统计加载失败']
+  } finally {
+    logsLoading.value = false
+  }
 }
-function refresh() { tick(); ElMessage.success('指标已刷新') }
+
+async function refresh() {
+  refreshing.value = true
+  errors.value = []
+  await Promise.all([loadMetrics(true), loadAuditLogs()])
+  refreshing.value = false
+}
+
+const resize = () => loadChart?.resize()
 
 onMounted(async () => {
   await nextTick()
-  renderLoad()
-  renderApi()
-  timer = setInterval(tick, 3000)
+  loadChart = echarts.init(loadRef.value!)
+  updateLoadChart()
+  window.addEventListener('resize', resize)
+  await refresh()
 })
+
 onBeforeUnmount(() => {
-  if (timer) clearInterval(timer)
+  window.removeEventListener('resize', resize)
   loadChart?.dispose()
-  apiChart?.dispose()
 })
 </script>
 
 <style scoped lang="scss">
+.banner-actions { margin-top: 14px; display: flex; gap: 10px; }
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.chart-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+.chart-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin: 16px 0; }
+.chart-card, .session-card { position: relative; min-height: 320px; }
 .chart { height: 260px; }
-.bottom-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
+.chart-empty { position: absolute; inset: 52px 0 0; display: grid; place-items: center; pointer-events: none; }
+.session-card { display: flex; flex-direction: column; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #4d6c89; }
-.dim { font-size: 11.5px; color: var(--qn-text-3); }
-.qps { color: var(--qn-primary); font-variant-numeric: tabular-nums; }
-.user-list { display: flex; flex-direction: column; gap: 9px; }
-.user-row { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--qn-border); border-radius: 11px; background: #fbfcfe; }
-.u-avatar { width: 34px; height: 34px; border-radius: 10px; color: #fff; display: grid; place-items: center; font-weight: 700; background: linear-gradient(135deg, #00b581, #00d1ff); flex-shrink: 0; }
-.u-main { flex: 1; min-width: 0; }
-.u-name { font-size: 13px; font-weight: 600; color: var(--qn-text); .u-role { margin-left: 8px; font-size: 10.5px; color: var(--qn-text-3); font-weight: 400; } }
-.u-sub { font-size: 11px; color: var(--qn-text-3); margin-top: 2px; }
-.dim-note { margin-top: 12px; font-size: 11px; color: var(--qn-text-3); display: flex; align-items: center; gap: 5px; }
-@media (max-width: 1100px) { .stat-grid, .chart-grid, .bottom-grid { grid-template-columns: 1fr; } }
+.dim-note { margin-top: auto; font-size: 11px; color: var(--qn-text-3); display: flex; align-items: flex-start; gap: 5px; line-height: 1.6; }
+.table-note { margin-top: 10px; font-size: 11.5px; color: var(--qn-text-3); }
+.error-alert { margin-bottom: 14px; }
+@media (max-width: 1100px) { .stat-grid, .chart-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .stat-grid, .chart-grid { grid-template-columns: 1fr; } }
 </style>

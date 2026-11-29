@@ -2,105 +2,168 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">国际标准复核</div>
-      <div class="sub">对企业数据包按 ISO 14067 / EU CBAM 方法学逐项核对：方法学、因子、系统边界、数据质量，复核通过后方可签发护照</div>
+      <div class="sub">对企业数据包按 ISO 14067 / EU CBAM 方法学逐项核对；核对项和复核结论均来自后端任务接口</div>
     </div>
+
+    <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="load-error" />
 
     <div class="review-grid">
       <div class="page-card">
-        <div class="page-card-title"><h3>复核队列</h3></div>
-        <el-table :data="queue" size="small" highlight-current-row @current-change="onPick">
-          <el-table-column prop="file" label="数据包" min-width="190" />
-          <el-table-column prop="company" label="企业" min-width="140" />
-          <el-table-column prop="pct" label="进度" width="120">
-            <template #default="{ row }"><el-progress :percentage="row.pct" :stroke-width="6" :color="row.pct === 100 ? '#00b581' : '#00d1ff'" /></template>
+        <div class="page-card-title">
+          <h3>复核队列</h3>
+          <el-button size="small" :loading="loading" @click="loadTasks">刷新</el-button>
+        </div>
+        <el-table :data="queue" size="small" highlight-current-row v-loading="loading" @current-change="onPick">
+          <el-table-column prop="no" label="复核任务号" min-width="150" />
+          <el-table-column prop="org" label="企业" min-width="160" />
+          <el-table-column prop="standard" label="复核标准" width="130" />
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }"><el-tag size="small" round :type="statusMeta[row.status]?.type ?? 'info'">{{ statusMeta[row.status]?.text ?? row.status ?? '—' }}</el-tag></template>
           </el-table-column>
-          <el-table-column prop="owner" label="复核员" width="90" />
-          <el-table-column label="状态" width="90">
-            <template #default="{ row }"><el-tag size="small" round :type="row.status === '通过' ? 'success' : 'warning'">{{ row.status }}</el-tag></template>
-          </el-table-column>
+          <template #empty><EmptyState title="暂无复核任务" desc="后端接口未返回国际标准复核任务" /></template>
         </el-table>
       </div>
 
       <div class="page-card">
         <div class="page-card-title">
-          <h3>核对清单{{ current ? ' · ' + current.file : '' }}</h3>
-          <el-tag v-if="current?.pct === 100" type="success" round>可签发护照</el-tag>
+          <h3>核对清单{{ current ? ' · ' + current.no : '' }}</h3>
+          <el-tag v-if="current?.status === 'PASSED'" type="success" round>已复核通过</el-tag>
         </div>
         <template v-if="current">
           <div class="check-list">
-            <div v-for="c in checks" :key="c.name" class="check-item" :class="{ fail: c.result === 'fail' }">
+            <div v-for="(check, index) in checks" :key="`${check}-${index}`" class="check-item" :class="{ warn: checkMeta(check).type === 'warning' }">
               <div class="ci-head">
-                <span class="ci-name">{{ c.name }}</span>
-                <el-tag size="small" :type="c.result === 'pass' ? 'success' : 'warning'" round>{{ c.result === 'pass' ? '一致' : '待整改' }}</el-tag>
+                <span class="ci-name">{{ check }}</span>
+                <el-tag size="small" :type="checkMeta(check).type" round>{{ checkMeta(check).text }}</el-tag>
               </div>
-              <div class="ci-detail">标准值：<b>{{ c.std }}</b> ｜ 申报值：<b>{{ c.actual }}</b></div>
-              <div class="ci-comment">{{ c.comment }}</div>
             </div>
           </div>
+          <el-alert v-if="actionError" type="error" show-icon :closable="false" :title="actionError" class="action-error" />
           <div class="conclusion">
-            <el-input v-model="opinion" type="textarea" :rows="3" placeholder="复核意见（LLM 可辅助润色）" />
+            <el-input v-model="opinion" type="textarea" :rows="3" placeholder="填写复核意见，可调用后端接口辅助润色" />
             <div class="btn-row">
-              <el-button type="success" @click="onPass">复核通过 · 转入签发</el-button>
-              <el-button type="warning" plain @click="onBack">退回整改</el-button>
+              <el-button size="small" :loading="polishing" @click="polishOpinion">辅助润色</el-button>
+              <el-button type="success" :loading="submitting" :disabled="current.status === 'PASSED'" @click="decide('pass')">复核通过</el-button>
+              <el-button type="warning" plain :loading="submitting" @click="decide('reject')">退回整改</el-button>
             </div>
           </div>
         </template>
-        <EmptyState v-else title="请选择数据包" desc="在左侧选择待复核数据包，逐项核对" />
+        <EmptyState v-else title="请选择复核任务" desc="在左侧选择真实任务后查看核对项" />
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import request from '@/utils/request'
 import EmptyState from '@/components/EmptyState.vue'
 
-interface Pkg { file: string; company: string; pct: number; owner: string; status: string }
-
-const queue: Pkg[] = [
-  { file: 'CBAM-2026Q3-黔能矿业.xlsx', company: '贵州黔能矿业有限责任公司', pct: 100, owner: '高工', status: '已复核' },
-  { file: 'ISO14067-2026-09-磷化集团.xlsx', company: '贵州磷化集团有限责任公司', pct: 60, owner: '高工', status: '复核中' },
-  { file: 'CBAM-2026Q3-遵义铝业.xlsx', company: '遵义铝业股份有限公司', pct: 20, owner: '林工', status: '复核中' },
-  { file: 'CBAM-2026Q3-中伟新材料.xlsx', company: '中伟新材料股份有限公司', pct: 45, owner: '林工', status: '复核中' },
-  { file: 'ISO14067-2026-10-振华新材料.xlsx', company: '贵州振华新材料股份有限公司', pct: 100, owner: '高工', status: '已复核' },
-  { file: 'CBAM-2026Q3-贵州钢绳.xlsx', company: '贵州钢绳股份有限公司', pct: 70, owner: '高工', status: '复核中' },
-  { file: 'ISO14067-2026-10-西南水泥.xlsx', company: '贵州西南水泥有限公司', pct: 30, owner: '林工', status: '复核中' },
-  { file: 'CBAM-2026Q3-黔能煤化工.xlsx', company: '贵州黔能煤化工有限责任公司', pct: 10, owner: '林工', status: '复核中' }
-]
-const current = ref<Pkg | null>(queue[0])
-const opinion = ref('方法学适用（ISO 14067:2018 / EU CBAM 过渡期）、因子引用省级库 v3.2、边界完整，数据质量 DQR=0.87，建议通过复核并签发碳足迹护照。')
-
-const checks = computed(() => current.value?.company.includes('磷化') ? [
-  { name: '方法学一致性', std: 'ISO 14067:2018', actual: 'ISO 14067:2018', result: 'pass', comment: '核算标准匹配' },
-  { name: '排放因子引用', std: '省级库 ≥ 3.0', actual: 'v3.1', result: 'fail', comment: '因子库版本落后，需更新至 v3.2' },
-  { name: '系统边界', std: '摇篮到厂门', actual: '摇篮到厂门', result: 'pass', comment: '' },
-  { name: '数据质量 DQR', std: '≥ 0.8', actual: '0.74', result: 'fail', comment: '部分活动数据来自估算' }
-] : [
-  { name: '方法学一致性', std: 'ISO 14067:2018 / CBAM', actual: 'CBAM 过渡期模板', result: 'pass', comment: '核算标准匹配' },
-  { name: '排放因子引用', std: '省级库 ≥ 3.0', actual: 'v3.2', result: 'pass', comment: '' },
-  { name: '系统边界', std: '摇篮到厂门', actual: '矿山→洗选→外运', result: 'pass', comment: '边界盖章声明齐全' },
-  { name: '数据质量 DQR', std: '≥ 0.8', actual: '0.87', result: 'pass', comment: '化验单与台账交叉验证一致' }
-])
-
-function onPick(row: Pkg | null) { if (row) { current.value = row } }
-function onPass() {
-  ElMessage.success('复核通过！该数据包已流转至「护照签发」')
+interface ReviewTask {
+  no: string
+  org: string
+  standard: string
+  checks: string[]
+  status: string
 }
-function onBack() {
-  ElMessage.warning('已退回企业整改，退回清单随站内信发送')
+
+const route = useRoute()
+const loading = ref(false)
+const loadError = ref('')
+const actionError = ref('')
+const polishing = ref(false)
+const submitting = ref(false)
+const queue = ref<ReviewTask[]>([])
+const current = ref<ReviewTask | null>(null)
+const opinion = ref('')
+
+const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'success' }> = {
+  PENDING: { text: '待复核', type: 'warning' },
+  PASSED: { text: '已通过', type: 'success' },
+  REJECTED: { text: '已退回', type: 'info' }
 }
+const checks = computed(() => current.value?.checks ?? [])
+
+function checkMeta(check: string): { type: 'info' | 'warning' | 'success'; text: string } {
+  if (/⚠|待|异常|失败|不一致/.test(check)) return { type: 'warning', text: '需关注' }
+  if (/✓|通过|一致/.test(check)) return { type: 'success', text: '已核对' }
+  return { type: 'info', text: '核对项' }
+}
+
+async function loadTasks() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const res = await request.get('/v1/agency/review/tasks')
+    queue.value = Array.isArray(res?.data) ? res.data : []
+    const requestedNo = String(route.query.no ?? '')
+    current.value = queue.value.find((row) => row.no === requestedNo)
+      ?? queue.value.find((row) => row.no === current.value?.no)
+      ?? queue.value[0]
+      ?? null
+  } catch (error) {
+    queue.value = []
+    current.value = null
+    loadError.value = error instanceof Error ? error.message : '复核任务加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+function onPick(row: ReviewTask | null) {
+  current.value = row
+  actionError.value = ''
+}
+
+async function polishOpinion() {
+  if (!opinion.value.trim()) {
+    ElMessage.warning('请先填写复核意见')
+    return
+  }
+  polishing.value = true
+  actionError.value = ''
+  try {
+    const res = await request.post('/v1/agency/review/polish', { draft: opinion.value })
+    if (typeof res?.data?.opinion !== 'string') throw new Error('后端未返回润色后的复核意见')
+    opinion.value = res.data.opinion
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '复核意见润色失败'
+  } finally {
+    polishing.value = false
+  }
+}
+
+async function decide(action: 'pass' | 'reject') {
+  if (!current.value || submitting.value) return
+  submitting.value = true
+  actionError.value = ''
+  try {
+    await request.post(`/v1/agency/review/${encodeURIComponent(current.value.no)}/decide`, {
+      decision: action === 'pass' ? 'PASS' : 'REJECT',
+      comment: opinion.value
+    })
+    ElMessage.success(action === 'pass' ? '复核通过结论已提交' : '退回整改结论已提交')
+    await loadTasks()
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '复核结论提交失败'
+  } finally {
+    submitting.value = false
+  }
+}
+
+onMounted(loadTasks)
 </script>
 
 <style scoped lang="scss">
 .review-grid { display: grid; grid-template-columns: 7fr 8fr; gap: 16px; align-items: start; }
+.load-error, .action-error { margin-bottom: 14px; }
 .check-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
 .check-item { border: 1px solid var(--qn-border); border-radius: 10px; padding: 12px 14px; background: #fbfcfe;
-  &.fail { border-color: #ffd591; background: #fffaf3; }
-  .ci-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .ci-name { font-size: 13.5px; font-weight: 600; color: var(--qn-text); }
-  .ci-detail { font-size: 12px; color: var(--qn-text-2); b { color: var(--qn-text); } }
-  .ci-comment { font-size: 11.5px; color: #e6a23c; margin-top: 6px; } }
-.conclusion .btn-row { margin-top: 12px; display: flex; gap: 10px; }
+  &.warn { border-color: #ffd591; background: #fffaf3; }
+  .ci-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .ci-name { font-size: 13.5px; font-weight: 600; color: var(--qn-text); } }
+.conclusion .btn-row { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 1100px) { .review-grid { grid-template-columns: 1fr; } }
 </style>
