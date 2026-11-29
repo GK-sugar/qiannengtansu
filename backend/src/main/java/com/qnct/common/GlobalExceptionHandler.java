@@ -2,6 +2,7 @@ package com.qnct.common;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -10,18 +11,21 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * 全局异常处理器
+ * 全局异常处理器：
+ * - 业务异常按 code 映射到正确的 HTTP 状态码（避免前端把 {code:401} 当成功）；
+ * - 兜底异常只记录日志、返回通用提示，不向客户端泄露 Java 异常原文。
  */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(BizException.class)
-    public Result<Void> onBiz(BizException e) {
-        return Result.fail(e.getCode(), e.getMessage());
+    public ResponseEntity<Result<Void>> onBiz(BizException e) {
+        return ResponseEntity.status(mapStatus(e.getCode())).body(Result.fail(e.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Result<Void> onValid(BindException e) {
         String msg = e.getBindingResult().getFieldErrors().stream()
                 .findFirst()
@@ -37,8 +41,20 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public Result<Void> onError(Exception e) {
+    public ResponseEntity<Result<Void>> onError(Exception e) {
         log.error("未捕获异常", e);
-        return Result.fail(500, "服务异常：" + e.getMessage());
+        // 不把 e.getMessage()（可能含 SQL/类名/NPE 原文）返回给客户端
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Result.fail(500, "服务异常，请稍后重试"));
+    }
+
+    /** 业务 code → HTTP 状态码映射 */
+    private HttpStatus mapStatus(int code) {
+        return switch (code) {
+            case 401 -> HttpStatus.UNAUTHORIZED;
+            case 403 -> HttpStatus.FORBIDDEN;
+            case 404 -> HttpStatus.NOT_FOUND;
+            default -> code >= 500 ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.BAD_REQUEST;
+        };
     }
 }

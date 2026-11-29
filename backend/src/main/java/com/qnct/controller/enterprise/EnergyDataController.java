@@ -95,7 +95,14 @@ public class EnergyDataController {
         // 数据隔离：强制写入当前企业 orgId，前端伪造也无效
         data.setOrgId(currentOrgId());
         data.setDataStatus(data.getDataStatus() == null ? "DRAFT" : data.getDataStatus());
+        // period_type 为库表必填，按月填报缺省补 MONTH
+        if (data.getPeriodType() == null || data.getPeriodType().isBlank()) {
+            data.setPeriodType(data.getPeriod() != null && data.getPeriod().length() == 4 ? "YEAR" : "MONTH");
+        }
         data.setCreateTime(LocalDateTime.now());
+        // 计算排放量并落库：emission_co2e = quantity × factorValue，供报告聚合与 AI 上下文使用
+        BigDecimal factor = data.getFactorValue() == null ? BigDecimal.ZERO : data.getFactorValue();
+        data.setEmissionCo2e(data.getQuantity().multiply(factor).setScale(4, java.math.RoundingMode.HALF_UP));
 
         try {
             if (data.getId() == null) {
@@ -112,8 +119,8 @@ public class EnergyDataController {
         } catch (BizException be) {
             return Result.fail(be.getCode(), be.getMessage());
         } catch (Exception e) {
-            // 数据库真挂了才返回失败，而不是假装成功
-            return Result.fail(500, "数据保存失败：" + e.getMessage());
+            // 数据库真挂了才返回失败，而不是假装成功；不向前端泄露 SQL 细节
+            return Result.fail(500, "数据保存失败，请检查必填字段后重试");
         }
 
         return Result.ok(Map.of(

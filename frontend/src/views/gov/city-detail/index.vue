@@ -18,7 +18,7 @@
           <svg class="ch-ring" viewBox="0 0 44 44">
             <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(0,181,129,.18)" stroke-width="4" />
             <circle cx="22" cy="22" r="18" fill="none" stroke="#00b581" stroke-width="4" stroke-linecap="round"
-              :stroke-dasharray="`${share * 1.13} 113`" transform="rotate(-90 22 22)" />
+              :stroke-dasharray="`${Number(share) * 1.13} 113`" transform="rotate(-90 22 22)" />
           </svg>
           <div class="ch-badge-text"><b>{{ stat.short }}</b><span>本页仅含该市数据</span></div>
         </div>
@@ -92,10 +92,10 @@ const fullName = computed(() => {
   return s && s.name !== s.short + '市' ? s.name : ''
 })
 
-const statusMeta = {
-  normal: { text: '正常', type: 'success' as const },
-  warn: { text: '关注', type: 'warning' as const },
-  high: { text: '预警', type: 'danger' as const }
+const statusMeta: Record<string, { text: string; type: 'success' | 'warning' | 'danger' }> = {
+  normal: { text: '正常', type: 'success' },
+  warn: { text: '关注', type: 'warning' },
+  high: { text: '预警', type: 'danger' }
 }
 
 const MONTHS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']

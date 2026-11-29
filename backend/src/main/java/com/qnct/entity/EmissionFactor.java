@@ -21,6 +21,10 @@ public class EmissionFactor {
     private BigDecimal factorValue;
     private String unit;
     private String scope;
+    /** 因子发布年度（全国/省级口径按年更新） */
+    private Integer factorYear;
+    /** 地域口径：NATIONAL / PROVINCE_GZ / REGIONAL / CBAM_DEFAULT */
+    private String geoScope;
     private String version;
     private String sourceOrg;
     private Long ownerOrgId;

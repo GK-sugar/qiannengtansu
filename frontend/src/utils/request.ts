@@ -18,15 +18,34 @@ request.interceptors.request.use((config) => {
 })
 
 request.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    const body = response.data
+    // 后端统一 Result 包装 {code, msg, data}：code 非 0 视为业务失败，不能当成功返回
+    if (body && typeof body === 'object' && 'code' in body && body.code !== 0) {
+      const msg = body.msg || body.message || '请求失败'
+      if (body.code === 401 && !response.config?.url?.includes('/auth/login')) {
+        localStorage.removeItem('qnct_token')
+        window.location.href = '/login'
+      } else {
+        ElMessage.error(msg)
+      }
+      return Promise.reject(new Error(msg))
+    }
+    return body
+  },
   (error) => {
     const status = error?.response?.status
-    const msg = error?.response?.data?.message || error?.response?.data?.detail || error.message || '请求失败'
-    if (status === 401 && !error?.config?.url?.includes('/auth/login')) {
+    const data = error?.response?.data
+    const isLogin = !!error?.config?.url?.includes('/auth/login')
+    // 后端错误字段名为 msg（兼容老接口的 message/detail）
+    const msg = data?.msg || data?.message || data?.detail || error?.message || '请求失败'
+    if (status === 401 && !isLogin) {
       localStorage.removeItem('qnct_token')
       window.location.href = '/login'
+    } else if (!isLogin) {
+      // 登录失败由登录页统一提示，避免重复弹窗
+      ElMessage.error(msg)
     }
-    ElMessage.error(msg)
     return Promise.reject(error)
   }
 )

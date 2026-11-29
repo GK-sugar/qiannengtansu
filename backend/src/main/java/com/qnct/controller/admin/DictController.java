@@ -74,6 +74,17 @@ public class DictController {
         }
     }
 
+    /** 全量字典项（前端按 dictCode 分组，避免逐类请求） */
+    @GetMapping("/items")
+    public Result<List<SysDictItem>> allItems() {
+        try {
+            return Result.ok(itemMapper.selectList(new LambdaQueryWrapper<SysDictItem>()
+                    .orderByAsc(SysDictItem::getDictCode).orderByAsc(SysDictItem::getSort)));
+        } catch (Exception e) {
+            return Result.ok(List.of());
+        }
+    }
+
     @PostMapping("/types/{code}/items")
     public Result<Map<String, Object>> saveItem(@PathVariable String code, @RequestBody SysDictItem item) {
         item.setDictCode(code);

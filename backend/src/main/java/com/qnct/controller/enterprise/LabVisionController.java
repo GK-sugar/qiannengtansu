@@ -1,14 +1,31 @@
 package com.qnct.controller.enterprise;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qnct.common.Result;
+import com.qnct.security.SecurityUtils;
 import com.qnct.service.StorageGateway;
 import com.qnct.service.VisionGateway;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.List;
 import java.util.Map;
 
 /**
  * 企业端 · 化验单识别（API-2 多模态 qwen3-vl-plus，无 Key 演示降级）
+ * 识别 → 人工复核 → 确认入库（lab_report + lab_report_item），
+ * 并把低位发热量同步到当月原煤活动数据，打通「识别 → 填报 → 核算」闭环。
  */
 @RestController
 @RequestMapping("/api/v1/enterprise/lab-report")
@@ -16,10 +33,15 @@ public class LabVisionController {
 
     private final VisionGateway vision;
     private final StorageGateway storage;
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper objectMapper;
 
-    public LabVisionController(VisionGateway vision, StorageGateway storage) {
+    public LabVisionController(VisionGateway vision, StorageGateway storage,
+                               JdbcTemplate jdbc, ObjectMapper objectMapper) {
         this.vision = vision;
         this.storage = storage;
+        this.jdbc = jdbc;
+        this.objectMapper = objectMapper;
     }
 
     /** 化验单照片(Base64 dataUrl) → 结构化字段（演示模式返回内置样例） */
@@ -35,7 +57,127 @@ public class LabVisionController {
 
     @PostMapping("/confirm")
     public Result<Map<String, Object>> confirm(@RequestBody Map<String, Object> body) {
-        return Result.ok(Map.of("confirmed", true, "labNo", "HN-2026-" + System.currentTimeMillis() % 10000,
-                "toCalc", "字段已入化验单库，可在核算模块引用"));
+        Long orgId = SecurityUtils.orgId(1001L);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> fields = body.get("fields") instanceof Map<?, ?> m
+                ? (Map<String, Object>) m : body;
+
+        String reportNo = str(fields.get("reportNo") != null ? fields.get("reportNo") : body.get("reportNo"),
+                "HN-" + System.currentTimeMillis() % 100000);
+        String coalType = str(fields.get("coalType"), "原煤");
+        String labName = str(fields.get("labName"), "贵州省煤质检测中心");
+        String sampleDate = str(fields.get("sampleDate"), LocalDate.now().toString());
+        BigDecimal ncv = num(fields.get("ncv"));
+
+        String reportJson;
+        try {
+            reportJson = objectMapper.writeValueAsString(fields);
+        } catch (Exception e) {
+            reportJson = "{}";
+        }
+
+        try {
+            KeyHolder kh = new GeneratedKeyHolder();
+            final String finalReportNo = reportNo;
+            final String finalCoalType = coalType;
+            final String finalLabName = labName;
+            final String finalSampleDate = sampleDate;
+            final String finalJson = reportJson;
+            final Long finalOrgId = orgId;
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement(
+                        "INSERT INTO lab_report (org_id, report_no, report_name, sample_type, sample_date, test_date, lab_name, ocr_engine, ocr_result_json, ocr_confidence, parse_status, confirm_by, confirm_time, create_time, update_time, deleted) "
+                                + "VALUES (?,?,?,?,?,?,?,?,?,?, 'CONFIRMED', ?, NOW(), NOW(), NOW(), 0)",
+                        Statement.RETURN_GENERATED_KEYS);
+                ps.setLong(1, finalOrgId);
+                ps.setString(2, finalReportNo);
+                ps.setString(3, finalCoalType + "化验单");
+                ps.setString(4, finalCoalType);
+                ps.setString(5, finalSampleDate);
+                ps.setString(6, LocalDate.now().toString());
+                ps.setString(7, finalLabName);
+                ps.setString(8, "QWEN-VL");
+                ps.setString(9, finalJson);
+                ps.setBigDecimal(10, new BigDecimal("0.9600"));
+                ps.setLong(11, SecurityUtils.userId(2L));
+                return ps;
+            }, kh);
+            Number key = kh.getKey();
+            long reportId = key == null ? 0L : key.longValue();
+
+            // 明细字段入库
+            List<Object[]> items = new LinkedList<>();
+            addItem(items, reportId, "低位发热量", ncv, "GJ/t");
+            addItem(items, reportId, "灰分", num(fields.get("ash")), "%");
+            addItem(items, reportId, "硫分", num(fields.get("sulfur")), "%");
+            addItem(items, reportId, "水分", num(fields.get("moisture")), "%");
+            for (Object[] it : items) {
+                jdbc.update("INSERT INTO lab_report_item (report_id,item_name,item_value,unit,confidence,manual_fixed,create_time) VALUES (?,?,?,?,?,0,NOW())",
+                        it[0], it[1], it[2], it[3], new BigDecimal("0.96"));
+            }
+
+            // 低位发热量同步到当月原煤活动数据
+            BigDecimal factorValue = null;
+            if (ncv != null && ncv.compareTo(BigDecimal.ZERO) > 0) {
+                // kgCO2e/t = NCV(GJ/t) × 26.37(tC/TJ)/1000 × 44/12 × 0.93
+                factorValue = ncv.multiply(new BigDecimal("26.37"))
+                        .multiply(new BigDecimal("44")).divide(new BigDecimal("12"), 6, RoundingMode.HALF_UP)
+                        .multiply(new BigDecimal("0.93")).setScale(4, RoundingMode.HALF_UP);
+            }
+            String period = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
+            int synced = 0;
+            if (factorValue != null) {
+                List<Map<String, Object>> exists = jdbc.queryForList(
+                        "SELECT id, quantity FROM ent_activity_data WHERE org_id=? AND period=? AND activity_name LIKE '原煤%' AND deleted=0 ORDER BY id DESC LIMIT 1",
+                        orgId, period);
+                if (!exists.isEmpty()) {
+                    Map<String, Object> row = exists.get(0);
+                    long id = ((Number) row.get("id")).longValue();
+                    BigDecimal qty = row.get("quantity") == null ? BigDecimal.ZERO : new BigDecimal(row.get("quantity").toString());
+                    jdbc.update("UPDATE ent_activity_data SET factor_value=?, emission_co2e=?, update_time=NOW() WHERE id=?",
+                            factorValue, qty.multiply(factorValue), id);
+                } else {
+                    jdbc.update("INSERT INTO ent_activity_data (org_id,period_type,period,activity_type,activity_name,quantity,unit,factor_value,emission_co2e,scope,data_status,create_time,deleted) "
+                                    + "VALUES (?,?,?,?,?,?,?,?,?, '1','DRAFT',NOW(),0)",
+                            orgId, "MONTH", period, "ENERGY", "原煤（燃烧）", BigDecimal.ZERO, "t", factorValue, BigDecimal.ZERO);
+                }
+                synced = 1;
+            }
+
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("confirmed", true);
+            out.put("reportId", reportId);
+            out.put("reportNo", reportNo);
+            out.put("labNo", reportNo);
+            out.put("ncv", ncv);
+            out.put("coalFactor", factorValue);
+            out.put("syncedToActivity", synced == 1);
+            out.put("period", period);
+            out.put("toCalc", "化验单已入库，低位发热量已同步当月原煤活动数据");
+            return Result.ok(out);
+        } catch (Exception e) {
+            return Result.fail(500, "化验单入库失败，请稍后重试");
+        }
+    }
+
+    private void addItem(List<Object[]> items, long reportId, String name, BigDecimal value, String unit) {
+        if (value != null) {
+            items.add(new Object[]{reportId, name, value, unit});
+        }
+    }
+
+    private String str(Object v, String def) {
+        return v == null || v.toString().isBlank() ? def : v.toString();
+    }
+
+    private BigDecimal num(Object v) {
+        if (v == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(v.toString().trim());
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

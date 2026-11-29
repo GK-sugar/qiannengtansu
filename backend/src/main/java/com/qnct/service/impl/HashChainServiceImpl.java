@@ -37,8 +37,8 @@ public class HashChainServiceImpl implements HashChainService {
     private final SysHashChainMapper mapper;
     private final ObjectMapper objectMapper;
 
-    /** 内存降级链（数据库不可用时的演示模式） */
-    private final List<SysHashChain> memory = new ArrayList<>();
+    /** 内存降级链（数据库不可用时的演示模式），线程安全集合 + 追加加锁避免并发分叉 */
+    private final List<SysHashChain> memory = java.util.Collections.synchronizedList(new ArrayList<>());
     private final AtomicLong memSeq = new AtomicLong(94000);
 
     public HashChainServiceImpl(SysHashChainMapper mapper, ObjectMapper objectMapper) {
@@ -63,7 +63,7 @@ public class HashChainServiceImpl implements HashChainService {
     }
 
     @Override
-    public SysHashChain append(String bizType, Long bizId, String bizNo, Map<String, Object> payload, Long operatorId) {
+    public synchronized SysHashChain append(String bizType, Long bizId, String bizNo, Map<String, Object> payload, Long operatorId) {
         String json = toJson(payload);
         String ph = payloadHash(json);
         try {

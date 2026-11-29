@@ -72,10 +72,8 @@ public class NationalBlacklistController {
             m.put("effectiveAt", LocalDateTime.now().toString());
             return Result.ok(m);
         } catch (Exception e) {
-            m.put("frozen", true);
-            m.put("entName", entName);
-            m.put("effectiveAt", LocalDateTime.now().toString());
-            return Result.ok(m);
+            // 不再吞异常伪报成功：冻结失败必须让前端感知
+            return Result.fail(500, "冻结失败，请稍后重试");
         }
     }
 
@@ -104,10 +102,7 @@ public class NationalBlacklistController {
             m.put("releasedAt", LocalDateTime.now().toString());
             return Result.ok(m);
         } catch (Exception e) {
-            m.put("released", true);
-            m.put("entName", entName);
-            m.put("releasedAt", LocalDateTime.now().toString());
-            return Result.ok(m);
+            return Result.fail(500, "解除冻结失败，请稍后重试");
         }
     }
 
@@ -129,7 +124,8 @@ public class NationalBlacklistController {
         }
         try {
             blacklistMapper.insert(r);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            return Result.fail(500, "通报保存失败，请稍后重试");
         }
         return Result.ok(toRow(r));
     }

@@ -185,14 +185,14 @@ const demoPending: Row[] = [
   { applicationNo: 'SQ-2026-0039', entName: '贵州振华新材料股份有限公司', period: '2026-09', productName: '三元前驱体', totalCo2e: '3,286.90', intensity: '2.4100', agencyConclusion: 'REJECTED' }
 ]
 const demoIssued: Row[] = [
-  { applicationNo: 'SQ-2026-0008', passportNo: 'QN-PP-2026-0041', entName: '贵州黔能矿业有限责任公司', productName: '精煤', chainSeq: 94126, issueTime: '2026-11-25 10:12', verifyToken: '0f3a9c2e1b' },
-  { applicationNo: 'SQ-2026-0006', passportNo: 'QN-PP-2026-0038', entName: '贵州中伟新能源材料有限公司', productName: '磷酸铁锂', chainSeq: 94119, issueTime: '2026-11-22 15:40', verifyToken: '7d1b8e4c22' },
-  { applicationNo: 'SQ-2026-0005', passportNo: 'QN-PP-2026-0036', entName: '贵州磷化集团有限责任公司', productName: '磷酸二铵', chainSeq: 94112, issueTime: '2026-11-20 09:35', verifyToken: 'a94c17e0b3' },
-  { applicationNo: 'SQ-2026-0004', passportNo: 'QN-PP-2026-0033', entName: '遵义铝业股份有限公司', productName: '铝锭', chainSeq: 94104, issueTime: '2026-11-18 14:22', verifyToken: '3e8b52d9c1' },
-  { applicationNo: 'SQ-2026-0003', passportNo: 'QN-PP-2026-0030', entName: '贵州钢绳股份有限公司', productName: '钢丝绳', chainSeq: 94097, issueTime: '2026-11-15 11:08', verifyToken: 'c62f90a18d' },
-  { applicationNo: 'SQ-2026-0002', passportNo: 'QN-PP-2026-0027', entName: '贵州西南水泥有限公司', productName: '水泥熟料', chainSeq: 94089, issueTime: '2026-11-12 16:47', verifyToken: '58ac31e7f9' },
-  { applicationNo: 'SQ-2026-0001', passportNo: 'QN-PP-2026-0024', entName: '贵州振华新材料股份有限公司', productName: '三元前驱体', chainSeq: 94081, issueTime: '2026-11-10 10:30', verifyToken: 'e07b46d21a' },
-  { applicationNo: 'SQ-2025-0198', passportNo: 'QN-PP-2026-0021', entName: '贵州黔能煤化工有限责任公司', productName: '焦炭', chainSeq: 94073, issueTime: '2026-11-07 15:18', verifyToken: '91d5c8f37e' }
+  { applicationNo: 'SQ-2026-0008', passportNo: 'QN-PP-2026-0041', entName: '贵州黔能矿业有限责任公司', period: '2026-09', productName: '精煤', totalCo2e: '3,619.12', intensity: '0.1810', agencyConclusion: 'PASSED', chainSeq: 94126, issueTime: '2026-11-25 10:12', verifyToken: '0f3a9c2e1b' },
+  { applicationNo: 'SQ-2026-0006', passportNo: 'QN-PP-2026-0038', entName: '贵州中伟新能源材料有限公司', period: '2026-08', productName: '磷酸铁锂', totalCo2e: '1,210.55', intensity: '1.1860', agencyConclusion: 'PASSED', chainSeq: 94119, issueTime: '2026-11-22 15:40', verifyToken: '7d1b8e4c22' },
+  { applicationNo: 'SQ-2026-0005', passportNo: 'QN-PP-2026-0036', entName: '贵州磷化集团有限责任公司', period: '2026-09', productName: '磷酸二铵', totalCo2e: '7,640.20', intensity: '0.9400', agencyConclusion: 'PASSED', chainSeq: 94112, issueTime: '2026-11-20 09:35', verifyToken: 'a94c17e0b3' },
+  { applicationNo: 'SQ-2026-0004', passportNo: 'QN-PP-2026-0033', entName: '遵义铝业股份有限公司', period: '2026-09', productName: '铝锭', totalCo2e: '12,480.60', intensity: '11.8500', agencyConclusion: 'PASSED', chainSeq: 94104, issueTime: '2026-11-18 14:22', verifyToken: '3e8b52d9c1' },
+  { applicationNo: 'SQ-2026-0003', passportNo: 'QN-PP-2026-0030', entName: '贵州钢绳股份有限公司', period: '2026-08', productName: '钢丝绳', totalCo2e: '2,164.30', intensity: '1.9200', agencyConclusion: 'PASSED', chainSeq: 94097, issueTime: '2026-11-15 11:08', verifyToken: 'c62f90a18d' },
+  { applicationNo: 'SQ-2026-0002', passportNo: 'QN-PP-2026-0027', entName: '贵州西南水泥有限公司', period: '2026-08', productName: '水泥熟料', totalCo2e: '26,530.80', intensity: '0.8650', agencyConclusion: 'PASSED', chainSeq: 94089, issueTime: '2026-11-12 16:47', verifyToken: '58ac31e7f9' },
+  { applicationNo: 'SQ-2026-0001', passportNo: 'QN-PP-2026-0024', entName: '贵州振华新材料股份有限公司', period: '2026-07', productName: '三元前驱体', totalCo2e: '3,286.90', intensity: '2.4100', agencyConclusion: 'PASSED', chainSeq: 94081, issueTime: '2026-11-10 10:30', verifyToken: 'e07b46d21a' },
+  { applicationNo: 'SQ-2025-0198', passportNo: 'QN-PP-2026-0021', entName: '贵州黔能煤化工有限责任公司', period: '2026-07', productName: '焦炭', totalCo2e: '9,412.55', intensity: '1.3100', agencyConclusion: 'PASSED', chainSeq: 94073, issueTime: '2026-11-07 15:18', verifyToken: '91d5c8f37e' }
 ]
 
 onMounted(async () => {

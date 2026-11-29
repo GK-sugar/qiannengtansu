@@ -336,10 +336,21 @@ async function doReset() {
   if (resetForm.pwd.length < 6) { ElMessage.warning('新密码至少 6 位'); return }
   if (resetForm.pwd !== resetForm.pwd2) { ElMessage.warning('两次输入的密码不一致'); return }
   const username = resetRow.value.username
-  setPasswordOverride(username, resetForm.pwd)
-  try { await request.post('/v1/admin/rbac/users/' + username + '/reset-password', { password: resetForm.pwd }) } catch { /* 后端未启动时本地生效 */ }
-  resetVisible.value = false
-  ElMessage.success('账号「' + username + '」密码已重置并即时生效，请通知用户尽快登录修改；操作已写入审计日志')
+  try {
+    await request.post('/v1/admin/rbac/users/' + username + '/reset-password', { password: resetForm.pwd })
+    setPasswordOverride(username, resetForm.pwd)
+    resetVisible.value = false
+    ElMessage.success('账号「' + username + '」密码已重置并即时生效，请通知用户尽快登录修改；操作已写入审计日志')
+  } catch (e: any) {
+    // 区分“后端不可达”与“业务失败”：仅后端不可达时允许本地演示兜底，业务失败必须如实报错
+    if (!e?.response) {
+      setPasswordOverride(username, resetForm.pwd)
+      resetVisible.value = false
+      ElMessage.warning('后端不可达，密码已在本地演示环境生效')
+    } else {
+      ElMessage.error('重置失败：' + (e?.message || '请稍后重试'))
+    }
+  }
 }
 </script>
 

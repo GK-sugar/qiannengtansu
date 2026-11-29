@@ -37,7 +37,7 @@ public class SecurityConfig {
                 // SSE/异步 dispatch 不再二次鉴权，否则流式响应中途 Access Denied 被截断
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                 .requestMatchers(
-                        "/api/v1/auth/**",          // 登录/验证码/公开
+                        "/api/v1/auth/login",      // 仅登录公开；/auth/me、/logout 必须鉴权
                         "/api/v1/public/**",        // 扫码验真（免登录）
                         "/actuator/health",
                         "/error"

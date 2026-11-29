@@ -162,7 +162,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { UploadUserFile } from 'element-plus'
 import { InfoFilled, MagicStick, User, Calendar, Plus, UploadFilled } from '@element-plus/icons-vue'
@@ -241,6 +241,13 @@ function pickTemplate(topic: string): PlanItem[] {
 }
 
 const steps = ['正在分析事项…', '检索行业整改案例库…', '生成措施与责任分工…', '匹配预算基准价…', '整理完成']
+// 生成动画定时器句柄：组件卸载时统一清理，避免切路由后定时器继续跑造成泄漏
+let genTimer: ReturnType<typeof setInterval> | null = null
+let genHideTimer: ReturnType<typeof setTimeout> | null = null
+onBeforeUnmount(() => {
+  if (genTimer) { clearInterval(genTimer); genTimer = null }
+  if (genHideTimer) { clearTimeout(genHideTimer); genHideTimer = null }
+})
 function openGenerate(row: Issue | null) {
   if (!row) return
   if (row.status !== '待整改') {
@@ -253,13 +260,14 @@ function openGenerate(row: Issue | null) {
   genLoading.value = true
   genStep.value = steps[0]
   let i = 0
-  const timer = setInterval(() => {
+  if (genTimer) clearInterval(genTimer)
+  genTimer = setInterval(() => {
     i++
     if (i >= steps.length) {
-      clearInterval(timer)
+      if (genTimer) { clearInterval(genTimer); genTimer = null }
       plans.value[row.no] = pickTemplate(row.topic).map(p => ({ ...p }))
       genLoading.value = false
-      setTimeout(() => { genVisible.value = false }, 900)
+      genHideTimer = setTimeout(() => { genVisible.value = false; genHideTimer = null }, 900)
     } else {
       genStep.value = steps[i]
     }

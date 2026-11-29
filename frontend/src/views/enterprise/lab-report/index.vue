@@ -2,7 +2,7 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">化验单识别</div>
-      <div class="sub">上传化验单照片，多模态视觉大模型（qwen3-vl-plus）读图，自动抽出灰分、硫分、低位发热量等结构化字段，供 F2 燃料核算直接引用</div>
+      <div class="sub">上传化验单照片，多模态视觉大模型（qwen3-vl-plus）读图，自动抽出灰分、硫分、低位发热量等结构化字段，供 F1 燃料核算直接引用</div>
     </div>
 
     <div class="lab-grid">
@@ -152,8 +152,13 @@ function file2dataUrl(file: File): Promise<string> {
 }
 
 async function onConfirm() {
-  try { await request.post('/v1/enterprise/lab-report/confirm', { reportNo: result.value?.reportNo, fields: result.value }) } catch { /* 后端未启动时本地生效 */ }
-  ElMessage.success('字段已回写 lab_report 表并同步活动数据（NCV 进入 F2 核算链）')
+  try {
+    const r: any = await request.post('/v1/enterprise/lab-report/confirm', { reportNo: result.value?.reportNo, fields: result.value })
+    const synced = r?.data?.syncedToActivity
+    ElMessage.success('字段已回写 lab_report 表并同步活动数据' + (synced ? '（NCV 已同步当月原煤，进入 F1 核算链）' : '（NCV 进入 F1 核算链）'))
+  } catch (e: any) {
+    ElMessage.error('确认入库失败：' + (e?.message || '请稍后重试'))
+  }
 }
 </script>
 

@@ -37,10 +37,26 @@ public class LlmGatewayImpl implements LlmGateway {
     private final ObjectMapper objectMapper;
     private final SysApiInvokeLogMapper invokeLogMapper;
     private final AtomicInteger fallbackCounter = new AtomicInteger();
+    /** 复用 RestClient（连接池/线程安全），避免每次调用都新建实例 */
+    private volatile RestClient restClient;
 
     public LlmGatewayImpl(ObjectMapper objectMapper, SysApiInvokeLogMapper invokeLogMapper) {
         this.objectMapper = objectMapper;
         this.invokeLogMapper = invokeLogMapper;
+    }
+
+    private RestClient client() {
+        RestClient c = restClient;
+        if (c == null) {
+            synchronized (this) {
+                c = restClient;
+                if (c == null) {
+                    c = RestClient.create(baseUrl);
+                    restClient = c;
+                }
+            }
+        }
+        return c;
     }
 
     @Override
@@ -72,7 +88,7 @@ public class LlmGatewayImpl implements LlmGateway {
             body.put("messages", messages);
             body.put("temperature", 0.6);
 
-            JsonNode resp = RestClient.create(baseUrl)
+            JsonNode resp = client()
                     .post().uri("/chat/completions")
                     .header("Authorization", "Bearer " + apiKey)
                     .header("Content-Type", "application/json")

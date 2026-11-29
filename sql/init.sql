@@ -481,6 +481,8 @@ CREATE TABLE `emission_factor` (
   `factor_value` DECIMAL(18,6) NOT NULL COMMENT '排放因子值(kgCO2e/unit)',
   `unit`         VARCHAR(32) NOT NULL COMMENT '单位',
   `scope`        VARCHAR(8) DEFAULT NULL COMMENT '排放范围: 1/2/3',
+  `factor_year`  INT DEFAULT NULL COMMENT '因子发布年度（全国/省级口径按年更新）',
+  `geo_scope`    VARCHAR(32) DEFAULT NULL COMMENT '地域口径: NATIONAL全国/PROVINCE_GZ贵州/REGIONAL区域电网/CBAM_DEFAULT欧盟默认',
   `version`      VARCHAR(32) NOT NULL DEFAULT 'V1.0' COMMENT '版本号',
   `source_org`   VARCHAR(64) DEFAULT NULL COMMENT '来源机构/标准: 国家发改委/IPCC/省级实测...',
   `owner_org_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '归属机构id(NULL为平台/省厅统一下发)',
@@ -509,7 +511,7 @@ CREATE TABLE `carbon_task` (
   `facility_id`     BIGINT UNSIGNED DEFAULT NULL COMMENT '工序/设施id(选填)',
   `period_type`     VARCHAR(16) NOT NULL COMMENT '周期类型: MONTH/YEAR',
   `period`          VARCHAR(16) NOT NULL COMMENT '核算周期: 2026-11 或 2026',
-  `method`          VARCHAR(32) NOT NULL DEFAULT 'ISO14067' COMMENT '核算方法: ISO14067/PAS2050/GHG_PROTOCOL/CBAM/EPD',
+  `method`          VARCHAR(32) NOT NULL DEFAULT 'ISO14067' COMMENT '核算方法: GB_T_32150/GB_T_32151/发电设施指南/ISO14064-1/ISO14067/PAS2050/GHG_PROTOCOL/CBAM/EPD',
   `boundary`        VARCHAR(255) DEFAULT NULL COMMENT '系统边界描述',
   `total_co2e`      DECIMAL(18,6) DEFAULT NULL COMMENT '总排放(kgCO2e)',
   `co2e_per_unit`   DECIMAL(18,6) DEFAULT NULL COMMENT '单位产品碳足迹(kgCO2e/功能单位)',
@@ -582,7 +584,7 @@ CREATE TABLE `data_package` (
   `product_id`       BIGINT UNSIGNED DEFAULT NULL COMMENT '产品id',
   `name`             VARCHAR(128) NOT NULL COMMENT '数据包名称',
   `package_type`     VARCHAR(32) NOT NULL COMMENT '合规类型: CBAM/EU_BATTERY/EPD/GENERAL',
-  `target_region`    VARCHAR(64) DEFAULT NULL COMMENT '目标地区: 欧盟/美国/日本...',
+  `target_region`    VARCHAR(64) DEFAULT NULL COMMENT '目标地区: 欧盟/美国/德国...',
   `standard`         VARCHAR(64) DEFAULT NULL COMMENT '适用标准: CBAM实施条例/欧盟电池法案...',
   `period`           VARCHAR(16) NOT NULL COMMENT '数据周期',
   `package_file_id`  BIGINT UNSIGNED DEFAULT NULL COMMENT '打包文件id(zip)',
@@ -1054,8 +1056,11 @@ INSERT INTO `sys_dict_type` (`dict_code`,`dict_name`,`remark`) VALUES
   ('CREDIT_LEVEL','绿色金融信用等级','AAA/AA/A/B'),
   ('PACKAGE_TYPE','合规数据包类型','CBAM/EU_BATTERY/EPD/GENERAL'),
   ('APPLY_TYPE','护照申请类型','CBAM/EU_BATTERY/CARBON_FOOTPRINT'),
-  ('CALC_METHOD','核算方法','ISO14067/PAS2050/GHG_PROTOCOL/EPD'),
-  ('ACTIVITY_TYPE','活动数据类型','ENERGY/MATERIAL/TRANSPORT/PROCESS/WASTE');
+  ('CALC_METHOD','核算方法','GB_T_32150/GB_T_32151/发电设施指南/ISO14064-1/ISO14067/PAS2050/GHG_PROTOCOL/CBAM/EPD'),
+  ('ACTIVITY_TYPE','活动数据类型','ENERGY/MATERIAL/TRANSPORT/PROCESS/WASTE'),
+  ('COAL_QUALITY_LIMIT','商品煤质量限值','GB 34169 / GB/T 31356：灰分、硫分、发热量、汞砷磷氯氟限值（600km 加严）'),
+  ('GB21522_THRESHOLD','煤矿瓦斯排放阈值','GB 21522-2024：浓度>8% 且流量>10 m³/min 禁止排放（新建 2025-04-01 / 现有 2027-04-01）'),
+  ('CBAM_FACTOR_YEAR','CBAM 因子年度表','免费配额比例：2026 年 97.5% 逐年退坡至 2034 年 0');
 
 -- ----------------------------------------------------------------------------
 -- v1.2 企业端「整改计划生成与预算预估」模块（超级管理员端：全链路审计与存证中心配套）
@@ -1181,11 +1186,11 @@ CREATE TABLE `nat_tariff_rule` (
 
 -- 国际关税预警演示数据（CBAM 基准规则）
 INSERT INTO `nat_tariff_rule` (`industry`,`product_scope`,`tariff_rate`,`free_allowance`,`effective_from`,`note`,`status`) VALUES
-  ('钢铁','粗钢、钢材轧制产品（CN 72）', 71.50, 97.50, '2026-01-01', '2034 年免费配额逐年退坡至 0', 'ACTIVE'),
-  ('铝','原铝及铝制品（CN 76）', 71.50, 97.50, '2026-01-01', '直接排放纳入，间接排放暂缓', 'ACTIVE'),
-  ('水泥','水泥熟料及水泥（CN 2523）', 71.50, 97.50, '2026-01-01', '2026 年全面执行，豁免叠加电耗核算', 'ACTIVE'),
-  ('化肥','氮肥及部分磷肥（CN 31）', 71.20, 96.00, '2026-01-01', '出口体量较小但单位排放高', 'ACTIVE'),
-  ('电力','并网直购电力（间接排放）', 71.50, 0.00, '2026-01-01', '欧洲购电协议 PPA 可抵扣', 'ACTIVE'),
+  ('钢铁','粗钢、钢材轧制产品（CN 72）', 87.27, 97.50, '2026-01-01', '2034 年免费配额逐年退坡至 0', 'ACTIVE'),
+  ('铝','原铝及铝制品（CN 76）', 87.27, 97.50, '2026-01-01', '直接排放纳入，间接排放暂缓', 'ACTIVE'),
+  ('水泥','水泥熟料及水泥（CN 2523）', 87.27, 97.50, '2026-01-01', '2026 年全面执行，豁免叠加电耗核算', 'ACTIVE'),
+  ('化肥','氮肥及部分磷肥（CN 31）', 87.27, 96.00, '2026-01-01', '出口体量较小但单位排放高', 'ACTIVE'),
+  ('电力','并网直购电力（间接排放）', 87.27, 0.00, '2026-01-01', '欧洲购电协议 PPA 可抵扣', 'ACTIVE'),
   ('氢','灰氢与部分蓝氢（CN 2804）', 70.90, 95.00, '2026-01-01', '绿氢占比逐年提升', 'ACTIVE');
 
 -- 跨国互认查验演示数据
@@ -1213,7 +1218,7 @@ INSERT INTO `nat_blacklist` (`ent_name`,`org_id`,`reason`,`severity`,`penalty_st
 --   1) 与既有角色种子 sys_role(1~7) 对接，用户角色绑定见 sys_user_role。
 --   2) org_id 约定：1=省厅、11~19=市州局、2/3=核查机构、999=国家级终审中心、
 --      1001~1015=企业（含 1009/1012/1015 黑名单企业）。
---   3) 出口方向覆盖：欧盟(德/法/荷/比/意)、美国、日本、韩国、东南亚、中东、澳洲，
+--   3) 出口方向覆盖：欧盟(德/法/荷/比/意)、美国、德国、韩国、东南亚、中东、澳洲，
 --      对应数据包 data_package、碳护照 carbon_passport、物流 ent_logistics_trip、
 --      跨国查验 nat_mutual_scan 四类出海证据链。
 -- ============================================================================
@@ -1326,6 +1331,9 @@ INSERT INTO `sys_dict_item` (`dict_code`,`item_label`,`item_value`,`sort`,`enabl
   ('APPLY_TYPE','CBAM 碳边境调节','CBAM',1,1),
   ('APPLY_TYPE','欧盟新电池法案','EU_BATTERY',2,1),
   ('APPLY_TYPE','产品碳足迹','CARBON_FOOTPRINT',3,1),
+  ('CALC_METHOD','GB/T 32150 工业企业温室气体核算','GB_T_32150',0,1),
+  ('CALC_METHOD','GB/T 32151 行业温室气体核算','GB_T_32151',0,1),
+  ('CALC_METHOD','发电设施温室气体排放核算指南','POWER_FACILITY_GUIDE',0,1),
   ('CALC_METHOD','ISO 14067','ISO14067',1,1),
   ('CALC_METHOD','PAS 2050','PAS2050',2,1),
   ('CALC_METHOD','GHG Protocol','GHG_PROTOCOL',3,1),
@@ -1336,6 +1344,21 @@ INSERT INTO `sys_dict_item` (`dict_code`,`item_label`,`item_value`,`sort`,`enabl
   ('ACTIVITY_TYPE','运输','TRANSPORT',3,1),
   ('ACTIVITY_TYPE','工艺排放','PROCESS',4,1),
   ('ACTIVITY_TYPE','废弃物','WASTE',5,1),
+  ('COAL_QUALITY_LIMIT','灰分 Ad ≤ 30%（600 km 以上 ≤ 25%）','ASH_AD',1,1),
+  ('COAL_QUALITY_LIMIT','硫分 St,d ≤ 1.0%（高硫煤 ≤ 1.5%）','SULFUR_ST',2,1),
+  ('COAL_QUALITY_LIMIT','发热量 Qnet,ar ≥ 18.0 MJ/kg','LHV_MIN',3,1),
+  ('COAL_QUALITY_LIMIT','汞 Hg ≤ 0.6 μg/g','HG_LIMIT',4,1),
+  ('COAL_QUALITY_LIMIT','砷 As ≤ 80 μg/g','AS_LIMIT',5,1),
+  ('COAL_QUALITY_LIMIT','磷 P ≤ 0.10%','P_LIMIT',6,1),
+  ('COAL_QUALITY_LIMIT','氯 Cl ≤ 0.30%','CL_LIMIT',7,1),
+  ('COAL_QUALITY_LIMIT','氟 F ≤ 200 μg/g','F_LIMIT',8,1),
+  ('GB21522_THRESHOLD','瓦斯浓度 > 8%','CH4_CONC_GT_8',1,1),
+  ('GB21522_THRESHOLD','抽采纯量 > 10 m³/min','PURE_FLOW_GT_10',2,1),
+  ('GB21522_THRESHOLD','新建矿井执行日 2025-04-01','NEW_MINE_DATE',3,1),
+  ('GB21522_THRESHOLD','现有矿井执行日 2027-04-01','EXIST_MINE_DATE',4,1),
+  ('CBAM_FACTOR_YEAR','2026 年免费配额 97.5%','CBAM_2026',1,1),
+  ('CBAM_FACTOR_YEAR','2030 年免费配额 48.5%','CBAM_2030',2,1),
+  ('CBAM_FACTOR_YEAR','2034 年免费配额 0%','CBAM_2034',3,1),
   ('ENERGY_TYPE','电力','ELECTRICITY',1,1),
   ('ENERGY_TYPE','原煤','RAW_COAL',2,1),
   ('ENERGY_TYPE','焦炭','COKE',3,1),
@@ -1417,7 +1440,7 @@ INSERT INTO `ent_facility` (`id`,`org_id`,`product_id`,`facility_code`,`facility
 -- 10.6 排放因子库（平台统一下发，含出海 CBAM 口径）
 -- ----------------------------------------------------------------------------
 INSERT INTO `emission_factor` (`id`,`factor_code`,`factor_name`,`category`,`factor_value`,`unit`,`scope`,`version`,`source_org`,`owner_org_id`,`data_scope`,`valid_from`,`valid_to`,`status`,`audit_by`,`audit_time`) VALUES
-  (6001,'EF-ELEC-GZ-2026','贵州省电网平均供电排放因子','ENERGY',5703.000000,'kgCO2e/万kWh','2','V1.0','贵州省生态环境厅',NULL,'PLATFORM','2026-01-01',NULL,'EFFECTIVE',2,'2026-01-10 10:00:00'),
+  (6001,'EF-ELEC-CN-2022','全国电网平均供电排放因子（2022）','ENERGY',5366.000000,'kgCO2e/万kWh','2','V1.0','生态环境部《2022 年电力二氧化碳排放因子》',NULL,'PLATFORM','2026-01-01',NULL,'EFFECTIVE',2,'2026-01-10 10:00:00'),
   (6002,'EF-COAL-LHV-2026','原煤（低位发热量法）','ENERGY',1930.000000,'kgCO2e/t','1','V1.0','国家发改委',NULL,'PLATFORM','2026-01-01',NULL,'EFFECTIVE',2,'2026-01-10 10:05:00'),
   (6003,'EF-DIESEL-2026','柴油燃烧排放','ENERGY',3160.000000,'kgCO2e/t','1','V1.0','IPCC 2006',NULL,'PLATFORM','2026-01-01',NULL,'EFFECTIVE',2,'2026-01-10 10:06:00'),
   (6004,'EF-GAS-2026','天然气燃烧排放','ENERGY',2162.000000,'kgCO2e/千m3','1','V1.0','IPCC 2006',NULL,'PLATFORM','2026-01-01',NULL,'EFFECTIVE',2,'2026-01-10 10:07:00'),
@@ -1435,6 +1458,13 @@ INSERT INTO `emission_factor` (`id`,`factor_code`,`factor_name`,`category`,`fact
   (6016,'EF-AIR-2026','航空货运','TRANSPORT',0.602000,'kgCO2e/t·km','3','V1.0','ICAO',NULL,'PLATFORM','2026-01-01',NULL,'EFFECTIVE',2,'2026-01-10 10:19:00'),
   (6017,'EF-NCM-LFP-2026','磷酸铁锂前驱体合成侧因子','MATERIAL',360.000000,'kgCO2e/t','3','V1.0','企业实测(中伟)',1002,'ENTERPRISE','2026-01-01',NULL,'EFFECTIVE',2,'2026-02-01 09:00:00'),
   (6018,'EF-NCM-PREC-2026','三元前驱体镍钴资源隐含碳','MATERIAL',620.000000,'kgCO2e/t','3','V1.0','企业实测(振华)',1010,'ENTERPRISE','2026-01-01',NULL,'EFFECTIVE',2,'2026-02-01 09:10:00');
+-- 因子年度/地域口径（Quick Win：区分全国 / 贵州 / 区域电网 / CBAM 默认）
+UPDATE `emission_factor` SET `factor_year`=2022, `geo_scope`='NATIONAL' WHERE `id`=6001;
+UPDATE `emission_factor` SET `factor_year`=2026, `geo_scope`='NATIONAL' WHERE `id` BETWEEN 6002 AND 6016;
+UPDATE `emission_factor` SET `factor_year`=2026, `geo_scope`='PROVINCE_GZ' WHERE `id` BETWEEN 6017 AND 6018;
+-- 贵州省电网因子（与全国因子分列，避免用全国值冒充省级口径）
+INSERT INTO `emission_factor` (`id`,`factor_code`,`factor_name`,`category`,`factor_value`,`unit`,`scope`,`factor_year`,`geo_scope`,`version`,`source_org`,`owner_org_id`,`data_scope`,`valid_from`,`valid_to`,`status`,`audit_by`,`audit_time`) VALUES
+  (6019,'EF-ELEC-GZ-2026','贵州省电网平均供电排放因子（2025 实测）','ENERGY',5703.000000,'kgCO2e/万kWh','2',2025,'PROVINCE_GZ','V1.0','贵州省生态环境厅',NULL,'PLATFORM','2026-01-01',NULL,'EFFECTIVE',2,'2026-01-10 10:00:00');
 -- ----------------------------------------------------------------------------
 -- 10.7 碳活动数据（2026-09 / 2026-10 / 2026-11，范围一/二/三）
 -- ----------------------------------------------------------------------------
@@ -1517,11 +1547,11 @@ INSERT INTO `lab_report` (`id`,`org_id`,`report_no`,`report_name`,`sample_type`,
   (4011,1006,'LAB-2026-1011','水泥熟料游离氧化钙检测单','精煤','2026-10-05','2026-10-06','贵州省建材质检站',7011,'PADDLE',NULL,NULL,NULL,'{"fcao":1.05,"so3":2.20}','null',0.9550,'PARSED',NULL,NULL,0),
   (4012,1008,'LAB-2026-1012','煤气化制氢原料煤灰熔点化验单','原煤','2026-10-10','2026-10-11','贵州省煤质检测中心',7012,'PADDLE','QWEN_VL','qwen-vl-plus','识别灰熔点与硫含量','{"ash_melting":1350,"sulfur":0.88}','{"text":"灰熔点1350℃"}',0.9785,'CONFIRMED',13,'2026-10-12 15:20:00',0),
   (4013,1010,'LAB-2026-1013','NCM811前驱体主元素化验单','前驱体','2026-10-14','2026-10-15','SGS 上海实验室',7013,'ALIYUN','QWEN_VL','qwen-vl-plus','识别Ni/Co/Mn比例与水分','{"ni":80.20,"co":8.10,"mn":8.30,"moisture":0.35}','{"text":"Ni0.8 Co0.1 Mn0.1"}',0.9801,'CONFIRMED',14,'2026-10-16 10:10:00',0),
-  (4014,1010,'LAB-2026-1014','出口日本三元前驱体杂质批次单','前驱体','2026-10-21','2026-10-22','SGS 广州实验室',7014,'ALIYUN','QWEN_VL','qwen-vl-plus','按日本GX口径核对杂质','{"cu":0.0002,"zn":0.0002,"fe":0.0015}','null',0.9730,'PARSED',NULL,NULL,0),
+  (4014,1010,'LAB-2026-1014','出口德国三元前驱体杂质批次单','前驱体','2026-10-21','2026-10-22','SGS 广州实验室',7014,'ALIYUN','QWEN_VL','qwen-vl-plus','按德国GX口径核对杂质','{"cu":0.0002,"zn":0.0002,"fe":0.0015}','null',0.9730,'PARSED',NULL,NULL,0),
   (4015,1011,'LAB-2026-1015','遵义铝业铝液成分分析单','铝液','2026-10-18','2026-10-19','国家铝镁质检中心',7015,'ALIYUN',NULL,NULL,NULL,'{"al":99.72,"fe":0.09,"si":0.05}','{"text":"合格"}',0.9670,'CONFIRMED',15,'2026-10-20 09:30:00',0),
   (4016,1013,'LAB-2026-1016','磷酸一铵养分含量化验单','磷酸二铵','2026-10-08','2026-10-09','贵州磷化工质检中心',7016,'PADDLE',NULL,NULL,NULL,'{"n":11.50,"p2o5":52.00,"moisture":0.90}','{"text":"N11.5-P2O5 52"}',0.9652,'CONFIRMED',16,'2026-10-10 11:12:00',0),
   (4017,1014,'LAB-2026-1017','干沟桥洗选厂精煤出口批次化验','精煤','2026-10-06','2026-10-07','贵州省煤质检测中心',7017,'PADDLE','QWEN_VL','qwen-vl-plus','识别出口精煤发热量与灰分','{"net_calorific":27.10,"ash":8.80,"sulfur":0.55}','null',0.9790,'CONFIRMED',17,'2026-10-08 08:00:00',0),
-  (4018,1001,'LAB-2026-1018','出口日本精煤微量元素检测单','精煤','2026-10-15','2026-10-16','SGS 广州实验室',7018,'ALIYUN','QWEN_VL','qwen-vl-plus','识别出口精煤汞铅砷元素','{"hg":0.01,"pb":5.20,"as":1.40}','{"text":"低于限值"}',0.9755,'CONFIRMED',4,'2026-10-17 14:40:00',0),
+  (4018,1001,'LAB-2026-1018','出口德国精煤微量元素检测单','精煤','2026-10-15','2026-10-16','SGS 广州实验室',7018,'ALIYUN','QWEN_VL','qwen-vl-plus','识别出口精煤汞铅砷元素','{"hg":0.01,"pb":5.20,"as":1.40}','{"text":"低于限值"}',0.9755,'CONFIRMED',4,'2026-10-17 14:40:00',0),
   (4019,1002,'LAB-2026-1019','出口美国磷酸铁锂重金属检测','碳酸锂','2026-10-25','2026-10-26','SGS 上海实验室',7019,'ALIYUN','QWEN_VL','qwen-vl-plus','按美国TSCA口径核对重金属','{"pb":0.0003,"mercury":0.00002,"cadmium":0.00005}','null',0.9820,'PARSED',NULL,NULL,0),
   (4020,1004,'LAB-2026-1020','出口意大利铝锭PFC工艺核查样','铝液','2026-10-27','2026-10-28','SGS 上海实验室',7020,'ALIYUN',NULL,NULL,NULL,'{"al":99.80,"pfc":0.06}','{"text":"阳极效应正常"}',0.9710,'CONFIRMED',9,'2026-10-29 10:00:00',0),
   (4021,1005,'LAB-2026-1021','出口中东优特钢力学性能化验单','精煤','2026-10-22','2026-10-23','贵州省钢铁质检中心',7021,'PADDLE',NULL,NULL,NULL,'{"yield":420,"tensile":600}','{"text":"屈服420MPa"}',0.9580,'CONFIRMED',10,'2026-10-24 09:20:00',0),
@@ -1622,13 +1652,13 @@ INSERT INTO `sc_supplier` (`id`,`org_id`,`partner_type`,`name`,`credit_code`,`co
   (4213,1011,'SUPPLIER','中国铝业股份有限公司遵义分公司','915203006789012347','吴敏','0851-28651234','氧化铝','贵州遵义','ENABLED'),
   (4214,1013,'SUPPLIER','息烽磷矿有限责任公司','915201226012345678','周明','0851-87720888','磷矿石','贵州息烽','ENABLED'),
   (4215,1014,'SUPPLIER','贵州电网有限责任公司','91520000214746741X','王劲松','0851-85598801','购电（范围二）','贵州贵阳','ENABLED'),
-  (4216,1001,'CUSTOMER','日本製鉄株式会社','JP-NIPPONSTEEL-001','山田健一','+81-3-6867-4111','精煤（洗选产品）','日本东京','ENABLED'),
+  (4216,1001,'CUSTOMER','蒂森克虏伯钢铁欧洲公司','DE-NIPPONSTEEL-001','Hans Müller','+49-3-6867-4111','精煤（洗选产品）','德国汉堡','ENABLED'),
   (4217,1001,'CUSTOMER','POSCO International','KR-POSCOINT-2201','朴成宇','+82-2-3457-0114','精煤（洗选产品）','韩国首尔','ENABLED'),
   (4218,1001,'CUSTOMER','Tata Steel Europe B.V.','NL-TATASTEEL-9102','Jan de Vries','+31-10-4120000','精煤（洗选产品）','荷兰鹿特丹','ENABLED'),
   (4219,1002,'CUSTOMER','BASF SE','DE-BASF-LUD-001','Markus Weber','+49-621-60-0','磷酸铁锂正极材料','德国路德维希港','ENABLED'),
   (4220,1002,'CUSTOMER','Northvolt AB','SE-NORTHVOLT-002','Erik Johansson','+46-8-50160000','磷酸铁锂正极材料','瑞典斯德哥尔摩','ENABLED'),
   (4221,1002,'CUSTOMER','Tesla, Inc.','US-TESLA-AUS-1','David Miller','+1-510-249-3000','磷酸铁锂正极材料','美国得克萨斯州','ENABLED'),
-  (4222,1002,'CUSTOMER','Panasonic Energy Co., Ltd.','JP-PANASONIC-EN','佐藤光','+81-6-6908-1121','三元前驱体（NCM622）','日本大阪','ENABLED'),
+  (4222,1002,'CUSTOMER','Northvolt AB','DE-PANASONIC-EN','Lars Nilsson','+49-6-6908-1121','三元前驱体（NCM622）','荷兰鹿特丹','ENABLED'),
   (4223,1002,'CUSTOMER','LG Energy Solution','KR-LGES-SEO-01','Kim Minjun','+82-2-3773-1114','三元前驱体（NCM622）','韩国首尔','ENABLED'),
   (4224,1003,'CUSTOMER','HELM AG','DE-HELM-HAM-01','Lukas Brandt','+49-40-23750','磷酸二铵（DAP）','德国汉堡','ENABLED'),
   (4225,1003,'CUSTOMER','Soufflet Négoce','FR-SOUFFLET-01','Antoine Martin','+33-3-25543210','磷酸二铵（DAP）','法国马赛','ENABLED'),
@@ -1642,7 +1672,7 @@ INSERT INTO `sc_supplier` (`id`,`org_id`,`partner_type`,`name`,`credit_code`,`co
   (4233,1008,'CUSTOMER','新加坡氢能控股私人有限公司','SG-H2ENERGY-01','Tan Wei Ming','+65-68881234','高纯灰氢','新加坡','ENABLED'),
   (4234,1008,'CUSTOMER','阿布扎比国家能源公司','AE-TAQAH-001','Saeed Al Dhaheri','+971-2-6943333','高纯灰氢','阿联酋阿布扎比','ENABLED'),
   (4235,1010,'CUSTOMER','Redwood Materials, Inc.','US-REDWOOD-NV1','Kevin Stone','+1-775-8900000','三元前驱体（NCM811）','美国内华达州','ENABLED'),
-  (4236,1010,'CUSTOMER','住友金属矿山株式会社','JP-SUMITOMOME-1','高桥俊','+81-3-3436-7701','钴酸锂正极材料','日本东京','ENABLED'),
+  (4236,1010,'CUSTOMER','优美科新能源材料','DE-SUMITOMOME-1','Pierre Dubois','+49-3-3436-7701','钴酸锂正极材料','德国汉堡','ENABLED'),
   (4237,1010,'CUSTOMER','三星SDI株式会社','KR-SAMSUNGSDI-1','Lee Junho','+82-31-210-7114','三元前驱体（NCM811）','韩国水原','ENABLED'),
   (4238,1011,'CUSTOMER','欧盟铝业采购联盟','DE-EUALU-001','Peter Wagner','+49-203-60000','原铝锭','德国杜伊斯堡','ENABLED'),
   (4239,1013,'CUSTOMER','德国绿色化肥贸易有限公司','DE-GREENFERT-01','Anna Fischer','+49-40-8812345','磷酸一铵（MAP）','德国汉堡','ENABLED'),
@@ -1733,7 +1763,7 @@ INSERT INTO `sc_material_flow` (`id`,`org_id`,`partner_id`,`flow_type`,`material
 INSERT INTO `sc_collab_task` (`id`,`org_id`,`partner_id`,`task_type`,`title`,`content`,`deadline`,`status`) VALUES
   (4401,1002,4219,'DATA_COLLECT','请巴斯夫补充采购周期数据','请提供2026年Q4正极材料采购周期及包装运输方式，用于范围三核算。','2026-12-05 18:00:00','PENDING'),
   (4402,1002,4220,'CONFIRM','确认Northvolt批次氢氟酸限值','确认出口瑞典批次重金属与杂质限值是否符合欧盟电池法案。','2026-12-03 18:00:00','DOING'),
-  (4403,1001,4216,'FEEDBACK','日本客户对精煤灰分反馈','出口日本精煤灰分8.8%，请反馈下一季度指标要求。','2026-12-10 18:00:00','DONE'),
+  (4403,1001,4216,'FEEDBACK','德国客户对精煤灰分反馈','出口德国精煤灰分8.8%，请反馈下一季度指标要求。','2026-12-10 18:00:00','DONE'),
   (4404,1003,4224,'DATA_COLLECT','HELM AG 追加运输凭证','请提供汉堡港卸货与内陆转运的运输凭证，补全CBAM证据链。','2026-12-08 18:00:00','PENDING'),
   (4405,1004,4227,'CONFIRM','确认Trimet铝锭PFC口径','请确认原铝锭PFC核算口径并按EU ETS报告。','2026-12-12 18:00:00','PENDING'),
   (4406,1005,4230,'DATA_COLLECT','德国特钢客户碳足迹边界','请确认优特钢棒材交付边界与功能单位。','2026-12-01 18:00:00','OVERDUE'),
@@ -1753,7 +1783,7 @@ INSERT INTO `sc_collab_task` (`id`,`org_id`,`partner_id`,`task_type`,`title`,`co
   (4420,1002,4221,'FEEDBACK','特斯拉磷酸铁锂批次追溯','出口美国LFP批次对应阳极来源与批次号确认。','2026-12-04 18:00:00','PENDING');
 
 INSERT INTO `sc_supplier_contract` (`id`,`org_id`,`partner_id`,`contract_no`,`contract_name`,`contract_type`,`amount`,`sign_date`,`valid_to`,`file_id`,`qualification_url`,`status`) VALUES
-  (4501,1001,4216,'CT-2026-1001','精煤年供合同（日本製鉄）','销售',680000000.00,'2026-01-15','2027-12-31',NULL,'/qualify/4216.pdf','VALID'),
+  (4501,1001,4216,'CT-2026-1001','精煤年供合同（德国製鉄）','销售',680000000.00,'2026-01-15','2027-12-31',NULL,'/qualify/4216.pdf','VALID'),
   (4502,1001,4217,'CT-2026-1002','精煤销售合同（POSCO）','销售',520000000.00,'2026-02-01','2027-12-31',NULL,'/qualify/4217.pdf','VALID'),
   (4503,1001,4218,'CT-2026-1003','欧洲精煤长期协议（Tata）','长期协议',440000000.00,'2026-02-10','2028-12-31',NULL,'/qualify/4218.pdf','VALID'),
   (4504,1002,4219,'CT-2026-1004','LFP正极材料供货框架（BASF）','销售',980000000.00,'2026-01-20','2027-06-30',NULL,'/qualify/4219.pdf','VALID'),
@@ -1778,13 +1808,13 @@ INSERT INTO `sc_supplier_contract` (`id`,`org_id`,`partner_id`,`contract_no`,`co
 -- 10.10 碳核算任务 / 结果明细 / 核算报告（覆盖出口产品的 CBAM / EU_BATTERY 口径）
 -- ----------------------------------------------------------------------------
 INSERT INTO `carbon_task` (`id`,`task_no`,`org_id`,`product_id`,`facility_id`,`period_type`,`period`,`method`,`boundary`,`total_co2e`,`co2e_per_unit`,`scope1_co2e`,`scope2_co2e`,`scope3_co2e`,`calc_status`,`calc_log`,`create_by`) VALUES
-  (5001,'HT-2026-0001',1001,2002,2103,'MONTH','2026-09','ISO14067','摇篮到大门（含出口日本 62800t 水运）',11442000.000000,184.548400,2900000.000000,4712959.200000,3829040.800000,'CALCULATED','{"steps":["activity_aggregate","factor_map","scope_sum"]}',4),
+  (5001,'HT-2026-0001',1001,2002,2103,'MONTH','2026-09','ISO14067','摇篮到大门（含出口德国 62800t 水运）',11442000.000000,184.548400,2900000.000000,4712959.200000,3829040.800000,'CALCULATED','{"steps":["activity_aggregate","factor_map","scope_sum"]}',4),
   (5002,'HT-2026-0002',1001,2002,2103,'MONTH','2026-10','ISO14067','摇篮到大门（含出口韩国 54000t 水运）',12150000.000000,186.923100,3019000.000000,4917694.600000,4213305.400000,'CALCULATED',NULL,4),
   (5003,'HT-2026-0003',1001,2002,2103,'MONTH','2026-11','ISO14067','摇篮到大门（含出口欧盟 48000t 水运）',10800000.000000,184.000000,2750000.000000,4500000.000000,3550000.000000,'SUBMITTED',NULL,4),
   (5004,'HT-2026-0004',1002,2003,2105,'MONTH','2026-09','EU_BATTERY','摇篮到大门（欧盟电池法案，正极材料）',3200000.000000,1208.000000,380000.000000,1650000.000000,1170000.000000,'CALCULATED',NULL,6),
   (5005,'HT-2026-0005',1002,2003,2105,'MONTH','2026-10','EU_BATTERY','摇篮到大门（出口德国 2600t）',2850000.000000,1190.000000,350000.000000,1410000.000000,1090000.000000,'SUBMITTED',NULL,6),
   (5006,'HT-2026-0006',1002,2003,2105,'MONTH','2026-11','ISO14067','摇篮到大门（出口瑞典/美国）',3020000.000000,1215.000000,360000.000000,1520000.000000,1140000.000000,'CALCULATED',NULL,6),
-  (5007,'HT-2026-0007',1002,2004,2107,'MONTH','2026-09','PAS2050','摇篮到大门（出口日本 NCM622）',2180000.000000,2319.000000,290000.000000,920000.000000,970000.000000,'CALCULATED',NULL,6),
+  (5007,'HT-2026-0007',1002,2004,2107,'MONTH','2026-09','PAS2050','摇篮到大门（出口德国 NCM622）',2180000.000000,2319.000000,290000.000000,920000.000000,970000.000000,'CALCULATED',NULL,6),
   (5008,'HT-2026-0008',1002,2004,2107,'MONTH','2026-10','PAS2050','摇篮到大门（出口韩国 NCM622）',1960000.000000,2250.000000,270000.000000,830000.000000,860000.000000,'CALCULATED',NULL,6),
   (5009,'HT-2026-0009',1003,2005,2108,'MONTH','2026-09','CBAM','CBAM 过渡期核算（出口法国 9200t）',7640200.000000,940.000000,4200000.000000,2100000.000000,1340200.000000,'CALCULATED',NULL,8),
   (5010,'HT-2026-0010',1003,2005,2108,'MONTH','2026-10','CBAM','CBAM 过渡期核算（出口德国 16000t）',7200000.000000,938.400000,3980000.000000,1960000.000000,1260000.000000,'SUBMITTED',NULL,8),
@@ -1817,11 +1847,11 @@ INSERT INTO `carbon_task` (`id`,`task_no`,`org_id`,`product_id`,`facility_id`,`p
   (5037,'HT-2026-0037',1010,2013,2120,'MONTH','2026-08','EU_BATTERY','NCM811 出口美国边界确认',0.000000,0.000000,0.000000,0.000000,0.000000,'DRAFT',NULL,14),
   (5038,'HT-2026-0038',1011,2015,2122,'MONTH','2026-09','CBAM','原铝锭欧盟 CBAM 复核',0.000000,0.000000,0.000000,0.000000,0.000000,'CALCULATING',NULL,15),
   (5039,'HT-2026-0039',1013,2017,2123,'MONTH','2026-09','CBAM','MAP 出口东南亚补测',0.000000,0.000000,0.000000,0.000000,0.000000,'DRAFT',NULL,16),
-  (5040,'HT-2026-0040',1014,2018,2124,'MONTH','2026-09','ISO14067','出口日本精煤批次核算',0.000000,0.000000,0.000000,0.000000,0.000000,'SUBMITTED',NULL,17);
+  (5040,'HT-2026-0040',1014,2018,2124,'MONTH','2026-09','ISO14067','出口德国精煤批次核算',0.000000,0.000000,0.000000,0.000000,0.000000,'SUBMITTED',NULL,17);
 
 INSERT INTO `carbon_result_item` (`id`,`task_id`,`item_type`,`item_name`,`quantity`,`unit`,`factor_id`,`factor_value`,`co2e`,`ratio`,`scope`) VALUES
   (5101,5001,'消耗项','电力（外购）',826.400000,'万kWh',6001,5703.000000,4712959.200000,0.4119,'2'),
-  (5102,5001,'排放源','出口日本精煤水运',62800.000000,'t',6015,0.012000,2398080.000000,0.2096,'3'),
+  (5102,5001,'排放源','出口德国精煤水运',62800.000000,'t',6015,0.012000,2398080.000000,0.2096,'3'),
   (5103,5001,'排放源','干燥窑原煤燃烧',1450.000000,'t',6002,1930.000000,2798500.000000,0.2446,'1'),
   (5104,5002,'消耗项','电力（外购）',862.300000,'万kWh',6001,5703.000000,4917694.600000,0.4047,'2'),
   (5105,5002,'排放源','出口韩国精煤水运',54000.000000,'t',6015,0.012000,1853280.000000,0.1525,'3'),
@@ -1910,7 +1940,7 @@ INSERT INTO `carbon_result_item` (`id`,`task_id`,`item_type`,`item_name`,`quanti
   (5188,5021,'消耗项','柴油',120.000000,'t',6003,3160.000000,379200.000000,0.0004,'1'),
   (5189,5004,'排放源','出口德国水运',2600.000000,'t',6015,0.012000,342670.000000,0.1071,'3'),
   (5190,5006,'排放源','出口美国水运',1200.000000,'t',6015,0.012000,150240.000000,0.0497,'3'),
-  (5191,5007,'排放源','出口日本水运',940.000000,'t',6015,0.012000,29102.000000,0.0133,'3'),
+  (5191,5007,'排放源','出口德国水运',940.000000,'t',6015,0.012000,29102.000000,0.0133,'3'),
   (5192,5009,'排放源','出口法国水运',9200.000000,'t',6015,0.012000,1170240.000000,0.1532,'3'),
   (5193,5012,'消耗项','阳极车间天然气',160.000000,'千m3',6004,2162.000000,345920.000000,0.0360,'1'),
   (5194,5013,'消耗项','阳极车间天然气',155.000000,'千m3',6004,2162.000000,335110.000000,0.0329,'1'),
@@ -1922,7 +1952,7 @@ INSERT INTO `carbon_result_item` (`id`,`task_id`,`item_type`,`item_name`,`quanti
   (5200,5027,'消耗项','氧化铝上游隐含碳',146000.000000,'t',6007,480.000000,0.000000,0.0000,'3');
 
 INSERT INTO `carbon_report` (`id`,`report_no`,`org_id`,`task_id`,`product_id`,`report_name`,`report_type`,`period`,`total_co2e`,`intensity`,`echarts_config`,`report_file_id`,`status`,`hash_value`,`generate_time`,`create_by`) VALUES
-  (5301,'BG-2026-0001',1001,5001,2002,'精煤产品碳足迹报告（2026-09，出口日本）','CARBON_FOOTPRINT','2026-09',11442000.000000,184.548400,'{"chart":"bar","byScope":[2900000,4712959,3829041]}',NULL,'PUBLISHED','h7a2c9f0e1b3d4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b8f','2026-09-08 17:30:00',4),
+  (5301,'BG-2026-0001',1001,5001,2002,'精煤产品碳足迹报告（2026-09，出口德国）','CARBON_FOOTPRINT','2026-09',11442000.000000,184.548400,'{"chart":"bar","byScope":[2900000,4712959,3829041]}',NULL,'PUBLISHED','h7a2c9f0e1b3d4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b8f','2026-09-08 17:30:00',4),
   (5302,'BG-2026-0002',1001,5002,2002,'精煤产品碳足迹报告（2026-10，出口韩国）','CARBON_FOOTPRINT','2026-10',12150000.000000,186.923100,'{"chart":"pie","byScope":[3019000,4917695,4213305]}',NULL,'PUBLISHED','a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9','2026-10-08 17:30:00',4),
   (5303,'BG-2026-0003',1002,5004,2003,'磷酸铁锂正极材料碳足迹报告（欧盟电池法案）','CARBON_FOOTPRINT','2026-09',3200000.000000,1208.000000,'{"chart":"bar","byScope":[380000,1650000,1170000]}',NULL,'PUBLISHED','b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f901','2026-09-15 18:00:00',6),
   (5304,'BG-2026-0004',1002,5007,2004,'三元前驱体NCM622碳足迹报告（PAS2050）','CARBON_FOOTPRINT','2026-09',2180000.000000,2319.000000,'{"chart":"line","byScope":[290000,920000,970000]}',NULL,'PUBLISHED','c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9012','2026-09-16 18:00:00',6),
@@ -1945,18 +1975,18 @@ INSERT INTO `carbon_report` (`id`,`report_no`,`org_id`,`task_id`,`product_id`,`r
 
 -- ----------------------------------------------------------------------------
 -- 10.11 出海合规：数据包 / 护照申请 / 第三方核查 / 省厅初审 / 意见书 / 碳护照
---      目标地区：欧盟、美国、日本、韩国、东南亚、中东、澳洲
+--      目标地区：欧盟、美国、德国、韩国、东南亚、中东、澳洲
 -- ----------------------------------------------------------------------------
 INSERT INTO `data_package` (`id`,`package_no`,`org_id`,`product_id`,`name`,`package_type`,`target_region`,`standard`,`period`,`package_file_id`,`encrypt_flag`,`hash_value`,`status`,`submit_time`,`create_by`) VALUES
-  (5401,'DB-2026-0001',1001,2002,'精煤（洗选产品）出海合规数据包（日本）','EPD','日本','ISO14067','2026-09',NULL,1,'1F632C4869991922457BAB3652A9FCF09377121384E39F62466B16F8CD82EF1A','PASSED','2026-11-24 10:00:00',4),
+  (5401,'DB-2026-0001',1001,2002,'精煤（洗选产品）出海合规数据包（德国）','EPD','德国','ISO14067','2026-09',NULL,1,'1F632C4869991922457BAB3652A9FCF09377121384E39F62466B16F8CD82EF1A','PASSED','2026-11-24 10:00:00',4),
   (5402,'DB-2026-0002',1001,2002,'精煤（洗选产品）出海合规数据包（韩国）','EPD','韩国','ISO14067','2026-10',NULL,1,'E9AD4CC3C938356E2F0D355FF8E0B774A64994410598298E0A09C88E88E70D09','PASSED','2026-11-24 10:00:00',4),
   (5403,'DB-2026-0003',1001,2002,'精煤（洗选产品）出海合规数据包（欧盟）','EPD','欧盟','ISO14067','2026-11',NULL,1,'3DF2A47776697965D1728DF1EDD7D144C41470542CFE96A4A859CE23652CA4F6','RETURNED','2026-11-24 10:00:00',4),
-  (5404,'DB-2026-0004',1001,2002,'精煤（洗选产品）出海合规数据包（日本）','EPD','日本','ISO14067','2026-09',NULL,1,'981CC8844D1EF60AD13B9187EC2B8D1C7EA927864C6F5183F6EDA12DE60DEAA8','PASSED','2026-11-24 10:00:00',4),
+  (5404,'DB-2026-0004',1001,2002,'精煤（洗选产品）出海合规数据包（德国）','EPD','德国','ISO14067','2026-09',NULL,1,'981CC8844D1EF60AD13B9187EC2B8D1C7EA927864C6F5183F6EDA12DE60DEAA8','PASSED','2026-11-24 10:00:00',4),
   (5405,'DB-2026-0005',1001,2002,'精煤（洗选产品）出海合规数据包（欧盟）','EPD','欧盟','PAS2050','2026-10',NULL,1,'60E318FD212138B0CAF85CE673E9706435BBA1344E6259BF662192939971C084','BUILT',NULL,4),
   (5406,'DB-2026-0006',1002,2003,'磷酸铁锂正极材料出海合规数据包（欧盟）','EU_BATTERY','欧盟','ISO14067','2026-11',NULL,1,'B5EA5C1A7E5531DF9A5F1687C824B16C1FB8E3EC35D0BA5D2EC21E3034730551','PASSED','2026-11-24 10:00:00',4),
   (5407,'DB-2026-0007',1002,2003,'磷酸铁锂正极材料出海合规数据包（德国）','EU_BATTERY','德国','ISO14067','2026-09',NULL,1,'BC9AEFF57CE0F59945F11E69BEA9EB46F2B7FC686C2F4EFB2A028EF327E61FFC','PASSED','2026-11-24 10:00:00',4),
   (5408,'DB-2026-0008',1002,2003,'磷酸铁锂正极材料出海合规数据包（美国）','EU_BATTERY','美国','ISO14067','2026-10',NULL,1,'9BE05D2454BC496CD4E541272EDBCB37B33E186A923AC7FE34E4973ABE717B0F','PASSED','2026-11-24 10:00:00',4),
-  (5409,'DB-2026-0009',1002,2004,'三元前驱体（NCM622）出海合规数据包（日本）','EPD','日本','PAS2050','2026-11',NULL,1,'87DBE297EA0CBD6AA5FE3E596636C0E238C61CB3C2701DF5259F71A055669B73','PASSED','2026-11-24 10:00:00',4),
+  (5409,'DB-2026-0009',1002,2004,'三元前驱体（NCM622）出海合规数据包（德国）','EPD','德国','PAS2050','2026-11',NULL,1,'87DBE297EA0CBD6AA5FE3E596636C0E238C61CB3C2701DF5259F71A055669B73','PASSED','2026-11-24 10:00:00',4),
   (5410,'DB-2026-0010',1002,2004,'三元前驱体（NCM622）出海合规数据包（韩国）','EPD','韩国','PAS2050','2026-09',NULL,1,'E45300435BB5689F4561132968BC6E0DF41F567E9503164D037038918507BC81','PASSED','2026-11-24 10:00:00',4),
   (5411,'DB-2026-0011',1002,2004,'三元前驱体（NCM622）出海合规数据包（欧盟）','EU_BATTERY','欧盟','ISO14067','2026-10',NULL,1,'234465CDEFF2ECB832BC192602276EEB3125BD4F3D199B85E01B8D24CF787CEE','PASSED','2026-11-24 10:00:00',4),
   (5412,'DB-2026-0012',1003,2005,'磷酸二铵（DAP）出海合规数据包（欧盟）','CBAM','欧盟','CBAM','2026-11',NULL,1,'687B116AD7FDA78CEE0BAAD186BF5BA27E384CAC2D36D8EFD04C66FFE6A92E22','RETURNED','2026-11-24 10:00:00',4),
@@ -1975,15 +2005,15 @@ INSERT INTO `data_package` (`id`,`package_no`,`org_id`,`product_id`,`name`,`pack
   (5425,'DB-2026-0025',1006,2009,'P.O 42.5 水泥出海合规数据包（中东）','CBAM','中东','CBAM','2026-09',NULL,1,'8A9F809DA46BD4A670EBD20D4817DA32AB15DDC3E17177796388BF71ECBC5E62','RETURNED','2026-11-24 10:00:00',4),
   (5426,'DB-2026-0026',1007,2010,'并网火电上网电量出海合规数据包（欧盟）','EPD','欧盟','GHG_PROTOCOL','2026-10',NULL,1,'1BAE6C4BC3DD36376A380CF40E2915C1CFBC7710A328E0543CE858A7B5179577','PASSED','2026-11-24 10:00:00',4),
   (5427,'DB-2026-0027',1007,2010,'并网火电上网电量出海合规数据包（东南亚）','EPD','东南亚','GHG_PROTOCOL','2026-11',NULL,1,'0132957E4D7AD022953F7249A9C68C52CD864F03A332A3A23DB66ADA8D636737','PASSED','2026-11-24 10:00:00',4),
-  (5428,'DB-2026-0028',1007,2010,'并网火电上网电量出海合规数据包（日本）','EPD','日本','GHG_PROTOCOL','2026-09',NULL,1,'4713DE3AE4803E8049D90D57CC6526B2AE350E36F76A5ADA457244D2E0346854','PASSED','2026-11-24 10:00:00',4),
+  (5428,'DB-2026-0028',1007,2010,'并网火电上网电量出海合规数据包（德国）','EPD','德国','GHG_PROTOCOL','2026-09',NULL,1,'4713DE3AE4803E8049D90D57CC6526B2AE350E36F76A5ADA457244D2E0346854','PASSED','2026-11-24 10:00:00',4),
   (5429,'DB-2026-0029',1008,2011,'高纯灰氢出海合规数据包（新加坡）','EPD','新加坡','ISO14067','2026-10',NULL,1,'F744F3851302AAE9A4A544DCA692F36B56300C51B972504351920D85DF8040E5','PASSED','2026-11-24 10:00:00',4),
   (5430,'DB-2026-0030',1008,2011,'高纯灰氢出海合规数据包（中东）','EPD','中东','ISO14067','2026-11',NULL,1,'BDCB32395F062F2A060374A6D16763DC982995CDB77662D7411C7FC7106098C8','PASSED','2026-11-24 10:00:00',4),
   (5431,'DB-2026-0031',1008,2011,'高纯灰氢出海合规数据包（东南亚）','EPD','东南亚','ISO14067','2026-09',NULL,1,'CE5D2E7A1F3DD9D773CA711D55CF76B2E0874CBC4A51B15A0E7E911738C1452C','REVIEWING','2026-11-24 10:00:00',4),
   (5432,'DB-2026-0032',1010,2013,'三元前驱体（NCM811）出海合规数据包（美国）','EU_BATTERY','美国','ISO14067','2026-10',NULL,1,'1CF9745A45E48B2A535DA7AF3205249EFEC6744D9558A8168952BAB7F19B6FE8','PASSED','2026-11-24 10:00:00',4),
   (5433,'DB-2026-0033',1010,2013,'三元前驱体（NCM811）出海合规数据包（韩国）','EU_BATTERY','韩国','ISO14067','2026-11',NULL,1,'5F6120F202C95F147DA78951433A56847AAFB45A36CF52AAEDA170E5EA7F5167','PASSED','2026-11-24 10:00:00',4),
-  (5434,'DB-2026-0034',1010,2013,'三元前驱体（NCM811）出海合规数据包（日本）','EU_BATTERY','日本','ISO14067','2026-09',NULL,1,'BD04DB7DDEF01B229A867A0F90C1C02363A99E367D041946C97D76018A5E2662','PASSED','2026-11-24 10:00:00',4),
+  (5434,'DB-2026-0034',1010,2013,'三元前驱体（NCM811）出海合规数据包（德国）','EU_BATTERY','德国','ISO14067','2026-09',NULL,1,'BD04DB7DDEF01B229A867A0F90C1C02363A99E367D041946C97D76018A5E2662','PASSED','2026-11-24 10:00:00',4),
   (5435,'DB-2026-0035',1010,2013,'三元前驱体（NCM811）出海合规数据包（欧盟）','EU_BATTERY','欧盟','ISO14067','2026-10',NULL,1,'B698A67F526374CF90BE4CFC36D8E01B4736B0166C7FC315BD19A586C88F2099','PASSED','2026-11-24 10:00:00',4),
-  (5436,'DB-2026-0036',1010,2014,'钴酸锂正极材料出海合规数据包（日本）','EPD','日本','PAS2050','2026-11',NULL,1,'241F6E711D07D173EF5C36BF5DE3B512EE01287048A5C06B67C6AE7BF17119B6','PASSED','2026-11-24 10:00:00',4),
+  (5436,'DB-2026-0036',1010,2014,'钴酸锂正极材料出海合规数据包（德国）','EPD','德国','PAS2050','2026-11',NULL,1,'241F6E711D07D173EF5C36BF5DE3B512EE01287048A5C06B67C6AE7BF17119B6','PASSED','2026-11-24 10:00:00',4),
   (5437,'DB-2026-0037',1010,2014,'钴酸锂正极材料出海合规数据包（欧盟）','EPD','欧盟','PAS2050','2026-09',NULL,1,'54D38E1302D2B8E03CEBD60446A247F9C1A2338D5AAC87671ABFCBD1C4201EE2','BUILT',NULL,4),
   (5438,'DB-2026-0038',1002,2003,'磷酸铁锂正极材料出海合规数据包（欧盟）','EU_BATTERY','欧盟','ISO14067','2026-10',NULL,1,'0E16A5D47F9A9C9659CC8934306F0AFCD8313235CA9941D4670FC4131FD32841','PASSED','2026-11-24 10:00:00',4),
   (5439,'DB-2026-0039',1011,2015,'原铝锭出海合规数据包（欧盟）','CBAM','欧盟','CBAM','2026-11',NULL,1,'DBDBE61C3AE06721D944044D8EAB2AB0E6BF1489ED49BB6C2C27633F763F7F0E','PASSED','2026-11-24 10:00:00',4),
@@ -1991,11 +2021,11 @@ INSERT INTO `data_package` (`id`,`package_no`,`org_id`,`product_id`,`name`,`pack
   (5441,'DB-2026-0041',1001,2002,'精煤（洗选产品）出海合规数据包（欧盟）','EPD','欧盟','ISO14067','2026-10',NULL,1,'94CC60DFAD4E8B5F7AD8150A89FFF667241E98DAD5686D44CEE3A56910A2CD21','PASSED','2026-11-24 10:00:00',4),
   (5442,'DB-2026-0042',1013,2017,'磷酸一铵（MAP）出海合规数据包（德国）','CBAM','德国','CBAM','2026-11',NULL,1,'70EB27AADDD97B31360CFB4D0C7DB0C6237E4D7D1E33057B15E3BBB108E54855','PASSED','2026-11-24 10:00:00',4),
   (5443,'DB-2026-0043',1013,2017,'磷酸一铵（MAP）出海合规数据包（东南亚）','CBAM','东南亚','CBAM','2026-09',NULL,1,'BC92D9C5E33AF63F6F348CDC4955113A9CC6D080B0CEF354FE4057E99CB3CA95','PASSED','2026-11-24 10:00:00',4),
-  (5444,'DB-2026-0044',1014,2018,'精煤（洗选产品）出海合规数据包（日本）','EPD','日本','ISO14067','2026-10',NULL,1,'2402E7ED7CC1E437E28059BA1DA853F605F039F8DBD0ECB90C234F54E999A800','RETURNED','2026-11-24 10:00:00',4),
+  (5444,'DB-2026-0044',1014,2018,'精煤（洗选产品）出海合规数据包（德国）','EPD','德国','ISO14067','2026-10',NULL,1,'2402E7ED7CC1E437E28059BA1DA853F605F039F8DBD0ECB90C234F54E999A800','RETURNED','2026-11-24 10:00:00',4),
   (5445,'DB-2026-0045',1003,2005,'磷酸二铵（DAP）出海合规数据包（欧盟）','CBAM','欧盟','CBAM','2026-11',NULL,1,'7C34A76265621078E4E362DF1FD334BE314A80BD170F54C513D0542F7E5BCBC5','RETURNED','2026-11-24 10:00:00',4),
   (5446,'DB-2026-0046',1014,2018,'精煤（洗选产品）出海合规数据包（韩国）','EPD','韩国','ISO14067','2026-09',NULL,1,'5161486C43398BA68BDA53CB6056DE862509CE0902FEFB89D65093F267B4A49D','PASSED','2026-11-24 10:00:00',4),
   (5447,'DB-2026-0047',1002,2004,'三元前驱体（NCM622）出海合规数据包（韩国）','EU_BATTERY','韩国','ISO14067','2026-10',NULL,1,'88F7F8EC6853B659FC3A069CDDB8FAC4816D70A62CAC4EE3FCFB3434242F613C','PASSED','2026-11-24 10:00:00',4),
-  (5448,'DB-2026-0048',1002,2004,'三元前驱体（NCM622）出海合规数据包（日本）','EU_BATTERY','日本','ISO14067','2026-11',NULL,1,'04D9FC62C93ADA9205F48D35C79AED461F1C93928232ACC56BCC459C60DB2148','PASSED','2026-11-24 10:00:00',4),
+  (5448,'DB-2026-0048',1002,2004,'三元前驱体（NCM622）出海合规数据包（德国）','EU_BATTERY','德国','ISO14067','2026-11',NULL,1,'04D9FC62C93ADA9205F48D35C79AED461F1C93928232ACC56BCC459C60DB2148','PASSED','2026-11-24 10:00:00',4),
   (5449,'DB-2026-0049',1003,2006,'饲料级磷酸氢钙出海合规数据包（东南亚）','CBAM','东南亚','CBAM','2026-09',NULL,1,'09BD134447B941F1B7D02CBAE8832CC3FC3BA4F1B2C887A5EF14419ACC5CB7E5','PASSED','2026-11-24 10:00:00',4),
   (5450,'DB-2026-0050',1003,2006,'饲料级磷酸氢钙出海合规数据包（欧盟）','CBAM','欧盟','CBAM','2026-10',NULL,1,'8CDD0715AF70F6EC7BFFFAA83E938BDDF7B10918A38B924CC1E827B5F206B410','SUBMITTED','2026-11-24 10:00:00',4),
   (5451,'DB-2026-0051',1004,2007,'原铝锭出海合规数据包（德国）','CBAM','德国','CBAM','2026-11',NULL,1,'30096F376594DADC201DAF34B5580A7A6137276029F0CFEC56B17AAD7B9B74F3','PASSED','2026-11-24 10:00:00',4),
@@ -2006,8 +2036,8 @@ INSERT INTO `data_package` (`id`,`package_no`,`org_id`,`product_id`,`name`,`pack
   (5456,'DB-2026-0056',1006,2009,'P.O 42.5 水泥出海合规数据包（东南亚）','CBAM','东南亚','CBAM','2026-10',NULL,1,'13FA1652CBC4269BAF59AF331BBF986F66F5A068ACA40A543826B0CD0C886CAF','REVIEWING','2026-11-24 10:00:00',4),
   (5457,'DB-2026-0057',1010,2013,'三元前驱体（NCM811）出海合规数据包（美国）','EU_BATTERY','美国','ISO14067','2026-11',NULL,1,'0DB57BE36DC52A48000C490C176BBBD6E1F0C9CF16E733A01F61CD160F635685','PASSED','2026-11-24 10:00:00',4),
   (5458,'DB-2026-0058',1010,2013,'三元前驱体（NCM811）出海合规数据包（欧盟）','EU_BATTERY','欧盟','ISO14067','2026-09',NULL,1,'72ACF8F7EC8F416D7EB09BFE4DD214487CA2360A46DAB91BA2663A53894C82F4','PASSED','2026-11-24 10:00:00',4),
-  (5459,'DB-2026-0059',1001,2001,'原煤出海合规数据包（日本）','EPD','日本','ISO14067','2026-10',NULL,1,'0AFA5A8D0A733E9A9A8EE61A1D3C7418809A5B21C9248208E026F88F53861154','PASSED','2026-11-24 10:00:00',4),
-  (5460,'DB-2026-0060',1014,2018,'精煤（洗选产品）出海合规数据包（日本）','EPD','日本','ISO14067','2026-11',NULL,1,'61787DE0CE82C5A2828F04BEC2A688CB6D0D945E42DA691AB864993778896C31','BUILT',NULL,4);
+  (5459,'DB-2026-0059',1001,2001,'原煤出海合规数据包（德国）','EPD','德国','ISO14067','2026-10',NULL,1,'0AFA5A8D0A733E9A9A8EE61A1D3C7418809A5B21C9248208E026F88F53861154','PASSED','2026-11-24 10:00:00',4),
+  (5460,'DB-2026-0060',1014,2018,'精煤（洗选产品）出海合规数据包（德国）','EPD','德国','ISO14067','2026-11',NULL,1,'61787DE0CE82C5A2828F04BEC2A688CB6D0D945E42DA691AB864993778896C31','BUILT',NULL,4);
 
 INSERT INTO `data_package_item` (`id`,`package_id`,`item_type`,`item_name`,`ref_type`,`ref_id`,`include_flag`) VALUES
   (5501,5401,'ACTIVITY','ACTIVITY明细(1)' ,'carbon_report',NULL,1),
@@ -2072,15 +2102,15 @@ INSERT INTO `data_package_item` (`id`,`package_id`,`item_type`,`item_name`,`ref_
   (5560,5460,'REPORT','REPORT明细(60)' ,'carbon_report',NULL,1);
 
 INSERT INTO `passport_application` (`id`,`application_no`,`org_id`,`product_id`,`data_package_id`,`apply_type`,`apply_desc`,`status`,`gov_reviewer_id`,`gov_review_time`,`agency_id`,`agency_reviewer_id`,`submit_time`,`issued_time`,`create_by`) VALUES
-  (5601,'SQ-2026-0001',1001,2002,5401,'CARBON_FOOTPRINT','精煤（洗选产品）出口日本合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5601,'SQ-2026-0001',1001,2002,5401,'CARBON_FOOTPRINT','精煤（洗选产品）出口德国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5602,'SQ-2026-0002',1001,2002,5402,'CARBON_FOOTPRINT','精煤（洗选产品）出口韩国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5603,'SQ-2026-0003',1001,2002,5403,'CARBON_FOOTPRINT','精煤（洗选产品）出口欧盟合规申请（CARBON_FOOTPRINT）','GOV_REJECTED',2,'2026-11-21 14:00:00',NULL,NULL,'2026-11-20 09:30:00',NULL,4),
-  (5604,'SQ-2026-0004',1001,2002,5404,'CARBON_FOOTPRINT','精煤（洗选产品）出口日本合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5604,'SQ-2026-0004',1001,2002,5404,'CARBON_FOOTPRINT','精煤（洗选产品）出口德国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5605,'SQ-2026-0005',1001,2002,5405,'CARBON_FOOTPRINT','精煤（洗选产品）出口欧盟合规申请（CARBON_FOOTPRINT）','DRAFT',NULL,NULL,NULL,NULL,NULL,NULL,4),
   (5606,'SQ-2026-0006',1002,2003,5406,'EU_BATTERY','磷酸铁锂正极材料出口欧盟合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5607,'SQ-2026-0007',1002,2003,5407,'EU_BATTERY','磷酸铁锂正极材料出口德国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5608,'SQ-2026-0008',1002,2003,5408,'EU_BATTERY','磷酸铁锂正极材料出口美国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5609,'SQ-2026-0009',1002,2004,5409,'CARBON_FOOTPRINT','三元前驱体（NCM622）出口日本合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5609,'SQ-2026-0009',1002,2004,5409,'CARBON_FOOTPRINT','三元前驱体（NCM622）出口德国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5610,'SQ-2026-0010',1002,2004,5410,'CARBON_FOOTPRINT','三元前驱体（NCM622）出口韩国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5611,'SQ-2026-0011',1002,2004,5411,'EU_BATTERY','三元前驱体（NCM622）出口欧盟合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5612,'SQ-2026-0012',1003,2005,5412,'CBAM','磷酸二铵（DAP）出口欧盟合规申请（CBAM）','AGENCY_REJECTED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00',NULL,4),
@@ -2099,15 +2129,15 @@ INSERT INTO `passport_application` (`id`,`application_no`,`org_id`,`product_id`,
   (5625,'SQ-2026-0025',1006,2009,5425,'CBAM','P.O 42.5 水泥出口中东合规申请（CBAM）','GOV_REJECTED',2,'2026-11-21 14:00:00',NULL,NULL,'2026-11-20 09:30:00',NULL,4),
   (5626,'SQ-2026-0026',1007,2010,5426,'CARBON_FOOTPRINT','并网火电上网电量出口欧盟合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5627,'SQ-2026-0027',1007,2010,5427,'CARBON_FOOTPRINT','并网火电上网电量出口东南亚合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5628,'SQ-2026-0028',1007,2010,5428,'CARBON_FOOTPRINT','并网火电上网电量出口日本合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5628,'SQ-2026-0028',1007,2010,5428,'CARBON_FOOTPRINT','并网火电上网电量出口德国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5629,'SQ-2026-0029',1008,2011,5429,'CARBON_FOOTPRINT','高纯灰氢出口新加坡合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5630,'SQ-2026-0030',1008,2011,5430,'CARBON_FOOTPRINT','高纯灰氢出口中东合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5631,'SQ-2026-0031',1008,2011,5431,'CARBON_FOOTPRINT','高纯灰氢出口东南亚合规申请（CARBON_FOOTPRINT）','PENDING_AGENCY',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00',NULL,4),
   (5632,'SQ-2026-0032',1010,2013,5432,'EU_BATTERY','三元前驱体（NCM811）出口美国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5633,'SQ-2026-0033',1010,2013,5433,'EU_BATTERY','三元前驱体（NCM811）出口韩国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5634,'SQ-2026-0034',1010,2013,5434,'EU_BATTERY','三元前驱体（NCM811）出口日本合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5634,'SQ-2026-0034',1010,2013,5434,'EU_BATTERY','三元前驱体（NCM811）出口德国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5635,'SQ-2026-0035',1010,2013,5435,'EU_BATTERY','三元前驱体（NCM811）出口欧盟合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5636,'SQ-2026-0036',1010,2014,5436,'CARBON_FOOTPRINT','钴酸锂正极材料出口日本合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5636,'SQ-2026-0036',1010,2014,5436,'CARBON_FOOTPRINT','钴酸锂正极材料出口德国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5637,'SQ-2026-0037',1010,2014,5437,'CARBON_FOOTPRINT','钴酸锂正极材料出口欧盟合规申请（CARBON_FOOTPRINT）','DRAFT',NULL,NULL,NULL,NULL,NULL,NULL,4),
   (5638,'SQ-2026-0038',1002,2003,5438,'EU_BATTERY','磷酸铁锂正极材料出口欧盟合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5639,'SQ-2026-0039',1011,2015,5439,'CBAM','原铝锭出口欧盟合规申请（CBAM）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
@@ -2115,11 +2145,11 @@ INSERT INTO `passport_application` (`id`,`application_no`,`org_id`,`product_id`,
   (5641,'SQ-2026-0041',1001,2002,5441,'CARBON_FOOTPRINT','精煤（洗选产品）出口欧盟合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5642,'SQ-2026-0042',1013,2017,5442,'CBAM','磷酸一铵（MAP）出口德国合规申请（CBAM）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5643,'SQ-2026-0043',1013,2017,5443,'CBAM','磷酸一铵（MAP）出口东南亚合规申请（CBAM）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5644,'SQ-2026-0044',1014,2018,5444,'CARBON_FOOTPRINT','精煤（洗选产品）出口日本合规申请（CARBON_FOOTPRINT）','REJECTED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00',NULL,4),
+  (5644,'SQ-2026-0044',1014,2018,5444,'CARBON_FOOTPRINT','精煤（洗选产品）出口德国合规申请（CARBON_FOOTPRINT）','REJECTED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00',NULL,4),
   (5645,'SQ-2026-0045',1003,2005,5445,'CBAM','磷酸二铵（DAP）出口欧盟合规申请（CBAM）','AGENCY_REJECTED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00',NULL,4),
   (5646,'SQ-2026-0046',1014,2018,5446,'CARBON_FOOTPRINT','精煤（洗选产品）出口韩国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5647,'SQ-2026-0047',1002,2004,5447,'EU_BATTERY','三元前驱体（NCM622）出口韩国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5648,'SQ-2026-0048',1002,2004,5448,'EU_BATTERY','三元前驱体（NCM622）出口日本合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5648,'SQ-2026-0048',1002,2004,5448,'EU_BATTERY','三元前驱体（NCM622）出口德国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5649,'SQ-2026-0049',1003,2006,5449,'CBAM','饲料级磷酸氢钙出口东南亚合规申请（CBAM）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5650,'SQ-2026-0050',1003,2006,5450,'CBAM','饲料级磷酸氢钙出口欧盟合规申请（CBAM）','PENDING_GOV',2,'2026-11-21 14:00:00',NULL,NULL,'2026-11-20 09:30:00',NULL,4),
   (5651,'SQ-2026-0051',1004,2007,5451,'CBAM','原铝锭出口德国合规申请（CBAM）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
@@ -2130,8 +2160,8 @@ INSERT INTO `passport_application` (`id`,`application_no`,`org_id`,`product_id`,
   (5656,'SQ-2026-0056',1006,2009,5456,'CBAM','P.O 42.5 水泥出口东南亚合规申请（CBAM）','PENDING_AGENCY',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00',NULL,4),
   (5657,'SQ-2026-0057',1010,2013,5457,'EU_BATTERY','三元前驱体（NCM811）出口美国合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
   (5658,'SQ-2026-0058',1010,2013,5458,'EU_BATTERY','三元前驱体（NCM811）出口欧盟合规申请（EU_BATTERY）','ISSUED',2,'2026-11-21 14:00:00',2,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5659,'SQ-2026-0059',1001,2001,5459,'CARBON_FOOTPRINT','原煤出口日本合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
-  (5660,'SQ-2026-0060',1014,2018,5460,'CARBON_FOOTPRINT','精煤（洗选产品）出口日本合规申请（CARBON_FOOTPRINT）','DRAFT',NULL,NULL,NULL,NULL,NULL,NULL,4);
+  (5659,'SQ-2026-0059',1001,2001,5459,'CARBON_FOOTPRINT','原煤出口德国合规申请（CARBON_FOOTPRINT）','ISSUED',2,'2026-11-21 14:00:00',3,3,'2026-11-20 09:30:00','2026-11-25 16:00:00',4),
+  (5660,'SQ-2026-0060',1014,2018,5460,'CARBON_FOOTPRINT','精煤（洗选产品）出口德国合规申请（CARBON_FOOTPRINT）','DRAFT',NULL,NULL,NULL,NULL,NULL,NULL,4);
 
 INSERT INTO `agency_review` (`id`,`review_no`,`application_id`,`package_id`,`agency_id`,`reviewer_id`,`standard`,`conclusion`,`score`,`checklist_json`,`review_comment`,`status`,`review_time`) VALUES
   (5701,'AR-2026-0001',5601,5401,3,3,'ISO14067','PASS',92.50,'{"boundary":95,"activity":92,"factor":88}','边界清晰，活动数据链路完整，核算结果可复核。','DONE','2026-11-23 15:00:00'),
@@ -2284,7 +2314,7 @@ INSERT INTO `carbon_passport` (`id`,`passport_no`,`application_id`,`org_id`,`pro
 -- ----------------------------------------------------------------------------
 INSERT INTO `ent_logistics_trip` (`id`,`trip_no`,`org_id`,`sc_flow_id`,`plate_no`,`transport_mode`,`start_name`,`start_lng`,`start_lat`,`end_name`,`end_lng`,`end_lat`,`route_json`,`mileage_km`,`status`,`start_time`,`arrive_time`) VALUES
   (6101,'LY-2026-0001',1001,4303,'贵B28866','铁路','盘州红果货场',104.471000,25.717000,'防城港散货码头',108.357000,21.686000,'{"points":[{"name":"盘州红果货场","lng":104.471000,"lat":25.717000},{"name":"防城港散货码头","lng":108.357000,"lat":21.686000}]}',782.5,'IN_TRANSIT','2026-11-22 09:00:00',NULL),
-  (6102,'LY-2026-0002',1001,4303,'QF-0231','水运','防城港散货码头',108.357000,21.686000,'日本东京港',139.770000,35.323000,'{"points":[{"name":"防城港散货码头","lng":108.357000,"lat":21.686000},{"name":"日本东京港","lng":139.770000,"lat":35.323000}]}',4268.0,'IN_TRANSIT','2026-11-22 10:00:00',NULL),
+  (6102,'LY-2026-0002',1001,4303,'QF-0231','水运','防城港散货码头',108.357000,21.686000,'德国汉堡港',9.993700,53.551100,'{"points":[{"name":"防城港散货码头","lng":108.357000,"lat":21.686000},{"name":"德国汉堡港","lng":9.993700,"lat":53.551100}]}',11540.0,'IN_TRANSIT','2026-11-22 10:00:00',NULL),
   (6103,'LY-2026-0003',1002,4308,'贵A38912','铁路','贵阳东站',106.630000,26.647000,'深圳盐田港',114.057000,22.543000,'{"points":[{"name":"贵阳东站","lng":106.630000,"lat":26.647000},{"name":"深圳盐田港","lng":114.057000,"lat":22.543000}]}',921.0,'ARRIVED','2026-11-22 11:00:00','2026-11-26 18:30:00'),
   (6104,'LY-2026-0004',1002,4308,'SC-0452','水运','深圳盐田港',114.057000,22.543000,'美国洛杉矶港',-118.244000,34.051000,'{"points":[{"name":"深圳盐田港","lng":114.057000,"lat":22.543000},{"name":"美国洛杉矶港","lng":-118.244000,"lat":34.051000}]}',11520.0,'IN_TRANSIT','2026-11-22 12:00:00',NULL),
   (6105,'LY-2026-0005',1003,4313,'贵A55120','公路','息烽磷化工园',106.732000,27.090000,'防城港化肥码头',108.357000,21.686000,'{"points":[{"name":"息烽磷化工园","lng":106.732000,"lat":27.090000},{"name":"防城港化肥码头","lng":108.357000,"lat":21.686000}]}',682.0,'IN_TRANSIT','2026-11-22 13:00:00',NULL),
@@ -2314,7 +2344,6 @@ INSERT INTO `ent_logistics_trip` (`id`,`trip_no`,`org_id`,`sc_flow_id`,`plate_no
   (6129,'LY-2026-0029',1010,4334,'CG-0042','水运','深圳盐田港',114.057000,22.543000,'韩国釜山港',129.042000,35.179000,'{"points":[{"name":"深圳盐田港","lng":114.057000,"lat":22.543000},{"name":"韩国釜山港","lng":129.042000,"lat":35.179000}]}',2390.0,'IN_TRANSIT','2026-11-22 13:00:00',NULL),
   (6130,'LY-2026-0030',1007,NULL,'贵A10001','铁路','盘州电厂铁路专用线',104.471000,25.717000,'盘江精煤洗选厂',104.471000,25.717000,'{"points":[{"name":"盘州电厂铁路专用线","lng":104.471000,"lat":25.717000},{"name":"盘江精煤洗选厂","lng":104.471000,"lat":25.717000}]}',28.0,'ARRIVED','2026-11-22 14:00:00','2026-11-26 18:30:00'),
   (6131,'LY-2026-0031',1001,4303,'贵B28866','铁路','盘州红果货场',104.471000,25.717000,'防城港散货码头',108.357000,21.686000,'{"points":[{"name":"盘州红果货场","lng":104.471000,"lat":25.717000},{"name":"防城港散货码头","lng":108.357000,"lat":21.686000}]}',782.5,'IN_TRANSIT','2026-11-22 15:00:00',NULL),
-  (6132,'LY-2026-0032',1001,4303,'QF-0231','水运','防城港散货码头',108.357000,21.686000,'日本东京港',139.770000,35.323000,'{"points":[{"name":"防城港散货码头","lng":108.357000,"lat":21.686000},{"name":"日本东京港","lng":139.770000,"lat":35.323000}]}',4268.0,'IN_TRANSIT','2026-11-22 16:00:00',NULL),
   (6133,'LY-2026-0033',1002,4308,'贵A38912','铁路','贵阳东站',106.630000,26.647000,'深圳盐田港',114.057000,22.543000,'{"points":[{"name":"贵阳东站","lng":106.630000,"lat":26.647000},{"name":"深圳盐田港","lng":114.057000,"lat":22.543000}]}',921.0,'ARRIVED','2026-11-22 17:00:00','2026-11-26 18:30:00'),
   (6134,'LY-2026-0034',1002,4308,'SC-0452','水运','深圳盐田港',114.057000,22.543000,'美国洛杉矶港',-118.244000,34.051000,'{"points":[{"name":"深圳盐田港","lng":114.057000,"lat":22.543000},{"name":"美国洛杉矶港","lng":-118.244000,"lat":34.051000}]}',11520.0,'IN_TRANSIT','2026-11-22 18:00:00',NULL),
   (6135,'LY-2026-0035',1003,4313,'贵A55120','公路','息烽磷化工园',106.732000,27.090000,'防城港化肥码头',108.357000,21.686000,'{"points":[{"name":"息烽磷化工园","lng":106.732000,"lat":27.090000},{"name":"防城港化肥码头","lng":108.357000,"lat":21.686000}]}',682.0,'IN_TRANSIT','2026-11-22 19:00:00',NULL),
@@ -2534,13 +2563,13 @@ INSERT INTO `ent_rectify_budget` (`id`,`issue_id`,`cat`,`basis`,`qty`,`unit`,`pr
 -- 10.15 国家级跨境互认与终审台账扩充：新增出口目的国扫码、终审待办、关税规则、黑名单
 -- ----------------------------------------------------------------------------
 INSERT INTO `nat_mutual_scan` (`passport_no`,`country`,`city`,`ip`,`verify_result`,`scan_time`) VALUES
-  ('QN-PP-2026-0001','日本','东京','133.106.28.41','VERIFIED','2026-11-26 10:05:12'),
+  ('QN-PP-2026-0001','德国','东京','133.106.28.41','VERIFIED','2026-11-26 10:05:12'),
   ('QN-PP-2026-0002','韩国','釜山','61.101.87.14','VERIFIED','2026-11-26 13:42:30'),
-  ('QN-PP-2026-0004','日本','大阪','219.107.45.9','VERIFIED','2026-11-25 16:18:44'),
+  ('QN-PP-2026-0004','德国','大阪','219.107.45.9','VERIFIED','2026-11-25 16:18:44'),
   ('QN-PP-2026-0006','德国','法兰克福','88.70.213.55','VERIFIED','2026-11-27 08:10:26'),
   ('QN-PP-2026-0007','德国','慕尼黑','91.44.106.3','VERIFIED','2026-11-27 09:33:09'),
   ('QN-PP-2026-0008','美国','洛杉矶','104.28.32.71','VERIFIED','2026-11-26 22:41:07'),
-  ('QN-PP-2026-0009','日本','横滨','153.142.21.88','VERIFIED','2026-11-25 12:25:51'),
+  ('QN-PP-2026-0009','德国','横滨','153.142.21.88','VERIFIED','2026-11-25 12:25:51'),
   ('QN-PP-2026-0010','韩国','仁川','59.29.116.4','DISCREPANCY','2026-11-24 15:09:33'),
   ('QN-PP-2026-0011','荷兰','阿姆斯特丹','77.161.12.90','VERIFIED','2026-11-24 19:00:10'),
   ('QN-PP-2026-0013','法国','勒阿弗尔','90.43.77.112','VERIFIED','2026-11-23 10:30:45'),
@@ -2554,14 +2583,14 @@ INSERT INTO `nat_mutual_scan` (`passport_no`,`country`,`city`,`ip`,`verify_resul
   ('QN-PP-2026-0023','阿联酋','杰贝阿里','94.200.121.32','VERIFIED','2026-11-19 09:28:55'),
   ('QN-PP-2026-0024','澳大利亚','墨尔本','1.132.18.210','VERIFIED','2026-11-19 20:06:08'),
   ('QN-PP-2026-0026','美国','纽约','104.16.90.100','VERIFIED','2026-11-19 16:49:33'),
-  ('QN-PP-2026-0027','日本','名古屋','126.208.44.5','VERIFIED','2026-11-18 10:59:17'),
+  ('QN-PP-2026-0027','德国','名古屋','126.208.44.5','VERIFIED','2026-11-18 10:59:17'),
   ('QN-PP-2026-0028','韩国','蔚山','58.120.201.19','VERIFIED','2026-11-18 13:14:50'),
   ('QN-PP-2026-0029','瑞典','哥德堡','83.145.77.201','VERIFIED','2026-11-18 08:32:24'),
   ('QN-PP-2026-0030','德国','科隆','91.65.9.88','VERIFIED','2026-11-17 12:47:03'),
   ('QN-PP-2026-0032','阿联酋','迪拜','94.201.35.110','DISCREPANCY','2026-11-17 21:18:36'),
   ('QN-PP-2026-0034','越南','海防','113.161.72.14','VERIFIED','2026-11-17 07:20:11'),
   ('QN-PP-2026-0035','新加坡','新加坡','119.56.221.66','VERIFIED','2026-11-16 18:15:44'),
-  ('QN-PP-2026-0036','日本','神户','114.181.91.3','VERIFIED','2026-11-16 11:03:29'),
+  ('QN-PP-2026-0036','德国','神户','114.181.91.3','VERIFIED','2026-11-16 11:03:29'),
   ('QN-PP-2026-0039','德国','法兰克福','88.70.213.101','VERIFIED','2026-11-16 09:41:17'),
   ('QN-PP-2026-0040','德国','斯图加特','88.64.147.200','VERIFIED','2026-11-15 14:56:02');
 INSERT INTO `nat_final_issue` (`application_no`,`passport_no`,`org_id`,`ent_name`,`period`,`product_name`,`agency_conclusion`,`status`,`total_co2e`,`intensity`,`hash_chain_seq`,`verify_token`,`signer_name`,`issue_time`) VALUES
@@ -2583,11 +2612,11 @@ INSERT INTO `nat_final_issue` (`application_no`,`passport_no`,`org_id`,`ent_name
   ('SQ-2026-0020',NULL,1005,'首钢贵阳特殊钢有限责任公司','2026-10','优特钢棒材',NULL,'PENDING',1840.0000,0.638900,NULL,NULL,NULL,NULL),
   ('SQ-2026-0050',NULL,1003,'贵州磷化集团有限责任公司','2026-10','饲料级磷酸氢钙',NULL,'PENDING',14400.0000,0.720000,NULL,NULL,NULL,NULL);
 INSERT INTO `nat_tariff_rule` (`industry`,`product_scope`,`tariff_rate`,`free_allowance`,`effective_from`,`note`,`status`) VALUES
-  ('钢铁','焊管、无缝钢管及镀层板（CN 7304-7308）', 71.50, 97.50, '2026-01-01', '钢铁深加工产品同等纳入 CBAM 过渡期测算', 'ACTIVE'),
-  ('铝','再生铝及铝型材（CN 7604-7607）', 71.50, 97.50, '2026-01-01', '间接排放核算范围以欧盟 2026 年最新指南为准', 'ACTIVE'),
-  ('化肥','复合肥及硝酸类产品（CN 3102-3105）', 71.20, 96.00, '2026-01-01', '出口东南亚、中东市场可套用相近核算口径', 'ACTIVE'),
-  ('水泥','特种水泥及白水泥（CN 2523）', 71.50, 97.50, '2026-01-01', '出口澳洲市场需同步申报熟料系数', 'ACTIVE'),
-  ('电力','自备电厂并网电量（转售欧盟 PPA）', 71.50, 0.00, '2026-01-01', '绿电 PPA 与 GO 证书可抵扣部分隐含碳', 'ACTIVE');
+  ('钢铁','焊管、无缝钢管及镀层板（CN 7304-7308）', 87.27, 97.50, '2026-01-01', '钢铁深加工产品同等纳入 CBAM 过渡期测算', 'ACTIVE'),
+  ('铝','再生铝及铝型材（CN 7604-7607）', 87.27, 97.50, '2026-01-01', '间接排放核算范围以欧盟 2026 年最新指南为准', 'ACTIVE'),
+  ('化肥','复合肥及硝酸类产品（CN 3102-3105）', 87.27, 96.00, '2026-01-01', '出口东南亚、中东市场可套用相近核算口径', 'ACTIVE'),
+  ('水泥','特种水泥及白水泥（CN 2523）', 87.27, 97.50, '2026-01-01', '出口澳洲市场需同步申报熟料系数', 'ACTIVE'),
+  ('电力','自备电厂并网电量（转售欧盟 PPA）', 87.27, 0.00, '2026-01-01', '绿电 PPA 与 GO 证书可抵扣部分隐含碳', 'ACTIVE');
 INSERT INTO `nat_blacklist` (`ent_name`,`org_id`,`reason`,`severity`,`penalty_status`,`source`,`evidence_no`) VALUES
   ('贵州某再生金属加工有限公司', NULL, '对欧盟出口申报的再生铝掺兑比例与核算边界不符，被欧盟海关协查退回', 'HIGH', 'FROZEN', '海关协查', 'EV-2026-1023'),
   ('贵州某能源贸易有限公司', NULL, '出口申报中一度混用旧版电网排放因子，致跨境碳关税测算偏低', 'MEDIUM', 'OBSERVING', '数据核查', 'EV-2026-1058');
@@ -3099,46 +3128,46 @@ INSERT INTO `sys_verify_log` (`id`,`passport_id`,`passport_no`,`verify_token`,`r
 
 -- 10.16.8 AI 对话会话与消息
 INSERT INTO `ai_conversation` (`id`,`user_id`,`org_id`,`session_id`,`title`,`model`,`status`,`create_time`,`update_time`) VALUES
-  (7901,4,1001,'sess-20261127-001','精煤出口日本碳足迹核算咨询','qwen-plus','ACTIVE','2026-11-01 09:30:00','2026-11-01 10:15:00'),
+  (7901,4,1001,'sess-20261127-001','精煤出口德国碳足迹核算咨询','qwen-plus','ACTIVE','2026-11-01 09:30:00','2026-11-01 10:15:00'),
   (7902,6,1002,'sess-20261127-002','磷酸铁锂正极材料欧盟电池法案边界','qwen-turbo','ACTIVE','2026-11-02 10:30:00','2026-11-02 11:15:00'),
   (7903,8,1003,'sess-20261127-003','磷酸二铵 CBAM 过渡期填报口径','qwen-max','ACTIVE','2026-11-03 11:30:00','2026-11-03 12:15:00'),
   (7904,9,1004,'sess-20261127-004','原铝锭 PFC 阳极效应排放测算','qwen-plus','ACTIVE','2026-11-04 12:30:00','2026-11-04 13:15:00'),
   (7905,13,1008,'sess-20261127-005','灰氢碳强度与欧盟配额对比','qwen-turbo','ACTIVE','2026-11-05 13:30:00','2026-11-05 14:15:00'),
   (7906,14,1010,'sess-20261127-006','NCM811 前驱体出口美国合规要点','qwen-max','ACTIVE','2026-11-06 14:30:00','2026-11-06 15:15:00'),
-  (7907,4,1001,'sess-20261127-007','精煤出口日本碳足迹核算咨询','qwen-plus','ACTIVE','2026-11-07 15:30:00','2026-11-07 16:15:00'),
+  (7907,4,1001,'sess-20261127-007','精煤出口德国碳足迹核算咨询','qwen-plus','ACTIVE','2026-11-07 15:30:00','2026-11-07 16:15:00'),
   (7908,6,1002,'sess-20261127-008','磷酸铁锂正极材料欧盟电池法案边界','qwen-turbo','ACTIVE','2026-11-08 16:30:00','2026-11-08 17:15:00'),
   (7909,8,1003,'sess-20261127-009','磷酸二铵 CBAM 过渡期填报口径','qwen-max','ACTIVE','2026-11-09 09:30:00','2026-11-09 10:15:00'),
   (7910,9,1004,'sess-20261127-010','原铝锭 PFC 阳极效应排放测算','qwen-plus','ACTIVE','2026-11-10 10:30:00','2026-11-10 11:15:00'),
   (7911,13,1008,'sess-20261127-011','灰氢碳强度与欧盟配额对比','qwen-turbo','ACTIVE','2026-11-11 11:30:00','2026-11-11 12:15:00'),
   (7912,14,1010,'sess-20261127-012','NCM811 前驱体出口美国合规要点','qwen-max','ACTIVE','2026-11-12 12:30:00','2026-11-12 13:15:00'),
-  (7913,4,1001,'sess-20261127-013','精煤出口日本碳足迹核算咨询','qwen-plus','ACTIVE','2026-11-13 13:30:00','2026-11-13 14:15:00'),
+  (7913,4,1001,'sess-20261127-013','精煤出口德国碳足迹核算咨询','qwen-plus','ACTIVE','2026-11-13 13:30:00','2026-11-13 14:15:00'),
   (7914,6,1002,'sess-20261127-014','磷酸铁锂正极材料欧盟电池法案边界','qwen-turbo','ACTIVE','2026-11-14 14:30:00','2026-11-14 15:15:00'),
   (7915,8,1003,'sess-20261127-015','磷酸二铵 CBAM 过渡期填报口径','qwen-max','CLOSED','2026-11-15 15:30:00','2026-11-15 16:15:00'),
   (7916,9,1004,'sess-20261127-016','原铝锭 PFC 阳极效应排放测算','qwen-plus','CLOSED','2026-11-16 16:30:00','2026-11-16 17:15:00'),
   (7917,13,1008,'sess-20261127-017','灰氢碳强度与欧盟配额对比','qwen-turbo','CLOSED','2026-11-17 09:30:00','2026-11-17 10:15:00'),
   (7918,14,1010,'sess-20261127-018','NCM811 前驱体出口美国合规要点','qwen-max','CLOSED','2026-11-18 10:30:00','2026-11-18 11:15:00'),
-  (7919,4,1001,'sess-20261127-019','精煤出口日本碳足迹核算咨询','qwen-plus','CLOSED','2026-11-01 11:30:00','2026-11-01 12:15:00'),
+  (7919,4,1001,'sess-20261127-019','精煤出口德国碳足迹核算咨询','qwen-plus','CLOSED','2026-11-01 11:30:00','2026-11-01 12:15:00'),
   (7920,6,1002,'sess-20261127-020','磷酸铁锂正极材料欧盟电池法案边界','qwen-turbo','CLOSED','2026-11-02 12:30:00','2026-11-02 13:15:00');
 INSERT INTO `ai_message` (`id`,`conversation_id`,`role`,`content`,`model`,`prompt_tokens`,`completion_tokens`,`latency_ms`,`error_msg`,`create_time`) VALUES
-  (8001,7901,'USER','请帮我核算精煤出口日本的碳足迹，边界怎么取？','qwen-plus',180,0,0,NULL,'2026-11-20 10:00:00'),
+  (8001,7901,'USER','请帮我核算精煤出口德国的碳足迹，边界怎么取？','qwen-plus',180,0,0,NULL,'2026-11-20 10:00:00'),
   (8002,7901,'ASSISTANT','建议包含上游锂盐与磷铁前驱体、电力、天然气的范围一二排放，并补充运输与包装的范围三排放。','qwen-plus',0,307,619,NULL,'2026-11-20 10:04:00'),
   (8003,7901,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,314,638,NULL,'2026-11-20 10:08:00'),
   (8004,7902,'USER','原铝锭的 PFC 阳极效应排放怎么测？','qwen-plus',189,0,0,NULL,'2026-11-20 10:12:00'),
   (8005,7902,'ASSISTANT','建议按煤气化制氢的原料煤、氧气、电耗与蒸汽分摊口径核算，对外输出热值并入系统边界。','qwen-plus',0,328,676,NULL,'2026-11-20 10:16:00'),
   (8006,7902,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,335,695,NULL,'2026-11-20 10:20:00'),
-  (8007,7903,'USER','请帮我核算精煤出口日本的碳足迹，边界怎么取？','qwen-plus',198,0,0,NULL,'2026-11-20 10:24:00'),
+  (8007,7903,'USER','请帮我核算精煤出口德国的碳足迹，边界怎么取？','qwen-plus',198,0,0,NULL,'2026-11-20 10:24:00'),
   (8008,7903,'ASSISTANT','建议包含上游锂盐与磷铁前驱体、电力、天然气的范围一二排放，并补充运输与包装的范围三排放。','qwen-plus',0,349,733,NULL,'2026-11-20 10:28:00'),
   (8009,7903,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,356,752,NULL,'2026-11-20 10:32:00'),
   (8010,7904,'USER','原铝锭的 PFC 阳极效应排放怎么测？','qwen-plus',207,0,0,NULL,'2026-11-20 10:36:00'),
   (8011,7904,'ASSISTANT','建议按煤气化制氢的原料煤、氧气、电耗与蒸汽分摊口径核算，对外输出热值并入系统边界。','qwen-plus',0,370,790,NULL,'2026-11-20 10:40:00'),
   (8012,7904,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,377,809,NULL,'2026-11-20 10:44:00'),
-  (8013,7905,'USER','请帮我核算精煤出口日本的碳足迹，边界怎么取？','qwen-plus',216,0,0,NULL,'2026-11-20 10:48:00'),
+  (8013,7905,'USER','请帮我核算精煤出口德国的碳足迹，边界怎么取？','qwen-plus',216,0,0,NULL,'2026-11-20 10:48:00'),
   (8014,7905,'ASSISTANT','建议包含上游锂盐与磷铁前驱体、电力、天然气的范围一二排放，并补充运输与包装的范围三排放。','qwen-plus',0,391,847,NULL,'2026-11-20 10:52:00'),
   (8015,7905,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,398,866,NULL,'2026-11-20 10:56:00'),
   (8016,7906,'USER','原铝锭的 PFC 阳极效应排放怎么测？','qwen-plus',225,0,0,NULL,'2026-11-20 11:00:00'),
   (8017,7906,'ASSISTANT','建议按煤气化制氢的原料煤、氧气、电耗与蒸汽分摊口径核算，对外输出热值并入系统边界。','qwen-plus',0,412,904,NULL,'2026-11-20 11:04:00'),
   (8018,7906,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,419,923,NULL,'2026-11-20 11:08:00'),
-  (8019,7907,'USER','请帮我核算精煤出口日本的碳足迹，边界怎么取？','qwen-plus',234,0,0,NULL,'2026-11-20 11:12:00'),
+  (8019,7907,'USER','请帮我核算精煤出口德国的碳足迹，边界怎么取？','qwen-plus',234,0,0,NULL,'2026-11-20 11:12:00'),
   (8020,7907,'ASSISTANT','建议包含上游锂盐与磷铁前驱体、电力、天然气的范围一二排放，并补充运输与包装的范围三排放。','qwen-plus',0,433,961,NULL,'2026-11-20 11:16:00'),
   (8021,7907,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,440,980,NULL,'2026-11-20 11:20:00'),
   (8022,7908,'USER','磷酸铁锂正极材料出口欧盟需要包含哪些供应链排放？','qwen-plus',243,0,0,NULL,'2026-11-20 11:24:00'),
@@ -3160,25 +3189,25 @@ INSERT INTO `ai_message` (`id`,`conversation_id`,`role`,`content`,`model`,`promp
   (8038,7913,'ASSISTANT','建议同步核对电池法案碳足迹声明与 TSCA 报告口径，补充镍钴产地证明与回收料占比声明。','qwen-plus',0,559,1303,NULL,'2026-11-20 12:28:00'),
   (8039,7913,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,566,1322,NULL,'2026-11-20 12:32:00'),
   (8040,7914,'USER','磷酸铁锂正极材料出口欧盟需要包含哪些供应链排放？','qwen-plus',297,0,0,NULL,'2026-11-20 12:36:00'),
-  (8041,7914,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至日本口岸均需计入，热值作为分配依据。','qwen-plus',0,580,1360,NULL,'2026-11-20 12:40:00'),
+  (8041,7914,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至德国口岸均需计入，热值作为分配依据。','qwen-plus',0,580,1360,NULL,'2026-11-20 12:40:00'),
   (8042,7914,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,587,1379,NULL,'2026-11-20 12:44:00'),
   (8043,7915,'USER','磷酸二铵 CBAM 申报的默认值怎么用？','qwen-plus',306,0,0,NULL,'2026-11-20 12:48:00'),
   (8044,7915,'ASSISTANT','建议按企业实测阳极效应频率与时长年化测算，缺失时采用国际铝协默认系数并做本地化修正。','qwen-plus',0,601,1417,NULL,'2026-11-20 12:52:00'),
   (8045,7915,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,608,1436,NULL,'2026-11-20 12:56:00'),
   (8046,7916,'USER','三元前驱体出口美国需要注意哪些合规口径？','qwen-plus',315,0,0,NULL,'2026-11-20 13:00:00'),
-  (8047,7916,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至日本口岸均需计入，热值作为分配依据。','qwen-plus',0,622,1474,NULL,'2026-11-20 13:04:00'),
+  (8047,7916,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至德国口岸均需计入，热值作为分配依据。','qwen-plus',0,622,1474,NULL,'2026-11-20 13:04:00'),
   (8048,7916,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,629,1493,NULL,'2026-11-20 13:08:00'),
   (8049,7917,'USER','磷酸二铵 CBAM 申报的默认值怎么用？','qwen-plus',324,0,0,NULL,'2026-11-20 13:12:00'),
   (8050,7917,'ASSISTANT','建议按企业实测阳极效应频率与时长年化测算，缺失时采用国际铝协默认系数并做本地化修正。','qwen-plus',0,643,1531,NULL,'2026-11-20 13:16:00'),
   (8051,7917,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,650,1550,NULL,'2026-11-20 13:20:00'),
   (8052,7918,'USER','三元前驱体出口美国需要注意哪些合规口径？','qwen-plus',333,0,0,NULL,'2026-11-20 13:24:00'),
-  (8053,7918,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至日本口岸均需计入，热值作为分配依据。','qwen-plus',0,664,1588,NULL,'2026-11-20 13:28:00'),
+  (8053,7918,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至德国口岸均需计入，热值作为分配依据。','qwen-plus',0,664,1588,NULL,'2026-11-20 13:28:00'),
   (8054,7918,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,671,1607,NULL,'2026-11-20 13:32:00'),
   (8055,7919,'USER','磷酸二铵 CBAM 申报的默认值怎么用？','qwen-plus',342,0,0,NULL,'2026-11-20 13:36:00'),
   (8056,7919,'ASSISTANT','建议按企业实测阳极效应频率与时长年化测算，缺失时采用国际铝协默认系数并做本地化修正。','qwen-plus',0,685,1645,NULL,'2026-11-20 13:40:00'),
   (8057,7919,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,692,1664,NULL,'2026-11-20 13:44:00'),
   (8058,7920,'USER','三元前驱体出口美国需要注意哪些合规口径？','qwen-plus',351,0,0,NULL,'2026-11-20 13:48:00'),
-  (8059,7920,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至日本口岸均需计入，热值作为分配依据。','qwen-plus',0,706,1702,NULL,'2026-11-20 13:52:00'),
+  (8059,7920,'ASSISTANT','建议采用 ISO14067 摇篮到大门边界：开采、洗选、铁路短驳与水运至德国口岸均需计入，热值作为分配依据。','qwen-plus',0,706,1702,NULL,'2026-11-20 13:52:00'),
   (8060,7920,'SYSTEM','系统提示：以上内容为演示数据，正式核算请以备案核查机构确认口径为准。','qwen-plus',0,713,1721,NULL,'2026-11-20 13:56:00');
 
 -- 10.16.9 OCR 识别任务
@@ -3223,4 +3252,152 @@ INSERT INTO `ocr_task` (`id`,`org_id`,`file_id`,`biz_type`,`biz_id`,`engine`,`do
   (8138,1010,7013,'LAB_REPORT',4013,'ALIYUN','表格','SUCCESS','{"confidence":0.97,"fields":"demo"}',NULL,2247,'2026-10-20 17:01:00','2026-10-20 17:02:00'),
   (8139,1010,7014,'LAB_REPORT',4014,'PADDLE','全文','FAILED',NULL,'图片倾斜过大，无法矫正',5200,'2026-10-20 17:14:00','2026-10-20 17:15:00'),
   (8140,1011,7015,'LAB_REPORT',4015,'ALIYUN','全文','SUCCESS','{"confidence":0.97,"fields":"demo"}',NULL,2309,'2026-10-20 17:27:00','2026-10-20 17:28:00');
+
+
+-- ============ 国际物流真实航路（海运经马六甲/苏伊士等） ============
+-- ============================================================================
+-- 黔能碳溯 · 国际物流真实航路修正（2026-11-29）
+-- 问题：跨国运单只有起终点两点，地图呈“直线运”，不符合真实海运航线。
+-- 处理：为国际海运补齐真实航路节点，并修正里程（按航路约算）。
+-- 幂等：可重复执行。
+-- ============================================================================
+
+-- ---------- 欧洲线（汉堡）：马六甲 → 印度洋 → 亚丁湾 → 苏伊士 → 地中海 → 直布罗陀 → 大西洋 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '马六甲海峡', 'lng', 103.80, 'lat', 1.35),
+      JSON_OBJECT('name', '印度洋', 'lng', 78.00, 'lat', 6.00),
+      JSON_OBJECT('name', '亚丁湾', 'lng', 49.00, 'lat', 12.20),
+      JSON_OBJECT('name', '苏伊士运河', 'lng', 32.55, 'lat', 29.93),
+      JSON_OBJECT('name', '地中海', 'lng', 18.00, 'lat', 36.00),
+      JSON_OBJECT('name', '直布罗陀海峡', 'lng', -5.60, 'lat', 36.00),
+      JSON_OBJECT('name', '大西洋', 'lng', -9.00, 'lat', 44.00),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = CASE
+      WHEN start_name LIKE '%上海%' THEN 15800
+      WHEN start_name LIKE '%深圳%' THEN 16500
+      ELSE 17000 END
+WHERE deleted = 0 AND end_name LIKE '%汉堡港%';
+
+-- ---------- 鹿特丹 / 安特卫普：苏伊士 → 直布罗陀 → 英吉利海峡 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '马六甲海峡', 'lng', 103.80, 'lat', 1.35),
+      JSON_OBJECT('name', '印度洋', 'lng', 78.00, 'lat', 6.00),
+      JSON_OBJECT('name', '亚丁湾', 'lng', 49.00, 'lat', 12.20),
+      JSON_OBJECT('name', '苏伊士运河', 'lng', 32.55, 'lat', 29.93),
+      JSON_OBJECT('name', '地中海', 'lng', 18.00, 'lat', 36.00),
+      JSON_OBJECT('name', '直布罗陀海峡', 'lng', -5.60, 'lat', 36.00),
+      JSON_OBJECT('name', '英吉利海峡', 'lng', -1.50, 'lat', 49.50),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = CASE
+      WHEN start_name LIKE '%上海%' THEN 15600
+      WHEN start_name LIKE '%深圳%' THEN 16300
+      ELSE 16800 END
+WHERE deleted = 0 AND (end_name LIKE '%鹿特丹港%' OR end_name LIKE '%安特卫普%');
+
+-- ---------- 热那亚：苏伊士 → 地中海 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '马六甲海峡', 'lng', 103.80, 'lat', 1.35),
+      JSON_OBJECT('name', '印度洋', 'lng', 78.00, 'lat', 6.00),
+      JSON_OBJECT('name', '亚丁湾', 'lng', 49.00, 'lat', 12.20),
+      JSON_OBJECT('name', '苏伊士运河', 'lng', 32.55, 'lat', 29.93),
+      JSON_OBJECT('name', '地中海', 'lng', 18.00, 'lat', 36.00),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = 14500
+WHERE deleted = 0 AND end_name LIKE '%热那亚港%';
+
+-- ---------- 中东线（杰贝阿里）：马六甲 → 印度洋 → 霍尔木兹 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '马六甲海峡', 'lng', 103.80, 'lat', 1.35),
+      JSON_OBJECT('name', '印度洋', 'lng', 72.00, 'lat', 10.00),
+      JSON_OBJECT('name', '霍尔木兹海峡', 'lng', 56.50, 'lat', 26.50),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = CASE WHEN start_name LIKE '%深圳%' THEN 9800 ELSE 9500 END
+WHERE deleted = 0 AND end_name LIKE '%杰贝阿里港%';
+
+-- ---------- 美洲线（洛杉矶/长滩）：巴士海峡 → 北太平洋 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '巴士海峡', 'lng', 121.50, 'lat', 20.50),
+      JSON_OBJECT('name', '北太平洋', 'lng', 170.00, 'lat', 35.00),
+      JSON_OBJECT('name', '东太平洋', 'lng', -150.00, 'lat', 42.00),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = CASE WHEN end_name LIKE '%长滩%' THEN 11500 ELSE 11600 END
+WHERE deleted = 0 AND (end_name LIKE '%洛杉矶港%' OR end_name LIKE '%长滩港%');
+
+-- ---------- 澳洲线（墨尔本）：望加锡 → 帝汶海 → 澳西 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '望加锡海峡', 'lng', 117.00, 'lat', -2.00),
+      JSON_OBJECT('name', '帝汶海', 'lng', 126.00, 'lat', -11.00),
+      JSON_OBJECT('name', '澳大利亚西海岸', 'lng', 114.00, 'lat', -30.00),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = 9100
+WHERE deleted = 0 AND end_name LIKE '%墨尔本港%';
+
+-- ---------- 东北亚线（釜山）：东海沿岸 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '东海', 'lng', 124.00, 'lat', 30.00),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = CASE WHEN start_name LIKE '%深圳%' THEN 2400 ELSE 2300 END
+WHERE deleted = 0 AND end_name LIKE '%釜山港%';
+
+-- ---------- 东南亚线（新加坡）：南海 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '南海', 'lng', 110.00, 'lat', 10.00),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    ),
+    mileage_km = 2600
+WHERE deleted = 0 AND end_name LIKE '%新加坡裕廊港%';
+
+-- ---------- 国内铁路/公路长途：补中途枢纽 ----------
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '南宁', 'lng', 108.32, 'lat', 22.82),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    )
+WHERE deleted = 0 AND end_name LIKE '%防城港%' AND start_name NOT LIKE '%防城港%'
+  AND JSON_LENGTH(route_json) <= 2;
+
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '广州', 'lng', 113.26, 'lat', 23.13),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    )
+WHERE deleted = 0 AND (end_name LIKE '%深圳盐田港%' OR end_name LIKE '%深圳蛇口港%')
+  AND start_name NOT LIKE '%深圳%' AND JSON_LENGTH(route_json) <= 2;
+
+UPDATE ent_logistics_trip
+SET route_json = JSON_ARRAY(
+      JSON_OBJECT('name', start_name, 'lng', start_lng, 'lat', start_lat),
+      JSON_OBJECT('name', '长沙', 'lng', 112.94, 'lat', 28.23),
+      JSON_OBJECT('name', '南昌', 'lng', 115.86, 'lat', 28.68),
+      JSON_OBJECT('name', '杭州', 'lng', 120.16, 'lat', 30.27),
+      JSON_OBJECT('name', end_name, 'lng', end_lng, 'lat', end_lat)
+    )
+WHERE deleted = 0 AND end_name LIKE '%上海洋山港%' AND JSON_LENGTH(route_json) <= 2;
+
+SELECT 'sea routes applied' AS result;
 

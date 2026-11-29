@@ -76,7 +76,7 @@
           <div class="vc-head"><h3>核算汇总</h3><el-tag size="small" type="success" round effect="dark">核算口径 GB/T 24067</el-tag></div>
           <div class="scope-list">
             <div class="scope-item" v-for="s in scopes" :key="s.k">
-              <div class="si-bar" :style="{ width: (tampered ? 86 : s.w) + '%', background: s.c }"></div>
+              <div class="si-bar" :style="{ width: (tampered ? 86 : s.w) + '%', background: s.color }"></div>
               <div class="si-row">
                 <span class="si-name">{{ s.k }} {{ s.name }}</span>
                 <span class="si-val">{{ (tampered ? Math.round(s.val * 1.21) : s.val).toLocaleString() }} <i>tCO₂e</i></span>
@@ -142,9 +142,9 @@ const period = ref('2026-Q4')
 const carbon = ref(0.642)
 const total = ref(115320)
 const scopes = ref([
-  { k: '范围一', name: '直接排放（自用煤燃烧 · F2）', val: 58920, pct: 51.1, color: 'linear-gradient(90deg,#ff7a59,#ffb020)', w: 51 },
-  { k: '范围二', name: '外购电力隐含排放（F3）', val: 34780, pct: 30.2, color: 'linear-gradient(90deg,#00b581,#2bd8a2)', w: 30 },
-  { k: '范围三', name: '运输与供应链（F4）', val: 21620, pct: 18.7, color: 'linear-gradient(90deg,#4da3ff,#00d1ff)', w: 19 }
+  { k: '范围一', name: '直接排放（自用煤燃烧 · F1）', val: 58920, pct: 51.1, color: 'linear-gradient(90deg,#ff7a59,#ffb020)', w: 51 },
+  { k: '范围二', name: '外购电力隐含排放（F2）', val: 34780, pct: 30.2, color: 'linear-gradient(90deg,#00b581,#2bd8a2)', w: 30 },
+  { k: '范围三', name: '运输与供应链（F3）', val: 21620, pct: 18.7, color: 'linear-gradient(90deg,#4da3ff,#00d1ff)', w: 19 }
 ])
 
 /* F10 哈希链：h_i = SHA256(h_{i-1} ‖ data_i ‖ salt) */

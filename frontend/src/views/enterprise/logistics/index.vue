@@ -212,9 +212,15 @@ const filteredTracks = computed(() => histFilter.value === 'all' ? tracks.value 
 function apiToTrack(t: any): Track {
   const mileage = Number(t.km ?? 0)
   const rawPoints = Array.isArray(t.route?.points) ? t.route.points : Array.isArray(t.route) ? t.route : []
-  const points: [number, number][] = rawPoints
+  let points: [number, number][] = rawPoints
     .map((p: any) => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : [Number(p?.lng), Number(p?.lat)])
     .filter((p: [number, number]) => Number.isFinite(p[0]) && Number.isFinite(p[1])) as [number, number][]
+  // 无多点轨迹时，用真实起终点坐标生成两点路径，避免回退到贵州城市猜测
+  if (points.length < 2 && t.startLng != null && t.endLng != null) {
+    const a: [number, number] = [Number(t.startLng), Number(t.startLat)]
+    const b: [number, number] = [Number(t.endLng), Number(t.endLat)]
+    if (a.every(Number.isFinite) && b.every(Number.isFinite)) points = [a, b]
+  }
   return {
     id: t.id,
     tripNo: t.tripNo,
@@ -494,6 +500,8 @@ function drawRoute() {
 const amapBox = ref<HTMLElement>()
 let amap: any = null, amapLine: any = null, amapDone: any = null, amapMarks: any[] = [], mover: any = null
 function routeLngLat(): [number, number][] {
+  // 优先使用数据库运单的真实轨迹（支持跨国线路）
+  if (selectedRoute.value && selectedRoute.value.length >= 2) return selectedRoute.value
   const from = cities.find(c => c.name === form.from) || cities[1]
   const to = cities.find(c => c.name === form.to) || cities[0]
   const pts: [number, number][] = []
@@ -572,6 +580,10 @@ function routeEndpoints(): { a: [number, number]; b: [number, number] } | null {
 
 function onPlan() {
   if (form.from === form.to) { ElMessage.warning('起点与终点不能相同'); return }
+  // 手动选择城市规划时，清除上一条数据库运单的轨迹，按所选城市重新生成
+  if (cities.some(c => c.name === form.from) && cities.some(c => c.name === form.to)) {
+    selectedRoute.value = null
+  }
   const ends = routeEndpoints()
   if (!ends) { ElMessage.warning('请选择起点与终点城市后再规划'); return }
   planning.value = true

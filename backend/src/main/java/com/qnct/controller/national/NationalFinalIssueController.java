@@ -1,6 +1,7 @@
 package com.qnct.controller.national;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.NatFinalIssue;
 import com.qnct.mapper.NatFinalIssueMapper;
@@ -13,7 +14,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 国家级审批部门 · 终审与发证中心
@@ -84,7 +84,8 @@ public class NationalFinalIssueController {
             rec.setStatus("REJECTED");
             try {
                 finalIssueMapper.insert(rec);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                throw new BizException(500, "驳回结果保存失败：" + e.getMessage());
             }
             result.put("approval", false);
             result.put("status", "REJECTED");
@@ -101,12 +102,15 @@ public class NationalFinalIssueController {
         rec.setStatus("APPROVED");
         rec.setPassportNo((String) issued.get("passportNo"));
         rec.setVerifyToken((String) issued.get("verifyToken"));
-        rec.setHashChainSeq(ThreadLocalRandom.current().nextLong(90000L, 999999L));
+        // 链上序号取哈希链真实返回的 blockSeq，保证发证记录可与链上区块对账
+        Object seq = issued.get("hashChainSeq");
+        rec.setHashChainSeq(seq instanceof Number n ? n.longValue() : null);
         rec.setSignerName("国家应对气候变化战略中心 · 周司长");
         rec.setIssueTime(LocalDateTime.now());
         try {
             finalIssueMapper.insert(rec);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            throw new BizException(500, "发证记录保存失败：" + e.getMessage());
         }
 
         result.put("approval", true);

@@ -1,61 +1,74 @@
 import type { RoleKey } from '@/utils/demo'
+import { locale } from '@/utils/i18n'
 
 export interface MenuItem {
   path: string
   title: string
+  titleEn?: string
   icon: string
   badge?: number
   fullscreen?: boolean
   children?: MenuItem[]
 }
 
-/** 四端侧边导航（由角色驱动，侧边栏 + 面包屑共用） */
+/** 五端侧边导航（由角色驱动，侧边栏 + 面包屑共用；titleEn 支持中英切换） */
 export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
   enterprise: [
-    { path: '/enterprise/dashboard', title: '数据看板', icon: 'Odometer' },
-    { path: '/enterprise/data-entry', title: '碳数据填报', icon: 'EditPen' },
-    { path: '/enterprise/lab-report', title: '化验单识别', icon: 'Camera' },
-    { path: '/enterprise/calc-report', title: '碳排核算与报告', icon: 'TrendCharts' },
-    { path: '/enterprise/rectify', title: '整改计划与预算', icon: 'DocumentChecked' },
-    { path: '/enterprise/ai', title: 'AI 碳管家', icon: 'ChatDotRound' },
-    { path: '/enterprise/passport', title: '护照申请', icon: 'Stamp' },
-    { path: '/enterprise/supply', title: '供应链协同', icon: 'Connection' },
-    { path: '/enterprise/logistics', title: '物流追踪', icon: 'Van' },
-    { path: '/enterprise/finance', title: '绿色金融', icon: 'Money' },
-    { path: '/enterprise/export', title: '出海数据包', icon: 'Download' }
+    { path: '/enterprise/dashboard', title: '数据看板', titleEn: 'Dashboard', icon: 'Odometer' },
+    { path: '/enterprise/data-entry', title: '碳数据填报', titleEn: 'Data Entry', icon: 'EditPen' },
+    { path: '/enterprise/lab-report', title: '化验单识别', titleEn: 'Lab Report OCR', icon: 'Camera' },
+    { path: '/enterprise/calc-report', title: '碳排核算与报告', titleEn: 'Calculation & Report', icon: 'TrendCharts' },
+    { path: '/enterprise/rectify', title: '整改计划与预算', titleEn: 'Rectification Plan', icon: 'DocumentChecked' },
+    { path: '/enterprise/vam', title: '瓦斯与合规', titleEn: 'VAM & Compliance', icon: 'WindPower' },
+    { path: '/enterprise/carbon-account', title: '碳账户与履约', titleEn: 'Carbon Account', icon: 'Wallet' },
+    { path: '/enterprise/footprint', title: '产品碳足迹', titleEn: 'Product Footprint', icon: 'Box' },
+    { path: '/enterprise/cbam', title: 'CBAM 申报', titleEn: 'CBAM Declaration', icon: 'Ship' },
+    { path: '/enterprise/ai', title: 'AI 碳管家', titleEn: 'AI Assistant', icon: 'ChatDotRound' },
+    { path: '/enterprise/passport', title: '护照申请', titleEn: 'Passport', icon: 'Stamp' },
+    { path: '/enterprise/supply', title: '供应链协同', titleEn: 'Supply Chain', icon: 'Connection' },
+    { path: '/enterprise/logistics', title: '物流追踪', titleEn: 'Logistics', icon: 'Van' },
+    { path: '/enterprise/finance', title: '绿色金融', titleEn: 'Green Finance', icon: 'Money' },
+    { path: '/enterprise/export', title: '出海数据包', titleEn: 'Export Package', icon: 'Download' }
   ],
   gov: [
-    { path: '/gov/dashboard', title: '监管工作台', icon: 'Monitor' },
-    { path: '/gov/big-screen', title: '态势感知大屏', icon: 'DataBoard', fullscreen: true },
-    { path: '/gov/review', title: '智能初审台', icon: 'Warning' },
-    { path: '/gov/dispatch', title: '核查派单', icon: 'Position' },
-    { path: '/gov/factors', title: '因子库管理', icon: 'Collection' },
-    { path: '/gov/seal', title: '意见书回传', icon: 'Stamp' }
+    { path: '/gov/dashboard', title: '监管工作台', titleEn: 'Supervision', icon: 'Monitor' },
+    { path: '/gov/big-screen', title: '态势感知大屏', titleEn: 'Big Screen', icon: 'DataBoard', fullscreen: true },
+    { path: '/gov/review', title: '智能初审台', titleEn: 'Smart Review', icon: 'Warning' },
+    { path: '/gov/dispatch', title: '核查派单', titleEn: 'Inspection Dispatch', icon: 'Position' },
+    { path: '/gov/verification', title: '核查工作台', titleEn: 'Verification Workbench', icon: 'DocumentChecked' },
+    { path: '/gov/factors', title: '因子库管理', titleEn: 'Factor Library', icon: 'Collection' },
+    { path: '/gov/seal', title: '意见书回传', titleEn: 'Opinion Letter', icon: 'Stamp' }
   ],
   agency: [
-    { path: '/agency/dashboard', title: '数据包接收', icon: 'Box' },
-    { path: '/agency/review', title: '国际标准复核', icon: 'Checked' },
-    { path: '/agency/passport', title: '护照签发', icon: 'Medal' }
+    { path: '/agency/dashboard', title: '数据包接收', titleEn: 'Package Inbox', icon: 'Box' },
+    { path: '/agency/review', title: '国际标准复核', titleEn: 'International Review', icon: 'Checked' },
+    { path: '/agency/passport', title: '护照签发', titleEn: 'Passport Issuing', icon: 'Medal' }
   ],
   national: [
-    { path: '/national/issuance', title: '终审与发证中心', icon: 'Medal' },
-    { path: '/national/monitor', title: '跨国互认监控', icon: 'Connection' },
-    { path: '/national/forecast', title: '宏观预测驾驶舱', icon: 'TrendCharts' },
-    { path: '/national/tariff', title: '国际关税预警', icon: 'Warning' },
-    { path: '/national/blacklist', title: '黑名单通报系统', icon: 'Lock' }
-  ],  admin: [
-    { path: '/admin/dashboard', title: '系统监控看板', icon: 'Odometer' },
-    { path: '/admin/rbac', title: 'RBAC 权限控制中心', icon: 'Lock' },
-    { path: '/admin/audit-center', title: '全链路操作审计与可信存证中心', icon: 'Document' },
-    { path: '/admin/dict', title: '数据字典与基础配置', icon: 'Collection' },
-    { path: '/admin/monitor', title: '系统运行与接口监控', icon: 'Cpu' }
+    { path: '/national/issuance', title: '终审与发证中心', titleEn: 'Final Review & Issuing', icon: 'Medal' },
+    { path: '/national/monitor', title: '跨国互认监控', titleEn: 'Mutual Recognition', icon: 'Connection' },
+    { path: '/national/forecast', title: '宏观预测驾驶舱', titleEn: 'Forecast Cockpit', icon: 'TrendCharts' },
+    { path: '/national/tariff', title: '国际关税预警', titleEn: 'Carbon Tariff Alert', icon: 'Warning' },
+    { path: '/national/blacklist', title: '黑名单通报系统', titleEn: 'Blacklist', icon: 'Lock' }
+  ],
+  admin: [
+    { path: '/admin/dashboard', title: '系统监控看板', titleEn: 'System Monitor', icon: 'Odometer' },
+    { path: '/admin/rbac', title: 'RBAC 权限控制中心', titleEn: 'RBAC Center', icon: 'Lock' },
+    { path: '/admin/audit-center', title: '全链路操作审计与可信存证中心', titleEn: 'Audit & Evidence Center', icon: 'Document' },
+    { path: '/admin/dict', title: '数据字典与基础配置', titleEn: 'Dictionary & Config', icon: 'Collection' },
+    { path: '/admin/monitor', title: '系统运行与接口监控', titleEn: 'Runtime & API Monitor', icon: 'Cpu' }
   ]
+}
+
+/** 按当前语言取菜单标题 */
+export function menuTitle(m: MenuItem): string {
+  return locale.value === 'zh' ? m.title : (m.titleEn || m.title)
 }
 
 export function findMenuTitle(role: RoleKey | undefined, path: string): string {
   for (const m of ROLE_MENUS[role ?? 'enterprise'] ?? []) {
-    if (m.path === path) return m.title
-    for (const c of m.children ?? []) if (c.path === path) return c.title
+    if (m.path === path) return menuTitle(m)
+    for (const c of m.children ?? []) if (c.path === path) return menuTitle(c)
   }
   return ''
 }

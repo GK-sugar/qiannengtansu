@@ -6,10 +6,10 @@
     </div>
 
     <div class="stat-grid">
-      <StatCard label="全国排放峰值" :value="10.71" icon="DataLine" tint="#ff5f56" suffix=" 亿吨" extra="峰值年份 2024" decimals="2" :animated="false" />
-      <StatCard label="2030 目标值" :value="8.13" icon="Aim" tint="#00b581" suffix=" 亿吨" extra="较 2020 年 -18%" decimals="2" :animated="false" />
-      <StatCard label="预测年均降幅" :value="2.8" icon="TrendCharts" tint="#00d1ff" suffix=" %" extra="2027-2030" decimals="1" :animated="false" />
-      <StatCard label="达峰后累计减排" :value="1.36" icon="Medal" tint="#ffb020" suffix=" 亿吨" extra="2024-2026" decimals="2" :animated="false" />
+      <StatCard label="全国排放峰值" :value="10.71" icon="DataLine" tint="#ff5f56" suffix=" 亿吨" extra="峰值年份 2024" :decimals="2" :animated="false" />
+      <StatCard label="2030 目标值" :value="8.13" icon="Aim" tint="#00b581" suffix=" 亿吨" extra="较 2020 年 -18%" :decimals="2" :animated="false" />
+      <StatCard label="预测年均降幅" :value="2.8" icon="TrendCharts" tint="#00d1ff" suffix=" %" extra="2027-2030" :decimals="1" :animated="false" />
+      <StatCard label="达峰后累计减排" :value="1.36" icon="Medal" tint="#ffb020" suffix=" 亿吨" extra="2024-2026" :decimals="2" :animated="false" />
     </div>
 
     <div class="grid-2">

@@ -23,7 +23,7 @@
                :class="{ active: isActive(m.path) }"
                @click="onClickMenu(m)">
             <el-icon :size="18"><component :is="m.icon" /></el-icon>
-            <span v-show="!asideCollapsed" class="menu-label">{{ m.title }}</span>
+            <span v-show="!asideCollapsed" class="menu-label">{{ menuTitle(m) }}</span>
             <span v-show="!asideCollapsed && m.badge" class="menu-badge">{{ m.badge }}</span>
           </div>
         </template>
@@ -31,8 +31,7 @@
 
       <div class="aside-footer">
         <div class="user-chip" @click="router.push('/profile')">
-          <img :src="`https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user?.realName || 'Q')}&backgroundColor=0b1524`"
-               class="user-avatar" alt="" />
+          <div class="user-avatar" aria-hidden="true">{{ avatarText }}</div>
           <div v-show="!asideCollapsed" class="user-meta">
             <div class="user-name">{{ user?.realName }}</div>
             <div class="user-title">{{ user?.title }}</div>
@@ -65,18 +64,18 @@
         <div class="header-right">
           <el-popover placement="bottom-end" :width="360" trigger="click" @show="loadNotifications">
             <template #reference>
-              <div class="notify-bell" title="站内通知">
+              <div class="notify-bell" :title="UI.notify()">
                 <el-badge :value="unread" :hidden="unread === 0" :max="99">
                   <el-icon :size="18"><Bell /></el-icon>
                 </el-badge>
               </div>
             </template>
             <div class="notify-head">
-              <b>站内通知</b>
-              <el-button link type="primary" size="small" :disabled="unread === 0" @click="markAllRead">全部已读</el-button>
+              <b>{{ UI.notify() }}</b>
+              <el-button link type="primary" size="small" :disabled="unread === 0" @click="markAllRead">{{ UI.markAllRead() }}</el-button>
             </div>
             <div v-loading="notifyLoading" class="notify-list">
-              <div v-if="!notifications.length" class="notify-empty">暂无通知</div>
+              <div v-if="!notifications.length" class="notify-empty">{{ UI.noNotify() }}</div>
               <div v-for="n in notifications" :key="n.id" class="notify-item"
                    :class="{ unread: n.readFlag === 0 }" @click="readOne(n)">
                 <div class="n-title">{{ n.title }}</div>
@@ -87,11 +86,14 @@
           </el-popover>
           <FormulaHelp />
           <div class="header-clock">
-            <span class="hc-label"><i class="hc-dot"></i>此刻</span>
+            <span class="hc-label"><i class="hc-dot"></i>{{ UI.now() }}</span>
             <span class="hc-time">{{ liveTime }}</span>
             <span class="hc-div"></span>
             <span class="hc-date">{{ liveDate }}</span>
           </div>
+          <el-button link class="lang-btn" :title="locale === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLocale">
+            {{ locale === 'zh' ? '中 / EN' : 'EN / 中' }}
+          </el-button>
           <span class="env-pill"><i class="dot"></i>{{ mockTag }}</span>
         </div>
       </header>
@@ -111,9 +113,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bell } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
-import { ROLE_MENUS, findMenuTitle } from '@/config/menus'
+import { ROLE_MENUS, findMenuTitle, menuTitle } from '@/config/menus'
 import FormulaHelp from '@/components/FormulaHelp.vue'
 import request from '@/utils/request'
+import { locale, toggleLocale, UI } from '@/utils/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -131,7 +134,9 @@ function tickLiveClock() {
   liveTime.value = now.toLocaleTimeString('zh-CN', { hour12: false })
   liveDate.value = `${now.getMonth() + 1}月${now.getDate()}日 周${'日一二三四五六'[now.getDay()]}`
 }
-const mockTag = import.meta.env.VITE_USE_MOCK !== 'false' ? '数据服务 · 在线' : '生产环境'
+const mockTag = computed(() => (import.meta.env.VITE_USE_MOCK !== 'false' ? UI.demoData() : UI.production()))
+/** 本地首字母头像：不再依赖外部 dicebear 服务，避免内网裂图与外泄姓名 */
+const avatarText = computed(() => (user.value?.realName || 'Q').slice(0, 1))
 
 /* ---------- 站内通知中心（全站顶栏铃铛） ---------- */
 interface NotifyItem {
@@ -321,7 +326,9 @@ onBeforeUnmount(() => {
   padding: 8px;
   cursor: pointer;
   &:hover { background: rgba(255, 255, 255, 0.04); }
-  .user-avatar { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 209, 255, 0.4); flex-shrink: 0; }
+  .user-avatar { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0, 209, 255, 0.4); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: #eaf6ff;
+    background: linear-gradient(135deg, #0e6e8c, #0b3d52); }
   .user-meta { flex: 1; min-width: 0; }
   .user-name { font-size: 13px; color: #fff; }
   .user-title { font-size: 11px; color: #5c6e8a; }
@@ -404,6 +411,7 @@ onBeforeUnmount(() => {
 .qn-content { flex: 1; padding: 20px 24px 32px; max-width: 1520px; width: 100%; margin: 0 auto; }
 @media (max-width: 1100px) {
   .header-clock .hc-date, .header-clock .hc-div { display: none; }
+  .env-pill { display: none; }
 }
 @media (max-width: 900px) {
   .crumb-label { display: none; }

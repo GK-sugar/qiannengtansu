@@ -45,8 +45,11 @@ export const useAuthStore = defineStore('auth', {
     async realLogin(username: string, password: string) {
       // 真实后端：Spring Boot /api/v1/auth/login 返回 { token, user: UserInfoDto }
       // 后端 user 字段：id/username/realName/roleKey/orgId/orgName/dataScope/homePath
-      const env = await request.post('/v1/auth/login', { username, password }) as { data?: { token: string; user: Record<string, unknown> }; token?: string; user?: Record<string, unknown> }
+      const env = await request.post('/v1/auth/login', { username, password }) as any
       const res = env?.data ?? env
+      // 防御：拦截器已对 code 非 0 抛错，这里再兜底一次，避免把 undefined token 写入会话
+      if (res?.code && res.code !== 0) throw new Error(res.msg || '登录失败')
+      if (!res?.token) throw new Error('登录失败：未获取到令牌')
       const raw = res?.user ?? {}
       const roleKey = ((raw.roleKey as string) || (raw.key as string) || 'enterprise') as RoleKey
       const demo = demoUserMap[roleKey]

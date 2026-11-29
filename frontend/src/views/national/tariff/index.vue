@@ -5,7 +5,7 @@
       <div class="sub">欧盟 CBAM 碳边境调节机制规则库与影响测算：输入出口产品碳排放即可推演碳关税成本（内置规则推演，无需外部 API）</div>
       <div class="banner-actions">
         <el-button type="primary" :icon="Plus" @click="ruleVisible = true">新增关税规则</el-button>
-        <el-tag round effect="plain" type="success">EU ETS 均价 71.50 €/tCO2e · 2026 基准</el-tag>
+        <el-tag round effect="plain" type="success">EUA 参考价 87.27 €/tCO2e · 2026-11-19 · CBAM 因子 97.5%</el-tag>
       </div>
     </div>
 
@@ -13,7 +13,7 @@
       <!-- ============ 规则库 ============ -->
       <div class="page-card">
         <div class="page-card-title"><h3>CBAM 税率规则库</h3></div>
-        <el-table :data="rules" size="small">
+        <el-table :data="rules" size="small" v-loading="rulesLoading" empty-text="暂无关税规则，请新增或在数据库录入">
           <el-table-column prop="industry" label="行业" width="90">
             <template #default="{ row }"><el-tag size="small" round type="info">{{ row.industry }}</el-tag></template>
           </el-table-column>
@@ -111,73 +111,73 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 
-interface Rule { industry: string; productScope: string; tariffRate: number; freeAllowance: number; note: string }
+interface Rule { id?: number; industry: string; productScope: string; tariffRate: number; freeAllowance: number; note: string }
 
-const rules = ref<Rule[]>([
-  { industry: '钢铁', productScope: '粗钢、钢材轧制产品（CN 72）', tariffRate: 71.5, freeAllowance: 97.5, note: '2034 年免费配额逐年退坡至 0' },
-  { industry: '铝', productScope: '原铝及铝制品（CN 76）', tariffRate: 71.5, freeAllowance: 97.5, note: '直接排放纳入，间接排放暂缓' },
-  { industry: '水泥', productScope: '水泥熟料及水泥（CN 2523）', tariffRate: 71.5, freeAllowance: 97.5, note: '2026 年全面执行' },
-  { industry: '化肥', productScope: '氮肥及部分磷肥（CN 31）', tariffRate: 71.2, freeAllowance: 96, note: '单位排放高，出口体量较小' },
-  { industry: '电力', productScope: '并网直购电力（间接排放）', tariffRate: 71.5, freeAllowance: 0, note: 'PPA 购电协议可抵扣' },
-  { industry: '氢', productScope: '灰氢与部分蓝氢（CN 2804）', tariffRate: 70.9, freeAllowance: 95, note: '绿氢占比逐年提升' },
-  { industry: '钢制品', productScope: '螺钉螺栓及钢结构件（CN 73）', tariffRate: 71.5, freeAllowance: 97.5, note: '下游制品扩围清单，按前体粗钢隐含排放计' },
-  { industry: '铝材', productScope: '铝型材、板带箔（CN 7604-7607）', tariffRate: 71.5, freeAllowance: 97.5, note: '加工材按原铝隐含排放折算' },
-  { industry: '焦炭', productScope: '焦炭及半焦（CN 2704）', tariffRate: 70.8, freeAllowance: 96, note: '扩围候选行业，提前纳入观测' }
-])
+const rules = ref<Rule[]>([])
+const rulesLoading = ref(false)
 
 const calc = reactive({ industry: '钢铁', emissionPerTon: 1.8, exportQty: 10000 })
 const calcLoading = ref(false)
 const result = ref<any>(null)
 const ruleVisible = ref(false)
-const newRule = reactive({ industry: '', productScope: '', tariffRate: 71.5, freeAllowance: 97.5, note: '' })
+const newRule = reactive({ industry: '', productScope: '', tariffRate: 87.27, freeAllowance: 97.5, note: '' })
 
 function tagType(risk: string) { return risk === 'HIGH' ? 'danger' : risk === 'MEDIUM' ? 'warning' : 'success' }
 function riskText(risk: string) { return risk === 'HIGH' ? '高风险' : risk === 'MEDIUM' ? '中风险' : '低风险' }
 
+/** 规则全部来自数据库 nat_tariff_rule */
+async function loadRules() {
+  rulesLoading.value = true
+  try {
+    const r: any = await request.get('/v1/national/tariff/rules')
+    rules.value = (Array.isArray(r?.data) ? r.data : []).map((x: any) => ({
+      id: x.id,
+      industry: x.industry,
+      productScope: x.productScope || x.product_scope || '',
+      tariffRate: Number(x.tariffRate ?? x.tariff_rate ?? 0),
+      freeAllowance: Number(x.freeAllowance ?? x.free_allowance ?? 0),
+      note: x.note || ''
+    }))
+  } catch (e: any) {
+    ElMessage.error('关税规则加载失败：' + (e?.message || '请稍后重试'))
+    rules.value = []
+  } finally { rulesLoading.value = false }
+}
+
 async function runImpact() {
   calcLoading.value = true
-  let res: any = null
   try {
-    res = (await request.post('/v1/national/tariff/impact', {
+    const res: any = await request.post('/v1/national/tariff/impact', {
       industry: calc.industry, emissionPerTon: String(calc.emissionPerTon), exportQty: String(calc.exportQty)
-    })) as any
-  } catch { /* 后端不可用 → 本地推算 */ }
-  if (res && res.code === 0 && res.data) { result.value = res.data }
-  else {
-    const rule = rules.value.find((r) => r.industry === calc.industry) || rules.value[0]
-    const total = +(calc.emissionPerTon * calc.exportQty).toFixed(2)
-    const taxable = +(total * (1 - rule.freeAllowance / 100)).toFixed(2)
-    const eur = +(taxable * rule.tariffRate).toFixed(2)
-    const cny = +(eur * 7.85).toFixed(2)
-    const perTon = +(cny / calc.exportQty).toFixed(2)
-    const risk = perTon >= 120 ? 'HIGH' : perTon >= 40 ? 'MEDIUM' : 'LOW'
-    result.value = {
-      industry: calc.industry, emissionPerTon: calc.emissionPerTon, exportQty: calc.exportQty,
-      tariffRate: rule.tariffRate, freeAllowance: rule.freeAllowance, totalEmission: total, taxableEmission: taxable,
-      amountEur: eur, amountCny: cny, perTonCny: perTon, risk,
-      suggest: risk === 'HIGH' ? '碳成本已侵蚀出口毛利，建议优先采购绿电、切换低碳工艺并申请零碳追溯标识'
-        : risk === 'MEDIUM' ? '建议建立一级供应商核算协同，按季度跟踪欧盟碳价与免费配额退坡' : '风险可控，持续维护 CBAM 报告即可'
-    }
-  }
-  calcLoading.value = false
+    })
+    result.value = res?.data ?? null
+  } catch (e: any) {
+    ElMessage.error('影响测算失败：' + (e?.message || '请稍后重试'))
+  } finally { calcLoading.value = false }
 }
 
 async function saveRule() {
   if (!newRule.industry) { ElMessage.warning('请填写行业名称'); return }
-  const r: Rule = { industry: newRule.industry, productScope: newRule.productScope, tariffRate: newRule.tariffRate, freeAllowance: newRule.freeAllowance, note: newRule.note }
-  const old = rules.value.findIndex((x) => x.industry === r.industry)
-  if (old >= 0) rules.value[old] = r; else rules.value.push(r)
   try {
-    await request.post('/v1/national/tariff/rules', { ...r, effectiveFrom: '2026-11-26' })
-  } catch { /* 本地演示 */ }
-  ruleVisible.value = false
-  ElMessage.success('规则已保存：' + r.industry)
+    await request.post('/v1/national/tariff/rules', {
+      industry: newRule.industry, productScope: newRule.productScope,
+      tariffRate: newRule.tariffRate, freeAllowance: newRule.freeAllowance,
+      note: newRule.note, effectiveFrom: '2026-11-26', status: 'ACTIVE'
+    })
+    ElMessage.success('规则已保存：' + newRule.industry)
+    ruleVisible.value = false
+    await loadRules()
+  } catch (e: any) {
+    ElMessage.error('保存失败：' + (e?.message || '请稍后重试'))
+  }
 }
+
+onMounted(loadRules)
 </script>
 
 <style scoped lang="scss">

@@ -9,7 +9,7 @@
       <StatCard label="近 7 日海外查验" :value="summary.total" icon="Connection" tint="#00b581" suffix=" 次" extra="实时回流" />
       <StatCard label="覆盖国家 / 地区" :value="summary.countries" icon="Position" tint="#00d1ff" suffix=" 个" extra="欧盟成员国为主" />
       <StatCard label="异常告警" :value="summary.discrepancy" icon="Warning" tint="#ff5f56" suffix=" 次" extra="疑似伪造/篡改" trend="较上周 +1" trendType="down" />
-      <StatCard label="互认通过率" :value="99.8" icon="Medal" tint="#ffb020" suffix=" %" extra="令牌健康度" decimals="1" :animated="false" />
+      <StatCard label="互认通过率" :value="99.8" icon="Medal" tint="#ffb020" suffix=" %" extra="令牌健康度" :decimals="1" :animated="false" />
     </div>
 
     <div class="grid-2">

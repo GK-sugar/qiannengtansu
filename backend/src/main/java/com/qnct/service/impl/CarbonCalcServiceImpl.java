@@ -43,8 +43,10 @@ public class CarbonCalcServiceImpl implements CarbonCalcService {
         BigDecimal total = s1.add(s2).add(s3).setScale(4, RoundingMode.HALF_UP);
         BigDecimal intensity = (req.output() == null || req.output().compareTo(ZERO) <= 0)
                 ? ZERO : total.divide(req.output(), 6, RoundingMode.HALF_UP);
+        // 强度单位：避免 "kgCO2e/t" 再拼上 outputUnit="t" 产生 "kgCO2e/tt"
+        String unit = req.outputUnit() == null || req.outputUnit().isBlank() ? "t" : req.outputUnit();
         return new CalcResultDto(req.period(), s1.setScale(4, RoundingMode.HALF_UP),
                 s2.setScale(4, RoundingMode.HALF_UP), s3.setScale(4, RoundingMode.HALF_UP),
-                total, intensity, "kgCO2e/t" + (req.outputUnit() == null ? "" : req.outputUnit()), items);
+                total, intensity, "kgCO2e/" + unit, items);
     }
 }

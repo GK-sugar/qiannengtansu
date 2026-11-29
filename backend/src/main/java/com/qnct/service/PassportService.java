@@ -55,15 +55,24 @@ public class PassportService {
         snap.put("totalCo2e", totalCo2e);
         snap.put("intensity", intensity);
         snap.put("status", "VALID");
+        Long blockSeq = null;
+        String chainHash = p.getHashValue();
         try {
-            hashChain.append("PASSPORT", 1000000041L, no, snap, 3L);
+            var block = hashChain.append("PASSPORT", 1000000041L, no, snap, 3L);
+            if (block != null) {
+                blockSeq = block.getBlockSeq();
+                if (block.getDataHash() != null) chainHash = block.getDataHash();
+            }
         } catch (Exception ignored) {
+            // 链不可用时不影响发证，blockSeq 留空由调用方处理
         }
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("passportNo", no);
         m.put("verifyToken", token);
         m.put("hashValue", p.getHashValue());
+        m.put("hashChainSeq", blockSeq);
+        m.put("chainHash", chainHash);
         m.put("validFrom", p.getValidFrom());
         m.put("validTo", p.getValidTo());
         return m;

@@ -189,6 +189,8 @@ public class FactorController {
         f.setFactorValue(new BigDecimal("0.5703"));
         f.setUnit("kgCO2e/kWh");
         f.setScope("2");
+        f.setFactorYear(2025);
+        f.setGeoScope("PROVINCE_GZ");
         f.setVersion("V3.2");
         f.setSourceOrg("生态环境部/省级实测");
         f.setStatus("EFFECTIVE");

@@ -1,5 +1,6 @@
 package com.qnct.controller;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.dto.LoginRequest;
 import com.qnct.dto.LoginResponse;
@@ -34,10 +35,10 @@ public class AuthController {
         try {
             u = (LoginUser) users.loadUserByUsername(req.username());
         } catch (Exception e) {
-            return Result.fail(401, "账号或密码错误");
+            throw new BizException(401, "账号或密码错误");
         }
         if (!users.checkPassword(req.username(), req.password())) {
-            return Result.fail(401, "账号或密码错误");
+            throw new BizException(401, "账号或密码错误");
         }
         String token = jwtUtil.issue(u.getId(), u.getUsername(), Map.of(
                 "realName", u.getRealName(),
@@ -63,7 +64,10 @@ public class AuthController {
 
     @GetMapping("/me")
     public Result<UserInfoDto> me(Authentication auth) {
-        LoginUser u = (LoginUser) auth.getPrincipal();
+        // 防御：未携带有效令牌时 auth 为 null，避免空指针泄露到客户端
+        if (auth == null || !(auth.getPrincipal() instanceof LoginUser u)) {
+            return Result.fail(401, "未登录或Token已过期");
+        }
         return Result.ok(new UserInfoDto(u.getId(), u.getUsername(), u.getRealName(), u.getRoleKey(),
                 u.getOrgId(), u.getOrgName(), u.getDataScope(), homePath(u.getRoleKey())));
     }

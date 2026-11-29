@@ -133,27 +133,43 @@ async function load() {
 load()
 
 async function freeze(row: Row) {
-  await ElMessageBox.confirm('冻结后该企业将被禁止提交核算数据，并同步全国 / 省 / 市三级监管端。确认冻结？', '冻结权限', { type: 'warning', confirmButtonText: '确认冻结', cancelButtonText: '取消' })
-  try { await request.post('/v1/national/blacklist/freeze', { id: row.id, entName: row.entName }) } catch { /* 本地演示 */ }
-  row.penaltyStatus = 'FROZEN'
-  ElMessage.error('已冻结：' + row.entName + '（存证指纹已写入审计中心）')
+  try {
+    await ElMessageBox.confirm('冻结后该企业将被禁止提交核算数据，并同步全国 / 省 / 市三级监管端。确认冻结？', '冻结权限', { type: 'warning', confirmButtonText: '确认冻结', cancelButtonText: '取消' })
+  } catch { return }
+  try {
+    await request.post('/v1/national/blacklist/freeze', { id: row.id, entName: row.entName })
+    row.penaltyStatus = 'FROZEN'
+    ElMessage.success('已冻结：' + row.entName + '（存证指纹已写入审计中心）')
+  } catch (e: any) {
+    ElMessage.error('冻结失败：' + (e?.message || '请稍后重试'))
+  }
 }
 async function release(row: Row) {
-  await ElMessageBox.confirm('解除冻结后企业转为观察期，继续接受跟踪核查。确认解除？', '解除冻结', { type: 'info', confirmButtonText: '确认解除', cancelButtonText: '取消' })
-  try { await request.post('/v1/national/blacklist/release', { id: row.id, entName: row.entName }) } catch { /* 本地演示 */ }
-  row.penaltyStatus = 'OBSERVING'
-  ElMessage.success('已解除冻结，转为观察期：' + row.entName)
+  try {
+    await ElMessageBox.confirm('解除冻结后企业转为观察期，继续接受跟踪核查。确认解除？', '解除冻结', { type: 'info', confirmButtonText: '确认解除', cancelButtonText: '取消' })
+  } catch { return }
+  try {
+    await request.post('/v1/national/blacklist/release', { id: row.id, entName: row.entName })
+    row.penaltyStatus = 'OBSERVING'
+    ElMessage.success('已解除冻结，转为观察期：' + row.entName)
+  } catch (e: any) {
+    ElMessage.error('解除失败：' + (e?.message || '请稍后重试'))
+  }
 }
-function submitAdd() {
+async function submitAdd() {
   if (!form.entName || !form.reason) { ElMessage.warning('请填写企业名称与违规事项'); return }
   const row: Row = {
     entName: form.entName, reason: form.reason, severity: form.severity, penaltyStatus: 'NOTIFIED',
     source: form.source, evidenceNo: 'EV-2026-' + Math.floor(1000 + Math.random() * 9000), createTime: '2026-11-26'
   }
-  list.value.unshift(row)
-  try { request.post('/v1/national/blacklist/add', { ...row }) } catch { /* 本地演示 */ }
-  addVisible.value = false
-  ElMessage.success('通报已签发并同步三级监管端')
+  try {
+    await request.post('/v1/national/blacklist/add', { ...row })
+    list.value.unshift(row)
+    addVisible.value = false
+    ElMessage.success('通报已签发并同步三级监管端')
+  } catch (e: any) {
+    ElMessage.error('通报签发失败：' + (e?.message || '请稍后重试'))
+  }
 }
 function detail(row: Row) { ElMessage.info('证据链：' + row.evidenceNo + ' · ' + row.source + '（详见全链路审计中心）') }
 </script>
