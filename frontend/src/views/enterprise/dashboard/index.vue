@@ -14,7 +14,7 @@
     <div class="stat-grid">
       <StatCard label="本月碳排放（tCO₂e）" :value="12864" icon="Odometer" suffix=" t" trend="+3.2%" trend-type="down" extra="较上月 -2.8%" />
       <StatCard label="产品碳强度" :value="0.642" icon="TrendCharts" suffix=" tCO₂e/t" tint="#00d1ff" trend="-1.5%" extra="优于行业均值 12%" />
-      <StatCard label="护照申请" value="8" icon="Stamp" tint="#a06bff" extra="2 本已签发 · 3 本在途 · 3 本退回" :animated="false" />
+      <StatCard label="护照申请" :value="8" icon="Stamp" tint="#a06bff" extra="2 本已签发 · 3 本在途 · 3 本退回" :animated="false" />
       <StatCard label="绿色金融信誉分" :value="87" icon="Money" tint="#ffb020" trend="+5" extra="A 级 · 预授信 1,200 万" />
     </div>
 
