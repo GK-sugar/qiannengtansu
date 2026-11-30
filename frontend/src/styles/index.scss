@@ -62,12 +62,12 @@ html, body, #app {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  animation: page-in 0.4s ease both;
+  /* 不要加 both / forwards：动画结束后若保留单位变换矩阵，.page 会持续成为
+     position: fixed 的包含块，el-dialog 遮罩被限制在页面区域、底部按钮被挤出视口 */
+  animation: page-in 0.4s ease;
 }
 @keyframes page-in {
   from { opacity: 0; transform: translateY(10px); }
-  /* 结束帧必须为 none：保留 translateY(0) 会让 .page 成为 fixed 定位的包含块，
-     导致页内 el-dialog 遮罩只覆盖页面一小块区域、弹窗显示不全 */
   to { opacity: 1; transform: none; }
 }
 
@@ -207,13 +207,35 @@ html, body, #app {
   border-radius: 10px;
   backdrop-filter: blur(6px);
 }
-/* ---------- 弹窗自适应：固定宽度不得超出视口 ---------- */
+/* ---------- 弹窗自适应：宽度不超视口，高度不足时正文滚动、底部按钮始终可见 ---------- */
 .el-dialog {
   max-width: calc(100vw - 28px);
+  max-height: calc(85vh - 16px);
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 16px;
 }
+.el-dialog__header,
+.el-dialog__footer { flex: none; }
+.el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.el-drawer { max-width: calc(100vw - 16px); }
+/* MessageBox（确认 / 提示 / 输入框）内容过长时同样内部滚动，按钮不会被挤出屏幕 */
+.el-message-box {
+  max-width: calc(100vw - 32px);
+  max-height: calc(85vh - 16px);
+  display: flex;
+  flex-direction: column;
+}
+.el-message-box__header,
+.el-message-box__btns { flex: none; }
+.el-message-box__content { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 @media (max-width: 768px) {
-  .el-dialog { max-width: calc(100vw - 20px); }
-  .el-dialog__body { overflow-x: auto; }
+  .el-dialog { max-width: calc(100vw - 20px); max-height: calc(80vh - 12px); }
 }
 
 /* 弹层（Popover/Dropdown）同样不超出视口 */
