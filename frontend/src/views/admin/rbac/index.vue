@@ -2,8 +2,12 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">RBAC 权限控制中心</div>
-      <div class="sub">用户 → 角色 → 菜单三级绑定，支持省 / 市 / 企业三级数据隔离；角色承载权限码集合，前端路由守卫与后端接口鉴权共用同一份权限模型</div>
+      <div class="sub">用户、角色与菜单均来自后端接口；用户状态、密码重置和角色绑定直接调用管理端 API</div>
     </div>
+
+    <el-alert v-if="usersError" class="error-alert" title="用户数据加载失败" type="error" show-icon :closable="false" />
+    <el-alert v-if="rolesError" class="error-alert" title="角色数据加载失败" type="error" show-icon :closable="false" />
+    <el-alert v-if="menusError" class="error-alert" title="菜单数据加载失败" type="error" show-icon :closable="false" />
 
     <div class="page-card">
       <el-tabs v-model="tab">
@@ -12,371 +16,522 @@
         <el-tab-pane label="菜单权限" name="menus" />
       </el-tabs>
 
-      <!-- 用户 -->
+      <!-- 用户：后端没有新增/编辑用户接口，因此只保留真实支持的操作 -->
       <div v-if="tab === 'users'" class="pane">
         <div class="pane-toolbar">
-          <el-input v-model="userKw" placeholder="搜索用户" clearable style="width: 200px" :prefix-icon="Search" />
-          <el-button type="primary" :icon="Plus" @click="openUser()">新增用户</el-button>
+          <el-input
+            v-model="userKw"
+            placeholder="搜索用户姓名"
+            clearable
+            style="width: 220px"
+            :prefix-icon="Search"
+            @keyup.enter="searchUsers"
+          />
+          <el-button :icon="Search" @click="searchUsers">查询</el-button>
+          <span class="dim">新增 / 编辑用户接口尚未提供，不在前端本地构造用户数据</span>
         </div>
-        <el-table :data="users" size="small">
-          <el-table-column prop="name" label="姓名" width="120" />
-          <el-table-column prop="username" label="账号" width="140" />
-          <el-table-column prop="org" label="所属组织" min-width="170" />
-          <el-table-column prop="scope" label="数据范围" width="110">
-            <template #default="{ row }"><el-tag size="small" type="warning" round effect="plain">{{ row.scope }}</el-tag></template>
+        <el-table :data="users" size="small" v-loading="usersLoading" empty-text="暂无用户数据">
+          <el-table-column prop="realName" label="姓名" width="120" />
+          <el-table-column prop="username" label="账号" width="140"><template #default="{ row }"><span class="mono">{{ row.username }}</span></template></el-table-column>
+          <el-table-column label="所属组织" min-width="130">
+            <template #default="{ row }">{{ row.orgId == null ? '—' : '组织 ID：' + row.orgId }}</template>
           </el-table-column>
-          <el-table-column label="绑定角色" min-width="200">
+          <el-table-column label="数据范围" width="110">
+            <template #default="{ row }"><el-tag size="small" type="warning" round effect="plain">{{ scopeOf(row) }}</el-tag></template>
+          </el-table-column>
+          <el-table-column label="已绑定角色" min-width="180">
             <template #default="{ row }">
-              <el-tag v-for="r in row.roles" :key="r" size="small" round class="role-tag" @click="onRole(r)">{{ r }}</el-tag>
+              <el-tag v-for="name in row.roleNames" :key="name" size="small" round class="role-tag">{{ name }}</el-tag>
+              <span v-if="!row.roleNames.length" class="dim">暂无绑定数据</span>
             </template>
           </el-table-column>
           <el-table-column label="状态" width="90">
-            <template #default="{ row }"><el-tag size="small" :type="row.on ? 'success' : 'info'" round>{{ row.on ? '启用' : '停用' }}</el-tag></template>
+            <template #default="{ row }"><el-tag size="small" :type="isEnabled(row) ? 'success' : 'info'" round>{{ isEnabled(row) ? '启用' : '停用' }}</el-tag></template>
           </el-table-column>
-          <el-table-column label="操作" width="250">
+          <el-table-column label="操作" width="250" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="openUser(row)">编辑</el-button>
+              <el-button link type="primary" size="small" @click="openBind(row)">绑定角色</el-button>
               <el-button link type="primary" size="small" @click="openInfo(row)">账号信息</el-button>
               <el-button link type="warning" size="small" @click="openReset(row)">重置密码</el-button>
-              <el-button link :type="row.on ? 'danger' : 'success'" size="small" @click="toggleUser(row)">{{ row.on ? '停用' : '启用' }}</el-button>
+              <el-button link :type="isEnabled(row) ? 'danger' : 'success'" size="small" :loading="statusLoading === row.username" @click="toggleUser(row)">
+                {{ isEnabled(row) ? '停用' : '启用' }}
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
+        <el-pagination
+          v-if="usersTotal > 0"
+          class="pagination"
+          :current-page="page"
+          :page-size="size"
+          :total="usersTotal"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next"
+          @current-change="loadUsers"
+          @size-change="changeSize"
+        />
       </div>
 
-      <!-- 角色 -->
+      <!-- 角色：仅展示后端真实字段 -->
       <div v-if="tab === 'roles'" class="pane">
-        <div class="pane-toolbar"><el-button type="primary" :icon="Plus" @click="openRole">新增角色</el-button>
-          <span class="dim">权限码 = 模块:操作（如 passport:issue），接口与菜单均按权限码鉴权</span></div>
-        <div class="role-cards">
-          <div v-for="r in roles" :key="r.name" class="role-card">
+        <div class="pane-toolbar">
+          <el-button type="primary" :icon="Plus" @click="openRole">新增角色</el-button>
+          <span class="dim">角色状态、权限码和用户数没有对应读取 / 更新接口，不做本地模拟</span>
+        </div>
+        <div v-if="roles.length" class="role-cards">
+          <div v-for="role in roles" :key="role.id" class="role-card">
             <div class="rc-head">
-              <span class="rc-icon" :style="{ background: r.color }"><el-icon :size="16"><component :is="r.icon" /></el-icon></span>
-              <div><div class="rc-name">{{ r.name }}</div><div class="rc-code">{{ r.code }}</div></div>
-              <el-switch v-model="r.on" />
+              <span class="rc-icon"><el-icon :size="16"><Lock /></el-icon></span>
+              <div><div class="rc-name">{{ role.roleName }}</div><div class="rc-code">{{ role.roleCode }}</div></div>
+              <el-tag size="small" :type="role.status === 'ENABLED' ? 'success' : 'info'" round>{{ role.status || '未知' }}</el-tag>
             </div>
-            <div class="rc-perms">
-              <span v-for="p in r.perms" :key="p" class="perm-chip">{{ p }}</span>
+            <div class="role-fields">
+              <div><span>角色类型</span><b>{{ role.roleType || '—' }}</b></div>
+              <div><span>数据范围</span><b>{{ scopeText(role.dataScope) }}</b></div>
+              <div><span>当前页绑定用户</span><b>{{ usersOfRole(role.id).length }} 人</b></div>
             </div>
-            <div class="rc-users">用户数：<b>{{ r.users }}</b> 人 ｜ 菜单：<b>{{ r.menus }}</b> 项</div>
+            <div class="role-remark">{{ role.remark || '暂无角色说明' }}</div>
+            <el-button link type="primary" size="small" @click="openRoleDetail(role)">查看当前页绑定用户</el-button>
           </div>
         </div>
+        <el-empty v-else description="暂无角色数据" :image-size="80" />
       </div>
 
-      <!-- 菜单 -->
+      <!-- 菜单：/menus 只提供清单读取，未提供角色-菜单写入接口 -->
       <div v-if="tab === 'menus'" class="pane">
         <div class="menu-tree-row">
-          <div class="page-card" style="flex:1">
-            <div class="page-card-title"><h3>角色 → 菜单绑定</h3><el-tag size="small" round>勾选即授权</el-tag></div>
-            <el-tree :data="menuTree" show-checkbox node-key="id" default-expand-all :default-checked-keys="checkedKeys">
-              <template #default="{ data }"><span :class="'mt-node lv' + data.level">{{ data.label }}</span></template>
-            </el-tree>
+          <div class="page-card menu-card">
+            <div class="page-card-title"><h3>后端菜单清单</h3><el-tag size="small" round type="info">只读</el-tag></div>
+            <el-table :data="menus" size="small" empty-text="暂无菜单数据">
+              <el-table-column prop="label" label="菜单名称" min-width="220" />
+              <el-table-column prop="id" label="菜单标识" min-width="220"><template #default="{ row }"><span class="mono">{{ row.id }}</span></template></el-table-column>
+            </el-table>
           </div>
-          <div class="page-card" style="flex:1">
-            <div class="page-card-title"><h3>说明</h3></div>
+          <div class="page-card menu-card">
+            <div class="page-card-title"><h3>接口能力说明</h3></div>
             <ul class="explain">
-              <li>登录态由 Spring Security + JWT 维护，接口层注解 <span class="mono">@PreAuthorize("hasAuthority('...')")</span> 校验权限码。</li>
-              <li>前端 Router 守卫按用户角色与路由 meta.roles 拦截，未授权菜单不可见且不可直达。</li>
-              <li>权限变更实时推送 Redis（Token 版本号），被踢下线后重新登录生效。</li>
-              <li>数据隔离：每条数据记录落库时打 data_scope（全省 / 本市 / 本企业）标签，查询自动附加范围条件，越权不可见。</li>
-              <li>审计日志记录每次权限变更的前后值，见「全链路操作审计与可信存证中心」。</li>
+              <li>用户列表、状态变更、密码重置、角色绑定与新增角色均调用 <span class="mono">/api/v1/admin/rbac</span>。</li>
+              <li>菜单清单来自 <span class="mono">GET /api/v1/admin/rbac/menus</span>。</li>
+              <li>后端暂未提供角色-菜单绑定写入接口，因此不在浏览器本地保存授权树。</li>
+              <li>后端暂未提供用户新增和基本资料编辑接口，因此不在浏览器本地构造用户。</li>
             </ul>
           </div>
         </div>
       </div>
-
-      <!-- 用户维护弹窗 -->
-      <el-dialog v-model="userDlg" :title="editingUser ? '编辑用户 · ' + userForm.username : '新增用户'" width="520px">
-        <el-form :model="userForm" label-width="90px">
-          <el-form-item label="姓名"><el-input v-model="userForm.name" placeholder="用户真实姓名" /></el-form-item>
-          <el-form-item label="账号"><el-input v-model="userForm.username" :disabled="editingUser" placeholder="登录账号（如 ent01）" /></el-form-item>
-          <el-form-item label="绑定角色">
-            <el-select v-model="userForm.roles" multiple style="width: 100%" placeholder="选择角色（可多选）">
-              <el-option v-for="r in roles" :key="r.code" :label="r.name + '（' + r.code + '）'" :value="r.name" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="所属机构"><el-input v-model="userForm.org" placeholder="如 贵州省生态环境厅" /></el-form-item>
-        </el-form>
-        <template #footer>
-          <el-button @click="userDlg = false">取消</el-button>
-          <el-button type="primary" @click="saveUser">确定</el-button>
-        </template>
-      </el-dialog>
-
-      <!-- 新增角色弹窗 -->
-      <el-dialog v-model="roleDlg" title="新增角色" width="520px">
-        <el-form :model="roleForm" label-width="90px">
-          <el-form-item label="角色名"><el-input v-model="roleForm.name" placeholder="如 数据报送员" /></el-form-item>
-          <el-form-item label="角色码"><el-input v-model="roleForm.code" placeholder="如 ROLE_DATA_SUBMITTER" /></el-form-item>
-        </el-form>
-        <template #footer>
-          <el-button @click="roleDlg = false">取消</el-button>
-          <el-button type="primary" @click="saveRole">确定</el-button>
-        </template>
-      </el-dialog>
-
-      <!-- 角色权限详情弹窗 -->
-      <el-dialog v-model="roleDetailVisible" :title="'角色权限详情 · ' + (roleDetail?.name ?? '')" width="560px">
-        <template v-if="roleDetail">
-          <el-descriptions :column="2" border size="small">
-            <el-descriptions-item label="角色名称">{{ roleDetail.name }}</el-descriptions-item>
-            <el-descriptions-item label="角色码"><span class="mono">{{ roleDetail.code }}</span></el-descriptions-item>
-            <el-descriptions-item label="用户数">{{ roleDetail.users }} 人</el-descriptions-item>
-            <el-descriptions-item label="授权菜单">{{ roleDetail.menus }} 项</el-descriptions-item>
-          </el-descriptions>
-          <div class="perm-box">
-            <div class="perm-box-title">权限码集合（接口 @PreAuthorize 鉴权与前端菜单守卫共用）</div>
-            <div class="rc-perms">
-              <span v-for="p in roleDetail.perms" :key="p" class="perm-chip">{{ p }}</span>
-            </div>
-            <div class="perm-box-note">权限码 = 模块:操作（如 passport:issue），该角色可在「菜单权限」页为其勾选可见菜单</div>
-          </div>
-          <div class="perm-box">
-            <div class="perm-box-title">该角色下的登录账号</div>
-            <el-table :data="usersOfRole(roleDetail.name)" size="small">
-              <el-table-column prop="username" label="账号" width="120">
-                <template #default="{ row }"><span class="mono">{{ row.username }}</span></template>
-              </el-table-column>
-              <el-table-column prop="name" label="姓名" width="100" />
-              <el-table-column prop="org" label="所属组织" min-width="160" />
-              <el-table-column label="状态" width="80">
-                <template #default="{ row }"><el-tag size="small" :type="row.on ? 'success' : 'info'" round>{{ row.on ? '启用' : '停用' }}</el-tag></template>
-              </el-table-column>
-            </el-table>
-          </div>
-        </template>
-        <template #footer><el-button type="primary" @click="roleDetailVisible = false">关闭</el-button></template>
-      </el-dialog>
-
-      <!-- 账号信息弹窗 -->
-      <el-dialog v-model="infoVisible" :title="'账号信息 · ' + (infoRow?.username ?? '')" width="620px">
-        <template v-if="infoRow">
-          <el-descriptions :column="2" border size="small">
-            <el-descriptions-item label="登录账号"><span class="mono">{{ infoRow.username }}</span></el-descriptions-item>
-            <el-descriptions-item label="姓名">{{ infoRow.name }}</el-descriptions-item>
-            <el-descriptions-item label="绑定角色" :span="2">
-              <el-tag v-for="r in infoRow.roles" :key="r" size="small" round class="role-tag">{{ r }}</el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="所属组织" :span="2">{{ infoRow.org }}</el-descriptions-item>
-            <el-descriptions-item label="数据范围">{{ infoRow.scope }}</el-descriptions-item>
-            <el-descriptions-item label="账号状态">
-              <el-tag size="small" :type="infoRow.on ? 'success' : 'info'" round>{{ infoRow.on ? '启用' : '停用' }}</el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item label="创建时间">{{ infoRow.createdAt }}</el-descriptions-item>
-            <el-descriptions-item label="最近登录">{{ infoRow.lastLogin }}</el-descriptions-item>
-          </el-descriptions>
-          <div class="info-note">密码不以明文展示；如用户忘记密码，由管理员点击「重置密码」设置新密码，操作写入审计日志。</div>
-        </template>
-        <template #footer>
-          <el-button type="warning" plain @click="openReset(infoRow!)">重置密码</el-button>
-          <el-button type="primary" @click="infoVisible = false">关闭</el-button>
-        </template>
-      </el-dialog>
-
-      <!-- 重置密码弹窗 -->
-      <el-dialog v-model="resetVisible" :title="'重置密码 · ' + (resetRow?.username ?? '')" width="480px">
-        <el-alert type="warning" :closable="false" show-icon class="reset-alert"
-          :title="'为账号「' + (resetRow?.username ?? '') + '」设置新密码，重置后立即生效，请通知用户尽快登录并自行修改。'" />
-        <el-form label-width="90px" style="margin-top: 16px">
-          <el-form-item label="新密码">
-            <el-input v-model="resetForm.pwd" show-password placeholder="至少 6 位">
-              <template #append><el-button @click="genPwd">随机生成</el-button></template>
-            </el-input>
-          </el-form-item>
-          <el-form-item label="确认密码">
-            <el-input v-model="resetForm.pwd2" show-password placeholder="再次输入新密码" />
-          </el-form-item>
-        </el-form>
-        <template #footer>
-          <el-button @click="resetVisible = false">取消</el-button>
-          <el-button type="primary" @click="doReset">确认重置</el-button>
-        </template>
-      </el-dialog>
     </div>
+
+    <!-- 角色绑定 -->
+    <el-dialog v-model="bindVisible" :title="'绑定角色 · ' + (bindingRow?.username ?? '')" width="520px">
+      <el-form label-width="90px">
+        <el-form-item label="选择角色">
+          <el-select v-model="bindingRoleIds" multiple style="width: 100%" placeholder="选择角色（可多选）">
+            <el-option v-for="role in roles" :key="role.id" :label="role.roleName + '（' + role.roleCode + '）'" :value="role.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="bindVisible = false">取消</el-button>
+        <el-button type="primary" :loading="bindLoading" @click="saveBindings">保存绑定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 新增角色 -->
+    <el-dialog v-model="roleDlg" title="新增角色" width="520px">
+      <el-form :model="roleForm" label-width="100px">
+        <el-form-item label="角色名称"><el-input v-model="roleForm.roleName" placeholder="如 数据报送员" /></el-form-item>
+        <el-form-item label="角色码"><el-input v-model="roleForm.roleCode" placeholder="如 ROLE_DATA_SUBMITTER" /></el-form-item>
+        <el-form-item label="角色类型"><el-input v-model="roleForm.roleType" placeholder="如 CUSTOM" /></el-form-item>
+        <el-form-item label="数据范围">
+          <el-select v-model="roleForm.dataScope" style="width: 100%">
+            <el-option label="全部（ALL）" value="ALL" />
+            <el-option label="本市（REGION）" value="REGION" />
+            <el-option label="本企业（ORG）" value="ORG" />
+            <el-option label="本人（SELF）" value="SELF" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="说明"><el-input v-model="roleForm.remark" type="textarea" :rows="2" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="roleDlg = false">取消</el-button>
+        <el-button type="primary" :loading="roleSaving" @click="saveRole">保存角色</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 角色绑定用户 -->
+    <el-dialog v-model="roleDetailVisible" :title="'当前页绑定用户 · ' + (roleDetail?.roleName ?? '')" width="620px">
+      <el-table :data="roleDetail ? usersOfRole(roleDetail.id) : []" size="small" empty-text="当前页暂无该角色的绑定用户">
+        <el-table-column prop="username" label="账号" width="150"><template #default="{ row }"><span class="mono">{{ row.username }}</span></template></el-table-column>
+        <el-table-column prop="realName" label="姓名" width="120" />
+        <el-table-column label="组织" min-width="130"><template #default="{ row }">{{ row.orgId == null ? '—' : 'ID ' + row.orgId }}</template></el-table-column>
+        <el-table-column label="状态" width="90"><template #default="{ row }"><el-tag size="small" :type="isEnabled(row) ? 'success' : 'info'">{{ isEnabled(row) ? '启用' : '停用' }}</el-tag></template></el-table-column>
+      </el-table>
+      <div class="info-note">用户列表为分页数据，此处仅统计当前已加载页的绑定结果。</div>
+      <template #footer><el-button type="primary" @click="roleDetailVisible = false">关闭</el-button></template>
+    </el-dialog>
+
+    <!-- 账号信息 -->
+    <el-dialog v-model="infoVisible" :title="'账号信息 · ' + (infoRow?.username ?? '')" width="620px">
+      <template v-if="infoRow">
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item label="登录账号"><span class="mono">{{ infoRow.username }}</span></el-descriptions-item>
+          <el-descriptions-item label="姓名">{{ infoRow.realName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="用户类型">{{ infoRow.userType || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="账号状态">{{ isEnabled(infoRow) ? '启用' : '停用' }}</el-descriptions-item>
+          <el-descriptions-item label="所属组织" :span="2">{{ infoRow.orgId == null ? '—' : '组织 ID：' + infoRow.orgId }}</el-descriptions-item>
+          <el-descriptions-item label="手机号">{{ infoRow.phone || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="邮箱">{{ infoRow.email || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="岗位" :span="2">{{ infoRow.position || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="绑定角色" :span="2">
+            <el-tag v-for="name in infoRow.roleNames" :key="name" size="small" round class="role-tag">{{ name }}</el-tag>
+            <span v-if="!infoRow.roleNames.length" class="dim">暂无绑定数据</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="创建时间">{{ fmt(infoRow.createTime) }}</el-descriptions-item>
+          <el-descriptions-item label="最近登录">{{ fmt(infoRow.lastLoginTime) }}</el-descriptions-item>
+        </el-descriptions>
+        <div class="info-note">密码不以明文展示；重置密码通过后端管理接口执行，不在前端保存密码覆盖值。</div>
+      </template>
+      <template #footer>
+        <el-button type="warning" plain @click="openReset(infoRow!)">重置密码</el-button>
+        <el-button type="primary" @click="infoVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 重置密码 -->
+    <el-dialog v-model="resetVisible" :title="'重置密码 · ' + (resetRow?.username ?? '')" width="480px">
+      <el-alert type="warning" :closable="false" show-icon class="reset-alert"
+        :title="'为账号「' + (resetRow?.username ?? '') + '」设置新密码，重置后立即生效，请通知用户尽快登录并自行修改。'" />
+      <el-form label-width="90px" style="margin-top: 16px">
+        <el-form-item label="新密码"><el-input v-model="resetForm.pwd" show-password placeholder="至少 6 位" /></el-form-item>
+        <el-form-item label="确认密码"><el-input v-model="resetForm.pwd2" show-password placeholder="再次输入新密码" /></el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="resetVisible = false">取消</el-button>
+        <el-button type="primary" :loading="resetLoading" @click="doReset">确认重置</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { Plus, Search } from '@element-plus/icons-vue'
-import request from '@/utils/request'
-import { setPasswordOverride } from '@/utils/demo'
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Lock, Plus, Search } from '@element-plus/icons-vue'
+import request, { unwrapData } from '@/utils/request'
 
-interface UserRow { name: string; username: string; org: string; scope: string; roles: string[]; on: boolean; createdAt: string; lastLogin: string }
-interface Role { name: string; code: string; color: string; icon: string; on: boolean; users: number; menus: number; perms: string[] }
+interface UserRow {
+  id: number
+  username: string
+  realName: string
+  orgId?: number | null
+  phone?: string
+  email?: string
+  userType?: string
+  position?: string
+  status: string
+  createTime?: string
+  lastLoginTime?: string
+  roleIds: number[]
+  roleNames: string[]
+}
+
+interface Role {
+  id: number
+  roleCode: string
+  roleName: string
+  roleType?: string
+  dataScope?: string
+  remark?: string
+  status: string
+}
+
+interface MenuItem {
+  id: string
+  label: string
+}
+
+interface UserPage {
+  total: number
+  records: UserRow[]
+}
 
 const tab = ref('users')
+const users = ref<UserRow[]>([])
+const roles = ref<Role[]>([])
+const menus = ref<MenuItem[]>([])
+const usersTotal = ref(0)
+const page = ref(1)
+const size = ref(10)
 const userKw = ref('')
+const usersLoading = ref(false)
+const usersError = ref(false)
+const rolesError = ref(false)
+const menusError = ref(false)
+const statusLoading = ref('')
 
-const users = ref<UserRow[]>([
-  { name: '王总', username: 'enterprise', org: '贵州黔能矿业有限责任公司', scope: '本企业', roles: ['企业管理员'], on: true, createdAt: '2025-11-02 09:12', lastLogin: '2026-11-27 08:41' },
-  { name: '李处长', username: 'gov', org: '贵州省生态环境厅', scope: '全省', roles: ['省厅审批员'], on: true, createdAt: '2025-11-02 09:20', lastLogin: '2026-11-27 09:05' },
-  { name: '陈主任', username: 'agency', org: '中环低碳国际核查中心', scope: '被核查企业', roles: ['核查复核员'], on: true, createdAt: '2025-11-05 14:02', lastLogin: '2026-11-26 17:22' },
-  { name: '系统管理员', username: 'superadmin', org: '黔能碳溯平台', scope: '平台全部', roles: ['超级管理员'], on: true, createdAt: '2025-10-20 10:00', lastLogin: '2026-11-27 08:30' },
-  { name: '张副处', username: 'gov2', org: '贵州省生态环境厅', scope: '贵阳市', roles: ['省厅审批员', '因子库管理员'], on: true, createdAt: '2025-12-11 11:32', lastLogin: '2026-11-25 15:48' },
-  { name: '赵科长', username: 'gov3', org: '贵州省生态环境厅', scope: '全省', roles: ['省厅审批员'], on: true, createdAt: '2026-01-08 09:45', lastLogin: '2026-11-24 10:12' },
-  { name: '高工', username: 'agency2', org: '中环低碳国际核查中心', scope: '被核查企业', roles: ['核查复核员'], on: true, createdAt: '2026-02-19 16:20', lastLogin: '2026-11-26 09:33' },
-  { name: '刘会计', username: 'ent02', org: '贵州磷化集团有限责任公司', scope: '本企业', roles: ['企业管理员'], on: true, createdAt: '2026-03-02 10:11', lastLogin: '2026-11-26 14:07' },
-  { name: '周专员', username: 'ent03', org: '中伟新材料股份有限公司', scope: '本企业', roles: ['数据报送员'], on: true, createdAt: '2026-03-15 15:26', lastLogin: '2026-11-27 08:58' },
-  { name: '孙报送', username: 'ent04', org: '遵义铝业股份有限公司', scope: '本企业', roles: ['数据报送员'], on: false, createdAt: '2026-04-08 09:02', lastLogin: '2026-09-30 11:40' },
-  { name: '吴监管', username: 'city1', org: '贵阳市生态环境局', scope: '本市', roles: ['市级监管员'], on: true, createdAt: '2026-05-21 14:50', lastLogin: '2026-11-25 16:19' },
-  { name: '郑终审', username: 'national1', org: '国家应对气候变化战略研究中心', scope: '全国', roles: ['国家级终审员'], on: true, createdAt: '2026-06-03 10:30', lastLogin: '2026-11-26 18:02' }
-])
+const bindVisible = ref(false)
+const bindingRow = ref<UserRow | null>(null)
+const bindingRoleIds = ref<number[]>([])
+const bindLoading = ref(false)
 
-const roles = ref<Role[]>([
-  { name: '企业管理员', code: 'ROLE_ENT_ADMIN', color: '#00b581', icon: 'OfficeBuilding', on: true, users: 2384, menus: 10, perms: ['data:submit', 'calc:run', 'report:gen', 'passport:apply', 'supply:manage', 'finance:apply'] },
-  { name: '省厅审批员', code: 'ROLE_GOV_REVIEW', color: '#4da3ff', icon: 'Monitor', on: true, users: 18, menus: 6, perms: ['review:audit', 'task:dispatch', 'factor:manage', 'seal:stamp', 'screen:view'] },
-  { name: '核查复核员', code: 'ROLE_AGENCY_REVIEW', color: '#a06bff', icon: 'Checked', on: true, users: 12, menus: 3, perms: ['pkg:receive', 'review:international', 'passport:issue'] },
-  { name: '超级管理员', code: 'ROLE_SUPER_ADMIN', color: '#ffb020', icon: 'Lock', on: true, users: 1, menus: 5, perms: ['*:*:*'] },
-  { name: '因子库管理员', code: 'ROLE_FACTOR_ADMIN', color: '#4da3ff', icon: 'Collection', on: true, users: 3, menus: 2, perms: ['factor:manage', 'factor:publish'] },
-  { name: '数据报送员', code: 'ROLE_DATA_SUBMITTER', color: '#00d1ff', icon: 'Upload', on: true, users: 4120, menus: 3, perms: ['data:submit', 'report:view'] },
-  { name: '市级监管员', code: 'ROLE_CITY_GOV', color: '#a06bff', icon: 'MapLocation', on: true, users: 26, menus: 4, perms: ['review:audit', 'screen:view', 'task:dispatch'] },
-  { name: '国家级终审员', code: 'ROLE_NATIONAL_REVIEW', color: '#ff6b6b', icon: 'Stamp', on: true, users: 6, menus: 3, perms: ['passport:issue', 'blacklist:manage', 'tariff:manage'] }
-])
-
-const menuTree = [
-  { id: 'ent', label: '企业端', level: 1, children: [
-    { id: 'ent-data', label: '碳数据填报', level: 2 },
-    { id: 'ent-calc', label: '碳排核算与报告', level: 2 },
-    { id: 'ent-ai', label: 'AI 碳管家', level: 2 },
-    { id: 'ent-passport', label: '护照申请', level: 2 }
-  ] },
-  { id: 'gov', label: '省厅监管端', level: 1, children: [
-    { id: 'gov-screen', label: '态势大屏', level: 2 },
-    { id: 'gov-review', label: '智能初审台', level: 2 },
-    { id: 'gov-seal', label: '意见书回传', level: 2 }
-  ] },
-  { id: 'agency', label: '核查机构端', level: 1, children: [
-    { id: 'agency-review', label: '国际标准复核', level: 2 },
-    { id: 'agency-issue', label: '护照签发', level: 2 }
-  ] }
-]
-const checkedKeys = ['ent', 'ent-data', 'ent-calc', 'gov', 'gov-screen']
-
-/* ============ 用户维护 ============ */
-const userDlg = ref(false)
-const editingUser = ref(false)
-const userForm = reactive({ name: '', username: '', roles: [] as string[], org: '' })
-const scopeMap: Record<string, string> = { 企业管理员: '本企业', 省厅审批员: '全省', 核查复核员: '被核查企业', 超级管理员: '平台全部', 因子库管理员: '全省', 数据报送员: '本企业', 市级监管员: '本市', 国家级终审员: '全国' }
-
-function openUser(row?: UserRow) {
-  editingUser.value = !!row
-  if (row) Object.assign(userForm, { name: row.name, username: row.username, roles: [...row.roles], org: row.org })
-  else Object.assign(userForm, { name: '', username: '', roles: [], org: '' })
-  userDlg.value = true
-}
-function saveUser() {
-  if (!userForm.name || !userForm.username) { ElMessage.warning('请填写姓名与账号'); return }
-  if (!userForm.roles.length) { ElMessage.warning('请至少绑定一个角色'); return }
-  const scope = scopeMap[userForm.roles[0]] ?? '本企业'
-  if (editingUser.value) {
-    const row = users.value.find(u => u.username === userForm.username)
-    if (row) Object.assign(row, { name: userForm.name, roles: [...userForm.roles], org: userForm.org, scope })
-    userDlg.value = false
-    ElMessage.success('用户「' + userForm.username + '」已更新，权限变更已写入审计日志')
-  } else {
-    if (users.value.some(u => u.username === userForm.username)) { ElMessage.warning('账号「' + userForm.username + '」已存在'); return }
-    users.value.push({ name: userForm.name, username: userForm.username, org: userForm.org, scope, roles: [...userForm.roles], on: true, createdAt: new Date().toLocaleString('zh-CN', { hour12: false }), lastLogin: '尚未登录' })
-    userDlg.value = false
-    ElMessage.success('用户「' + userForm.username + '」已创建并绑定角色「' + userForm.roles.join('、') + '」，即时生效')
-  }
-}
-function toggleUser(row: UserRow) {
-  row.on = !row.on
-  ElMessage.success('用户「' + row.name + '」已' + (row.on ? '启用' : '停用') + '，登录态按 Token 版本号实时生效')
-}
-
-/* ============ 角色维护 ============ */
 const roleDlg = ref(false)
-const roleForm = reactive({ name: '', code: '' })
-function openRole() { Object.assign(roleForm, { name: '', code: '' }); roleDlg.value = true }
-function saveRole() {
-  if (!roleForm.name || !roleForm.code) { ElMessage.warning('请填写角色名与角色码'); return }
-  if (roles.value.some(r => r.code === roleForm.code)) { ElMessage.warning('角色码「' + roleForm.code + '」已存在'); return }
-  roles.value.push({ name: roleForm.name, code: roleForm.code, color: '#00b581', icon: 'Lock', on: true, users: 0, menus: 0, perms: [] })
-  roleDlg.value = false
-  ElMessage.success('角色「' + roleForm.name + '」已创建，请在「菜单权限」页为其勾选菜单授权')
-}
-
-/* ============ 角色权限详情 ============ */
+const roleSaving = ref(false)
+const roleForm = reactive({ roleName: '', roleCode: '', roleType: 'CUSTOM', dataScope: 'ALL', remark: '' })
 const roleDetailVisible = ref(false)
 const roleDetail = ref<Role | null>(null)
-function onRole(name: string) {
-  const r = roles.value.find(x => x.name === name)
-  if (!r) return
-  roleDetail.value = r
-  roleDetailVisible.value = true
-}
-const usersOfRole = (name: string) => users.value.filter(u => u.roles.includes(name))
 
-/* ============ 账号信息 ============ */
 const infoVisible = ref(false)
 const infoRow = ref<UserRow | null>(null)
+const resetVisible = ref(false)
+const resetRow = ref<UserRow | null>(null)
+const resetLoading = ref(false)
+const resetForm = reactive({ pwd: '', pwd2: '' })
+
+function fmt(value?: string) {
+  return value ? String(value).replace('T', ' ').slice(0, 19) : '—'
+}
+
+function isEnabled(row: UserRow) {
+  return row.status === 'ENABLED'
+}
+
+function scopeText(value?: string) {
+  const map: Record<string, string> = { ALL: '全部', REGION: '本市', ORG: '本企业', SELF: '本人' }
+  return value ? map[value] || value : '—'
+}
+
+function scopeOf(row: UserRow) {
+  const role = roles.value.find((item) => row.roleIds.includes(item.id))
+  return scopeText(role?.dataScope)
+}
+
+function usersOfRole(roleId: number) {
+  return users.value.filter((row) => row.roleIds.includes(roleId))
+}
+
+async function loadUsers() {
+  usersLoading.value = true
+  usersError.value = false
+  try {
+    const data = unwrapData<UserPage>(await request.get('/v1/admin/rbac/users', {
+      params: { page: page.value, size: size.value, kw: userKw.value.trim() || undefined }
+    }))
+    if (!data || !Array.isArray(data.records)) throw new Error('用户响应格式不正确')
+    usersTotal.value = Number(data.total) || 0
+    users.value = data.records.map((row) => ({
+      id: Number(row.id),
+      username: row.username || '',
+      realName: row.realName || '',
+      orgId: row.orgId,
+      phone: row.phone,
+      email: row.email,
+      userType: row.userType,
+      position: row.position,
+      status: row.status || '',
+      createTime: row.createTime,
+      lastLoginTime: row.lastLoginTime,
+      roleIds: Array.isArray(row.roleIds) ? row.roleIds.map(Number) : [],
+      roleNames: Array.isArray(row.roleNames) ? row.roleNames : []
+    }))
+  } catch {
+    users.value = []
+    usersTotal.value = 0
+    usersError.value = true
+  } finally {
+    usersLoading.value = false
+  }
+}
+
+async function loadRoles() {
+  rolesError.value = false
+  try {
+    const data = unwrapData<Role[]>(await request.get('/v1/admin/rbac/roles'))
+    if (!Array.isArray(data)) throw new Error('角色响应格式不正确')
+    roles.value = data.map((role) => ({ ...role, id: Number(role.id), status: role.status || '' }))
+  } catch {
+    roles.value = []
+    rolesError.value = true
+  }
+}
+
+async function loadMenus() {
+  menusError.value = false
+  try {
+    const data = unwrapData<MenuItem[]>(await request.get('/v1/admin/rbac/menus'))
+    if (!Array.isArray(data)) throw new Error('菜单响应格式不正确')
+    menus.value = data
+  } catch {
+    menus.value = []
+    menusError.value = true
+  }
+}
+
+function searchUsers() {
+  page.value = 1
+  loadUsers()
+}
+
+function changeSize(value: number) {
+  size.value = value
+  page.value = 1
+  loadUsers()
+}
+
+function openBind(row: UserRow) {
+  bindingRow.value = row
+  bindingRoleIds.value = [...row.roleIds]
+  bindVisible.value = true
+}
+
+async function saveBindings() {
+  if (!bindingRow.value) return
+  bindLoading.value = true
+  try {
+    const data = unwrapData<{ roles?: number[] }>(await request.post(`/v1/admin/rbac/users/${bindingRow.value.id}/roles`, bindingRoleIds.value))
+    const roleIds = Array.isArray(data?.roles) ? data.roles.map(Number) : [...bindingRoleIds.value]
+    bindingRow.value.roleIds = roleIds
+    bindingRow.value.roleNames = roleIds
+      .map((id) => roles.value.find((role) => role.id === id)?.roleName)
+      .filter((name): name is string => !!name)
+    bindVisible.value = false
+    ElMessage.success('角色绑定已提交后端')
+  } catch {
+    ElMessage.error('角色绑定失败，请稍后重试')
+  } finally {
+    bindLoading.value = false
+  }
+}
+
+async function toggleUser(row: UserRow) {
+  const nextStatus = isEnabled(row) ? 'DISABLED' : 'ENABLED'
+  try {
+    await ElMessageBox.confirm(`确认${nextStatus === 'ENABLED' ? '启用' : '停用'}账号「${row.username}」？`, '账号状态', { type: 'warning' })
+  } catch {
+    return
+  }
+  statusLoading.value = row.username
+  try {
+    await request.put(`/v1/admin/rbac/users/${row.id}/status`, { status: nextStatus })
+    await loadUsers()
+    const updated = users.value.find((item) => item.id === row.id)
+    if (!updated || updated.status !== nextStatus) {
+      throw new Error('后端未确认账号状态已更新')
+    }
+    ElMessage.success('账号状态已更新')
+  } catch {
+    ElMessage.error('账号状态更新失败')
+  } finally {
+    statusLoading.value = ''
+  }
+}
+
+function openRole() {
+  Object.assign(roleForm, { roleName: '', roleCode: '', roleType: 'CUSTOM', dataScope: 'ALL', remark: '' })
+  roleDlg.value = true
+}
+
+async function saveRole() {
+  if (!roleForm.roleName.trim() || !roleForm.roleCode.trim()) {
+    ElMessage.warning('请填写角色名称与角色码')
+    return
+  }
+  if (roles.value.some((role) => role.roleCode === roleForm.roleCode.trim())) {
+    ElMessage.warning('角色码已存在')
+    return
+  }
+  roleSaving.value = true
+  try {
+    const roleCode = roleForm.roleCode.trim()
+    await request.post('/v1/admin/rbac/roles', {
+      roleName: roleForm.roleName.trim(),
+      roleCode,
+      roleType: roleForm.roleType.trim(),
+      dataScope: roleForm.dataScope,
+      remark: roleForm.remark.trim()
+    })
+    await loadRoles()
+    if (!roles.value.some((role) => role.roleCode === roleCode)) {
+      throw new Error('后端未确认角色已保存')
+    }
+    roleDlg.value = false
+    ElMessage.success('角色已由后端保存')
+  } catch {
+    ElMessage.error('角色保存失败，请稍后重试')
+  } finally {
+    roleSaving.value = false
+  }
+}
+
+function openRoleDetail(role: Role) {
+  roleDetail.value = role
+  roleDetailVisible.value = true
+}
+
 function openInfo(row: UserRow) {
   infoRow.value = row
   infoVisible.value = true
 }
 
-/* ============ 重置密码 ============ */
-const resetVisible = ref(false)
-const resetRow = ref<UserRow | null>(null)
-const resetForm = reactive({ pwd: '', pwd2: '' })
 function openReset(row: UserRow) {
+  infoVisible.value = false
   resetRow.value = row
   Object.assign(resetForm, { pwd: '', pwd2: '' })
   resetVisible.value = true
 }
-function genPwd() {
-  const p = 'Qn@' + Math.random().toString(36).slice(2, 8)
-  Object.assign(resetForm, { pwd: p, pwd2: p })
-}
+
 async function doReset() {
   if (!resetRow.value) return
-  if (resetForm.pwd.length < 6) { ElMessage.warning('新密码至少 6 位'); return }
-  if (resetForm.pwd !== resetForm.pwd2) { ElMessage.warning('两次输入的密码不一致'); return }
-  const username = resetRow.value.username
+  if (resetForm.pwd.length < 6) {
+    ElMessage.warning('新密码至少 6 位')
+    return
+  }
+  if (resetForm.pwd !== resetForm.pwd2) {
+    ElMessage.warning('两次输入的密码不一致')
+    return
+  }
+  resetLoading.value = true
   try {
-    await request.post('/v1/admin/rbac/users/' + username + '/reset-password', { password: resetForm.pwd })
-    setPasswordOverride(username, resetForm.pwd)
+    await request.post(`/v1/admin/rbac/users/${encodeURIComponent(resetRow.value.username)}/reset-password`, {
+      password: resetForm.pwd
+    })
     resetVisible.value = false
-    ElMessage.success('账号「' + username + '」密码已重置并即时生效，请通知用户尽快登录修改；操作已写入审计日志')
-  } catch (e: any) {
-    // 区分“后端不可达”与“业务失败”：仅后端不可达时允许本地演示兜底，业务失败必须如实报错
-    if (!e?.response) {
-      setPasswordOverride(username, resetForm.pwd)
-      resetVisible.value = false
-      ElMessage.warning('后端不可达，密码已在本地演示环境生效')
-    } else {
-      ElMessage.error('重置失败：' + (e?.message || '请稍后重试'))
-    }
+    ElMessage.success('密码已由后端重置')
+  } catch {
+    ElMessage.error('密码重置失败，请稍后重试')
+  } finally {
+    resetLoading.value = false
   }
 }
+
+onMounted(() => {
+  loadUsers()
+  loadRoles()
+  loadMenus()
+})
 </script>
 
 <style scoped lang="scss">
 .pane { padding-top: 8px; }
-.pane-toolbar { display: flex; gap: 10px; margin-bottom: 14px; align-items: center; .dim { font-size: 11.5px; color: var(--qn-text-3); } }
-.role-tag { margin-right: 6px; cursor: pointer; }
-.mono { font-family: monospace; font-size: 12px; background: #f2f5f9; padding: 1px 5px; border-radius: 4px; }
+.pane-toolbar { display: flex; gap: 10px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; .dim { font-size: 11.5px; color: var(--qn-text-3); } }
+.pagination { margin-top: 14px; justify-content: flex-end; }
+.role-tag { margin-right: 6px; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .role-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .role-card { border: 1px solid var(--qn-border); border-radius: 12px; padding: 16px; background: #fbfcfe; transition: all .2s;
   &:hover { border-color: var(--qn-primary); box-shadow: var(--qn-shadow); } }
 .rc-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
-  .rc-icon { width: 34px; height: 34px; border-radius: 9px; color: #fff; display: flex; align-items: center; justify-content: center; }
+  .rc-icon { width: 34px; height: 34px; border-radius: 9px; color: #fff; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #00b581, #00d1ff); }
   .rc-name { font-size: 14px; font-weight: 600; color: var(--qn-text); }
   .rc-code { font-size: 11px; color: var(--qn-text-3); font-family: monospace; }
-  .el-switch { margin-left: auto; } }
-.rc-perms { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;
-  .perm-chip { font-size: 11px; font-family: monospace; background: #eef4f9; color: #4b6b8f; border-radius: 5px; padding: 2px 7px; } }
-.rc-users { font-size: 12px; color: var(--qn-text-2); }
-.perm-box { margin-top: 16px; padding: 14px 16px; background: #f5f8fc; border: 1px dashed #c9d9e8; border-radius: 10px; }
-.perm-box-title { font-size: 12px; color: var(--qn-text-2); margin-bottom: 8px; }
-.perm-box-note { margin-top: 10px; font-size: 11.5px; color: var(--qn-text-3); }
+  .el-tag { margin-left: auto; } }
+.role-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px;
+  div { padding: 8px; border-radius: 8px; background: #f3f7fb; span { display: block; font-size: 10.5px; color: var(--qn-text-3); } b { display: block; margin-top: 3px; font-size: 12px; color: var(--qn-text); } } }
+.role-remark { min-height: 36px; font-size: 12px; color: var(--qn-text-2); line-height: 1.6; margin-bottom: 6px; }
 .menu-tree-row { display: flex; gap: 16px; }
-.mt-node.lv1 { font-weight: 600; color: var(--qn-text); }
-.mt-node.lv2 { color: var(--qn-text-2); font-size: 13px; }
+.menu-card { flex: 1; }
 .explain { padding-left: 18px; font-size: 13px; color: var(--qn-text-2); line-height: 2.1; }
-.info-note { margin-top: 12px; font-size: 12px; color: var(--qn-text-3); }
+.info-note { margin-top: 12px; font-size: 12px; color: var(--qn-text-3); line-height: 1.6; }
 .reset-alert { margin-bottom: 4px; }
+.error-alert { margin-bottom: 14px; }
+.dim { color: var(--qn-text-3); font-size: 12px; }
+@media (max-width: 1100px) { .role-cards, .menu-tree-row { grid-template-columns: 1fr; flex-direction: column; } }
 </style>

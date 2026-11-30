@@ -27,20 +27,6 @@
           <span class="chip">AI 核算引擎</span>
           <span class="chip">哈希链存证</span>
         </div>
-        <div class="brand-stats">
-          <div class="bs-item">
-            <div class="bs-num">2,3<em>84</em></div>
-            <div class="bs-label">在册重点企业</div>
-          </div>
-          <div class="bs-item">
-            <div class="bs-num">1<em>46.2</em><i>万t</i></div>
-            <div class="bs-label">累计核算排放</div>
-          </div>
-          <div class="bs-item">
-            <div class="bs-num">99<em>.96%</em></div>
-            <div class="bs-label">存证链健康度</div>
-          </div>
-        </div>
         <div class="brand-foot">GUIZHOU PROVINCE · CARBON FOOTPRINT GOVERNANCE PLATFORM</div>
       </div>
 
@@ -58,14 +44,6 @@
           <el-form-item>
             <el-input v-model="form.password" type="password" show-password placeholder="请输入密码" :prefix-icon="Lock" />
           </el-form-item>
-          <el-form-item>
-            <div class="captcha-row">
-              <el-input v-model="captchaInput" maxlength="4" placeholder="请输入验证码" :prefix-icon="Key" />
-              <button type="button" class="captcha-img" title="看不清？点击换一张" @click="refreshCaptcha">
-                <canvas ref="captchaRef" width="240" height="80"></canvas>
-              </button>
-            </div>
-          </el-form-item>
           <div class="card-options">
             <el-checkbox v-model="remember">记住我</el-checkbox>
             <a class="forget" @click.prevent="hint">忘记密码？请联系平台管理员</a>
@@ -76,13 +54,12 @@
         </el-form>
 
         <el-divider class="quick-divider"><span>演示账号 · 一键进入</span></el-divider>
-
         <div class="quick-grid">
-          <button v-for="u in DEMO_USERS" :key="u.key" class="quick-btn"
-                  :style="{ '--c': u.color }" @click="quickLogin(u.key)">
+          <button v-for="account in QUICK_ACCOUNTS" :key="account.key" class="quick-btn"
+                  :style="{ '--c': account.color }" :disabled="loading" @click="quickLogin(account)">
             <span class="qb-dot"></span>
-            <span class="qb-main">{{ u.label }}</span>
-            <span class="qb-sub">{{ u.desc }}</span>
+            <span class="qb-main">{{ account.label }}</span>
+            <span class="qb-sub">{{ account.desc }}</span>
           </button>
         </div>
 
@@ -96,7 +73,7 @@
     <!-- 找回密码说明弹窗 -->
     <el-dialog v-model="hintVisible" title="找回密码" width="480px" class="forget-dialog">
       <div class="forget-body">
-        <div class="fb-line">当前环境未开通短信 / 邮箱找回，可使用下方<b>演示账号</b>一键进入。</div>
+        <div class="fb-line">当前环境未开通短信 / 邮箱找回，请联系系统管理员重置密码。</div>
         <div class="fb-line">正式环境找回流程：</div>
         <ol class="fb-steps">
           <li>联系所在单位系统管理员，核实身份后由管理员在「RBAC 权限控制中心 → 用户管理」中重置密码；</li>
@@ -117,10 +94,8 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Key } from '@element-plus/icons-vue'
+import { User, Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
-import { DEMO_USERS, demoUserMap, getPassword } from '@/utils/demo'
-import type { RoleKey } from '@/utils/demo'
 
 const route = useRoute()
 const router = useRouter()
@@ -129,19 +104,18 @@ const auth = useAuthStore()
 const form = reactive({ username: '', password: '' })
 const remember = ref(true)
 const loading = ref(false)
+const QUICK_ACCOUNTS = [
+  { key: 'enterprise', label: '企业端', desc: '煤矿 / 新能源材料', username: 'enterprise', password: 'ent888', color: '#00b581' },
+  { key: 'gov', label: '省厅监管端', desc: '省级审批部门', username: 'gov', password: 'gov888', color: '#4da3ff' },
+  { key: 'agency', label: '核查机构端', desc: '国际合规复核', username: 'agency', password: 'agency888', color: '#a06bff' },
+  { key: 'national', label: '国家级审批端', desc: '终审发证 · 跨国互认', username: 'national', password: 'nat888', color: '#ff5f56' },
+  { key: 'admin', label: '超级管理员', desc: '平台运维与安全', username: 'superadmin', password: 'admin888', color: '#ffb020' }
+]
 
 async function onLogin() {
+  if (loading.value) return
   if (!form.username || !form.password) {
     ElMessage.warning('请输入账号与密码')
-    return
-  }
-  if (!captchaInput.value.trim()) {
-    ElMessage.warning('请输入图形验证码')
-    return
-  }
-  if (captchaInput.value.trim().toUpperCase() !== captchaCode) {
-    ElMessage.error('验证码不正确，请重新输入')
-    refreshCaptcha()
     return
   }
   loading.value = true
@@ -151,68 +125,16 @@ async function onLogin() {
     router.push((route.query.redirect as string) || user.homePath)
   } catch (e: any) {
     ElMessage.error(e?.message || '登录失败')
-    refreshCaptcha()
   } finally {
     loading.value = false
   }
 }
 
-function quickLogin(key: RoleKey) {
-  const u = demoUserMap[key]
-  form.username = u.username
-  form.password = getPassword(u.username) ?? u.password
-  refreshCaptcha()
-  captchaInput.value = captchaCode
-  onLogin()
-}
-
-/* ================= 图形验证码 ================= */
-const CAPTCHA_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const captchaRef = ref<HTMLCanvasElement>()
-const captchaInput = ref('')
-let captchaCode = ''
-
-function refreshCaptcha() {
-  captchaCode = Array.from({ length: 4 }, () => CAPTCHA_CHARS[Math.floor(Math.random() * CAPTCHA_CHARS.length)]).join('')
-  captchaInput.value = ''
-  const cv = captchaRef.value
-  const ctx = cv?.getContext('2d')
-  if (!cv || !ctx) return
-  const w = cv.width
-  const h = cv.height
-  const bg = ctx.createLinearGradient(0, 0, w, 0)
-  bg.addColorStop(0, '#0d2c40')
-  bg.addColorStop(1, '#08203a')
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, w, h)
-
-  for (let i = 0; i < 6; i++) {
-    ctx.strokeStyle = `rgba(${90 + Math.random() * 90},${150 + Math.random() * 80},${190 + Math.random() * 65},0.35)`
-    ctx.lineWidth = 1 + Math.random() * 1.6
-    ctx.beginPath()
-    ctx.moveTo(Math.random() * w, Math.random() * h)
-    ctx.lineTo(Math.random() * w, Math.random() * h)
-    ctx.stroke()
-  }
-  for (let i = 0; i < 70; i++) {
-    ctx.fillStyle = `rgba(140,220,255,${0.15 + Math.random() * 0.35})`
-    ctx.beginPath()
-    ctx.arc(Math.random() * w, Math.random() * h, Math.random() * 1.6, 0, Math.PI * 2)
-    ctx.fill()
-  }
-
-  const palette = ['#5cf0c6', '#7ee7c4', '#6bd4ff', '#a9ecff']
-  ctx.font = 'bold 46px "Segoe UI", Arial, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  for (let i = 0; i < captchaCode.length; i++) {
-    ctx.save()
-    ctx.translate(34 + i * 58, h / 2 + 4)
-    ctx.rotate((Math.random() - 0.5) * 0.5)
-    ctx.fillStyle = palette[Math.floor(Math.random() * palette.length)]
-    ctx.fillText(captchaCode[i], 0, 0)
-    ctx.restore()
-  }
+async function quickLogin(account: (typeof QUICK_ACCOUNTS)[number]) {
+  if (loading.value) return
+  form.username = account.username
+  form.password = account.password
+  await onLogin()
 }
 
 const hintVisible = ref(false)
@@ -328,7 +250,6 @@ function onVisibility() {
 }
 
 onMounted(() => {
-  refreshCaptcha()
   initScene()
   raf = requestAnimationFrame(draw)
   window.addEventListener('resize', onResize)
@@ -429,12 +350,6 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(0, 209, 255, 0.22);
   backdrop-filter: blur(6px);
 }
-.brand-stats { display: flex; gap: 44px; }
-.bs-num { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums;
-  em { font-style: normal; font-size: 18px; color: #4ce6b8; margin-left: 4px; }
-  i { font-style: normal; font-size: 13px; color: #8ea2bc; margin-left: 4px; }
-}
-.bs-label { font-size: 12px; color: #5f7695; margin-top: 6px; letter-spacing: 1px; }
 .brand-foot { margin-top: 52px; font-size: 10px; letter-spacing: 3px; color: #3d5474; }
 
 /* ---------- 登录卡 ---------- */
@@ -454,16 +369,6 @@ onBeforeUnmount(() => {
 .card-title { font-size: 22px; font-weight: 700; letter-spacing: 2px; }
 .card-sub { font-size: 11px; color: #66809f; letter-spacing: 2px; margin-top: 6px; text-transform: uppercase; }
 .card-options { display: flex; justify-content: space-between; align-items: center; margin: -4px 0 18px; font-size: 12px; }
-.captcha-row { display: flex; width: 100%; gap: 10px; align-items: stretch;
-  :deep(.el-input) { flex: 1; } }
-.captcha-img {
-  flex: none; width: 116px; height: 40px; padding: 0; cursor: pointer;
-  border-radius: 8px; overflow: hidden; line-height: 0;
-  background: #0a1a2e; border: 1px solid rgba(130, 190, 255, 0.22);
-  transition: border-color 0.2s ease;
-  canvas { width: 100%; height: 100%; display: block; }
-  &:hover { border-color: rgba(0, 209, 255, 0.55); }
-}
 .forget { color: #5aa8d8; cursor: pointer; }
 .login-btn {
   width: 100%;
@@ -491,10 +396,9 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid rgba(255, 255, 255, 0.08);
   transition: all 0.2s ease;
-  position: relative;
-  &:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--c); transform: translateY(-2px);
-    .qb-dot { box-shadow: 0 0 12px var(--c); } }
-  .qb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); transition: box-shadow 0.2s; }
+  &:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--c); transform: translateY(-2px); }
+  &:disabled { cursor: not-allowed; opacity: 0.55; transform: none; }
+  .qb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
   .qb-main { font-size: 13px; font-weight: 600; }
   .qb-sub { font-size: 11px; color: #6f87a5; }
 }

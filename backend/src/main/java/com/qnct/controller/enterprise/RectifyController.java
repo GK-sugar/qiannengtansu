@@ -51,28 +51,14 @@ public class RectifyController {
 
     @GetMapping("/issues")
     public Result<List<Map<String, Object>>> issues() {
-        try {
-            var rows = issueMapper.selectList(
+        Long orgId = SecurityUtils.orgId();
+        var rows = issueMapper.selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<EntRectifyIssue>()
-                        .eq(EntRectifyIssue::getOrgId, SecurityUtils.orgId(1001L))
+                        .eq(EntRectifyIssue::getOrgId, orgId)
                         .orderByDesc(EntRectifyIssue::getCreateTime));
-            if (rows.isEmpty()) {
-                return Result.ok(demoIssues());
-            }
-            return Result.ok(rows.stream().map(r -> Map.<String, Object>of(
-                    "issueNo", r.getIssueNo(), "source", r.getSourceType(), "topic", r.getTopic(),
-                    "risk", r.getRiskLevel(), "status", r.getStatus())).toList());
-        } catch (Exception e) {
-            return Result.ok(demoIssues());
-        }
-    }
-
-    private List<Map<String, Object>> demoIssues() {
-        return List.of(
-                Map.of("issueNo", "ZG-2026-041", "source", "初审退回", "topic", "上月原煤消耗台账缺磅单佐证，数据完整性不足", "risk", "高", "status", "待整改"),
-                Map.of("issueNo", "ZG-2026-039", "source", "波动预警", "topic", "范围二购电排放环比 +27.4%，超出 ±20% 阈值", "risk", "高", "status", "待整改"),
-                Map.of("issueNo", "ZG-2026-035", "source", "核查退回", "topic", "运输因子选用与 CBAM 口径不一致，需补充里程证据链", "risk", "中", "status", "整改中"),
-                Map.of("issueNo", "ZG-2026-030", "source", "波动预警", "topic", "化验单发热量字段缺失 2 批次，影响 F2 核算参数", "risk", "中", "status", "已闭环"));
+        return Result.ok(rows.stream().map(r -> Map.<String, Object>of(
+                "issueNo", r.getIssueNo(), "source", r.getSourceType(), "topic", r.getTopic(),
+                "risk", r.getRiskLevel(), "status", r.getStatus())).toList());
     }
 
     /** AI 生成：LLM（【此处需填入API Key】）→ 降级模板引擎 */
@@ -118,8 +104,8 @@ public class RectifyController {
     @PostMapping("/submit")
     public Result<Map<String, Object>> submit(@RequestBody Map<String, Object> body) {
         String issueNo = String.valueOf(body.getOrDefault("issueNo", "ZG-2026-041"));
-        Long orgId = SecurityUtils.orgId(1001L);
-        Long operatorId = SecurityUtils.userId(4L);
+        Long orgId = SecurityUtils.orgId();
+        Long operatorId = SecurityUtils.userId();
         Long issueId = null;
         try {
             String planJson = objectMapper.writeValueAsString(body.get("plan"));

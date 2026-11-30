@@ -2,108 +2,249 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">核查派单</div>
-      <div class="sub">异常企业生成线下核查任务，由省厅执法核查员（胡工 / 周工 / 刘工，分黔中、黔北、黔南片区）赴现场；核查员手机打开 H5 打卡链接，GPS 定位 + 现场照片完成执法留痕（第三方核查机构仅参与国际标准复核，不参与执法打卡）</div>
+      <div class="sub">为异常企业创建线下核查任务，由指定核查员通过移动执法 H5 完成定位打卡与现场留痕</div>
     </div>
 
-    <div class="stat-grid">
-      <StatCard label="待派发" :value="6" icon="Clock" tint="#ffb020" />
-      <StatCard label="执行中" :value="17" icon="Position" tint="#00d1ff" />
-      <StatCard label="已完成" :value="54" icon="CircleCheck" />
-      <StatCard label="逾期未打卡" :value="2" icon="Warning" tint="#ff6b6b" />
+    <div class="stat-grid" v-loading="loading">
+      <StatCard label="待接收（当前页）" :value="pendingCount" icon="Clock" tint="#ffb020" />
+      <StatCard label="执行中（当前页）" :value="doingCount" icon="Position" tint="#00d1ff" />
+      <StatCard label="已完成（当前页）" :value="doneCount" icon="CircleCheck" />
+      <StatCard label="逾期（当前页）" :value="overdueCount" icon="Warning" tint="#ff6b6b" />
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
         <h3>核查任务</h3>
-        <el-button type="primary" :icon="Plus" @click="createVisible = true">新建派单</el-button>
+        <div class="toolbar">
+          <el-select v-model="statusFilter" size="small" placeholder="全部状态" style="width: 130px" @change="onStatusChange">
+            <el-option label="全部状态" value="" />
+            <el-option label="待接收" value="PENDING" />
+            <el-option label="执行中" value="DOING" />
+            <el-option label="已完成" value="DONE" />
+            <el-option label="已逾期" value="OVERDUE" />
+            <el-option label="已取消" value="CANCELED" />
+          </el-select>
+          <el-button size="small" :loading="loading" @click="loadTasks">刷新</el-button>
+          <el-button type="primary" :icon="Plus" @click="createVisible = true">新建派单</el-button>
+        </div>
       </div>
-      <el-table :data="tasks" size="small">
-        <el-table-column prop="no" label="任务编号" width="150" />
-        <el-table-column prop="company" label="企业" min-width="170" />
-        <el-table-column prop="content" label="核查事项" min-width="200" />
-        <el-table-column prop="inspector" label="核查员" width="100" />
-        <el-table-column prop="deadline" label="期限" width="100" />
+
+      <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="load-error" />
+      <el-table :data="tasks" size="small" v-loading="loading">
+        <el-table-column prop="taskId" label="任务编号" width="155" />
+        <el-table-column prop="org" label="企业" min-width="180" />
+        <el-table-column prop="title" label="核查事项" min-width="220" />
+        <el-table-column label="核查员" width="120">
+          <template #default="{ row }">{{ row.executor || (row.executorId ? `核查员 #${row.executorId}` : '—') }}</template>
+        </el-table-column>
+        <el-table-column prop="deadline" label="期限" width="115">
+          <template #default="{ row }">{{ formatDate(row.deadline || row.planEnd) }}</template>
+        </el-table-column>
         <el-table-column label="状态" width="100">
+          <template #default="{ row }"><el-tag :type="statusMeta[row.status]?.type ?? 'info'" size="small" round>{{ statusMeta[row.status]?.text ?? row.status ?? '—' }}</el-tag></template>
+        </el-table-column>
+        <el-table-column prop="checkinCount" label="打卡次数" width="90" align="right" />
+        <el-table-column label="H5 打卡" width="170" fixed="right">
           <template #default="{ row }">
-            <el-tag :type="tag(row.status)" size="small" round>{{ row.status }}</el-tag>
+            <el-button link type="primary" size="small" :disabled="!row.taskId" @click="copyLink(row)">复制链接</el-button>
+            <el-button link size="small" :disabled="!row.taskId" @click="openCheckin(row)">预览</el-button>
           </template>
         </el-table-column>
-        <el-table-column label="H5 打卡" width="180">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="copyLink(row)">复制链接</el-button>
-            <el-button link size="small" @click="openCheckin(row)">预览</el-button>
-          </template>
-        </el-table-column>
+        <template #empty><EmptyState title="暂无核查任务" desc="后端接口未返回线下核查任务" /></template>
       </el-table>
+      <el-pagination
+        class="pagination"
+        layout="total, prev, pager, next"
+        :total="total"
+        :current-page="page"
+        :page-size="pageSize"
+        @current-change="onPageChange"
+      />
     </div>
 
-    <el-dialog v-model="createVisible" title="新建核查任务" width="560px">
-      <el-form label-width="90px">
-        <el-form-item label="异常企业">
-          <el-select v-model="newTask.company" style="width: 100%">
-            <el-option v-for="c in ['贵州黔能矿业有限责任公司', '遵义铝业股份有限公司', '贵州磷化集团有限责任公司', '中伟新材料股份有限公司']" :key="c" :label="c" :value="c" />
-          </el-select>
+    <el-dialog v-model="createVisible" title="新建核查任务" width="620px">
+      <el-form label-width="110px">
+        <el-form-item label="任务标题"><el-input v-model="newTask.title" placeholder="填写核查事项" /></el-form-item>
+        <el-form-item label="企业 ID"><el-input v-model="newTask.orgId" placeholder="被核查企业数字 ID" inputmode="numeric" /></el-form-item>
+        <el-form-item label="核查员 ID"><el-input v-model="newTask.executorId" placeholder="执行核查员数字 ID" inputmode="numeric" /></el-form-item>
+        <el-form-item label="任务类型"><el-input v-model="newTask.type" placeholder="如数据核查、现场执法、飞检" /></el-form-item>
+        <el-form-item label="计划开始"><el-date-picker v-model="newTask.planStart" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
+        <el-form-item label="完成期限"><el-date-picker v-model="newTask.planEnd" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
+        <el-form-item label="核查地址"><el-input v-model="newTask.address" placeholder="现场核查地址" /></el-form-item>
+        <el-form-item label="核查点坐标">
+          <div class="coord-row">
+            <el-input v-model="newTask.lng" placeholder="经度" inputmode="decimal" />
+            <el-input v-model="newTask.lat" placeholder="纬度" inputmode="decimal" />
+          </div>
         </el-form-item>
-        <el-form-item label="核查事项"><el-input v-model="newTask.content" type="textarea" :rows="2" /></el-form-item>
-        <el-form-item label="指派核查员">
-          <el-select v-model="newTask.inspector" style="width: 100%">
-            <el-option v-for="i in ['胡工 · 黔中片区', '周工 · 黔北片区', '刘工 · 黔南片区']" :key="i" :label="i" :value="i" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="核查点坐标"><el-input v-model="newTask.coord" placeholder="经度,纬度（用于 F9 离场判定）" /></el-form-item>
-        <el-form-item label="完成期限">
-          <el-date-picker v-model="newTask.deadline" type="date" style="width: 100%" value-format="YYYY-MM-DD" />
-        </el-form-item>
+        <el-form-item label="打卡半径"><el-input-number v-model="newTask.radiusM" :min="1" :step="10" /><span class="unit-tip">米</span></el-form-item>
+        <el-form-item label="任务说明"><el-input v-model="newTask.desc" type="textarea" :rows="3" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" @click="onCreate">派发（短信通知 ✓）</el-button>
+        <el-button type="primary" :loading="creating" @click="onCreate">派发任务</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
+import request from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { publicOrigin } from '@/utils/publicUrl'
 
+interface InspectionTask {
+  id?: number
+  taskId: string
+  org: string
+  title: string
+  executor?: string
+  executorId?: number
+  deadline?: string
+  planEnd?: string
+  status: string
+  checkinCount?: number
+}
+
+const loading = ref(false)
+const creating = ref(false)
+const loadError = ref('')
 const createVisible = ref(false)
-const newTask = reactive({ company: '贵州黔能矿业有限责任公司', content: '核实 10 月原煤消耗台账与销售发票一致性', inspector: '胡工 · 黔中片区', coord: '104.83,26.59', deadline: '2026-12-06' })
+const statusFilter = ref('')
+const page = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+const tasks = ref<InspectionTask[]>([])
+const newTask = reactive({
+  title: '',
+  orgId: '',
+  executorId: '',
+  type: '数据核查',
+  planStart: '',
+  planEnd: '',
+  address: '',
+  lng: '',
+  lat: '',
+  radiusM: 200,
+  desc: ''
+})
 
-const tasks = [
-  { no: 'QN-JC-2026-118', company: '贵州黔能矿业有限责任公司', content: '核实 10 月原煤消耗台账与发票一致性', inspector: '胡工', status: '执行中', deadline: '2026-12-06' },
-  { no: 'QN-JC-2026-117', company: '遵义铝业股份有限公司', content: '购电发票核对 · 生产班次日志', inspector: '周工', status: '已打卡', deadline: '2026-12-02' },
-  { no: 'QN-JC-2026-116', company: '贵州磷化集团有限责任公司', content: '第三方物流单据核验', inspector: '刘工', status: '待派发', deadline: '2026-12-10' },
-  { no: 'QN-JC-2026-115', company: '贵州西南水泥有限公司', content: '化验单原始记录抽查', inspector: '胡工', status: '已完成', deadline: '2026-11-22' },
-  { no: 'QN-JC-2026-114', company: '中伟新材料股份有限公司', content: '新增产线能耗分摊核查', inspector: '周工', status: '执行中', deadline: '2026-12-04' },
-  { no: 'QN-JC-2026-113', company: '贵州黔能煤化工有限责任公司', content: '焦炭化验单与入炉台账抽查', inspector: '刘工', status: '已完成', deadline: '2026-11-18' },
-  { no: 'QN-JC-2026-112', company: '贵州钢绳股份有限公司', content: '热处理炉天然气消耗核对', inspector: '胡工', status: '已打卡', deadline: '2026-11-28' },
-  { no: 'QN-JC-2026-111', company: '贵州乌江航运物流有限公司', content: '船舶燃油加注记录核验', inspector: '刘工', status: '待派发', deadline: '2026-12-12' },
-  { no: 'QN-JC-2026-110', company: '铜仁金瑞锰业有限责任公司', content: '电能计量装置现场复核', inspector: '周工', status: '已完成', deadline: '2026-11-10' },
-  { no: 'QN-JC-2026-109', company: '贵州振华新材料股份有限公司', content: '烧结炉天然气台账盘点', inspector: '胡工', status: '待派发', deadline: '2026-12-15' }
-]
-const tag = (s: string) => ({ 待派发: 'info', 执行中: 'warning', 已打卡: 'primary', 已完成: 'success' }[s] || 'info') as any
+const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'primary' | 'success' | 'danger' }> = {
+  PENDING: { text: '待接收', type: 'info' },
+  DOING: { text: '执行中', type: 'warning' },
+  DONE: { text: '已完成', type: 'success' },
+  OVERDUE: { text: '已逾期', type: 'danger' },
+  CANCELED: { text: '已取消', type: 'info' }
+}
+const pendingCount = computed(() => tasks.value.filter((row) => row.status === 'PENDING').length)
+const doingCount = computed(() => tasks.value.filter((row) => row.status === 'DOING').length)
+const doneCount = computed(() => tasks.value.filter((row) => row.status === 'DONE').length)
+const overdueCount = computed(() => tasks.value.filter((row) => row.status === 'OVERDUE').length)
 
-async function copyLink(row: { no: string }) {
+function formatDate(value?: string) {
+  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
+}
+
+async function loadTasks() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const res = await request.get('/v1/gov/inspection/tasks', {
+      params: { status: statusFilter.value || undefined, page: page.value, size: pageSize.value }
+    })
+    tasks.value = Array.isArray(res?.data?.records) ? res.data.records : []
+    total.value = Number(res?.data?.total ?? 0)
+  } catch (error) {
+    tasks.value = []
+    total.value = 0
+    loadError.value = error instanceof Error ? error.message : '核查任务加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+function onStatusChange() {
+  page.value = 1
+  loadTasks()
+}
+function onPageChange(value: number) {
+  page.value = value
+  loadTasks()
+}
+
+async function copyLink(row: InspectionTask) {
+  try {
+    const base = await publicOrigin()
+    const url = `${base}/checkin/${encodeURIComponent(row.taskId)}`
+    if (!navigator.clipboard?.writeText) throw new Error('当前浏览器不支持复制链接')
+    await navigator.clipboard.writeText(url)
+    ElMessage.success(`打卡链接已复制：${url}`)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '打卡链接复制失败')
+  }
+}
+async function openCheckin(row: InspectionTask) {
   const base = await publicOrigin()
-  const url = `${base}/checkin/${row.no.toLowerCase()}`
-  navigator.clipboard?.writeText(url)
-  ElMessage.success('打卡链接已复制（手机需与电脑同一 Wi-Fi）：' + url)
+  window.open(`${base}/checkin/${encodeURIComponent(row.taskId)}`, '_blank')
 }
-async function openCheckin(row: { no: string }) {
-  const base = await publicOrigin()
-  window.open(`${base}/checkin/${row.no.toLowerCase()}`, '_blank')
+
+async function onCreate() {
+  if (creating.value) return
+  const orgId = Number(newTask.orgId)
+  const executorId = Number(newTask.executorId)
+  if (!newTask.title.trim()) { ElMessage.warning('请填写任务标题'); return }
+  if (!Number.isInteger(orgId) || orgId <= 0) { ElMessage.warning('请填写有效的企业 ID'); return }
+  if (!Number.isInteger(executorId) || executorId <= 0) { ElMessage.warning('请填写有效的核查员 ID'); return }
+  if (!newTask.planEnd) { ElMessage.warning('请选择完成期限'); return }
+  const hasLng = newTask.lng.trim() !== ''
+  const hasLat = newTask.lat.trim() !== ''
+  const lng = hasLng ? Number(newTask.lng) : null
+  const lat = hasLat ? Number(newTask.lat) : null
+  if (hasLng !== hasLat || (lng !== null && !Number.isFinite(lng)) || (lat !== null && !Number.isFinite(lat))) {
+    ElMessage.warning('请同时填写有效的经度和纬度')
+    return
+  }
+  creating.value = true
+  try {
+    const res = await request.post('/v1/gov/inspection/dispatch', {
+      title: newTask.title.trim(),
+      orgId,
+      executorId,
+      type: newTask.type.trim() || '数据核查',
+      planStart: newTask.planStart || undefined,
+      planEnd: newTask.planEnd,
+      address: newTask.address.trim() || undefined,
+      lng,
+      lat,
+      radiusM: newTask.radiusM,
+      desc: newTask.desc.trim() || undefined
+    })
+    const taskNo = res?.data?.taskId
+    ElMessage.success(taskNo ? `核查任务 ${taskNo} 已派发` : '核查任务已派发')
+    createVisible.value = false
+    Object.assign(newTask, { title: '', orgId: '', executorId: '', planStart: '', planEnd: '', address: '', lng: '', lat: '', desc: '' })
+    page.value = 1
+    await loadTasks()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '核查任务派发失败')
+  } finally {
+    creating.value = false
+  }
 }
-function onCreate() {
-  ElMessage.success('任务已创建并短信通知核查员（未配置 SMS Key 时仅站内信）')
-  createVisible.value = false
-}
+
+onMounted(loadTasks)
 </script>
 
 <style scoped lang="scss">
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.load-error { margin-bottom: 14px; }
+.pagination { margin-top: 14px; justify-content: flex-end; }
+.coord-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.unit-tip { margin-left: 8px; color: var(--qn-text-3); }
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: 1fr 1fr; } }
 </style>

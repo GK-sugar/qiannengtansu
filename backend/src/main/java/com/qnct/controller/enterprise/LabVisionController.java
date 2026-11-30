@@ -57,10 +57,18 @@ public class LabVisionController {
 
     @PostMapping("/confirm")
     public Result<Map<String, Object>> confirm(@RequestBody Map<String, Object> body) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
+        Long operatorId = SecurityUtils.userId();
         @SuppressWarnings("unchecked")
         Map<String, Object> fields = body.get("fields") instanceof Map<?, ?> m
                 ? (Map<String, Object>) m : body;
+        boolean demo = Boolean.parseBoolean(String.valueOf(fields.getOrDefault("demo", "false")));
+        BigDecimal confidence = demo ? null : num(fields.get("confidence"));
+        if (confidence != null && (confidence.compareTo(BigDecimal.ZERO) < 0
+                || confidence.compareTo(BigDecimal.ONE) > 0)) {
+            confidence = null;
+        }
+        final BigDecimal finalConfidence = confidence;
 
         String reportNo = str(fields.get("reportNo") != null ? fields.get("reportNo") : body.get("reportNo"),
                 "HN-" + System.currentTimeMillis() % 100000);
@@ -98,8 +106,8 @@ public class LabVisionController {
                 ps.setString(7, finalLabName);
                 ps.setString(8, "QWEN-VL");
                 ps.setString(9, finalJson);
-                ps.setBigDecimal(10, new BigDecimal("0.9600"));
-                ps.setLong(11, SecurityUtils.userId(2L));
+                ps.setBigDecimal(10, finalConfidence);
+                ps.setLong(11, operatorId);
                 return ps;
             }, kh);
             Number key = kh.getKey();
@@ -107,13 +115,13 @@ public class LabVisionController {
 
             // 明细字段入库
             List<Object[]> items = new LinkedList<>();
-            addItem(items, reportId, "低位发热量", ncv, "GJ/t");
-            addItem(items, reportId, "灰分", num(fields.get("ash")), "%");
-            addItem(items, reportId, "硫分", num(fields.get("sulfur")), "%");
-            addItem(items, reportId, "水分", num(fields.get("moisture")), "%");
+            addItem(items, reportId, "低位发热量", ncv, "GJ/t", confidence);
+            addItem(items, reportId, "灰分", num(fields.get("ash")), "%", confidence);
+            addItem(items, reportId, "硫分", num(fields.get("sulfur")), "%", confidence);
+            addItem(items, reportId, "水分", num(fields.get("moisture")), "%", confidence);
             for (Object[] it : items) {
                 jdbc.update("INSERT INTO lab_report_item (report_id,item_name,item_value,unit,confidence,manual_fixed,create_time) VALUES (?,?,?,?,?,0,NOW())",
-                        it[0], it[1], it[2], it[3], new BigDecimal("0.96"));
+                        it[0], it[1], it[2], it[3], it[4]);
             }
 
             // 低位发热量同步到当月原煤活动数据
@@ -160,9 +168,10 @@ public class LabVisionController {
         }
     }
 
-    private void addItem(List<Object[]> items, long reportId, String name, BigDecimal value, String unit) {
+    private void addItem(List<Object[]> items, long reportId, String name, BigDecimal value, String unit,
+                         BigDecimal confidence) {
         if (value != null) {
-            items.add(new Object[]{reportId, name, value, unit});
+            items.add(new Object[]{reportId, name, value, unit, confidence});
         }
     }
 

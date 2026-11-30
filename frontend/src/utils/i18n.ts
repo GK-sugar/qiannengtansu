@@ -25,8 +25,6 @@ export const UI = {
   notify: () => t('站内通知', 'Notifications'),
   markAllRead: () => t('全部已读', 'Mark all read'),
   noNotify: () => t('暂无通知', 'No notifications'),
-  demoData: () => t('演示数据', 'Demo data'),
-  production: () => t('生产环境', 'Production'),
   profile: () => t('个人信息', 'Profile'),
   logout: () => t('退出登录', 'Sign out')
 }

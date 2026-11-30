@@ -33,7 +33,7 @@ public class VamController {
 
     @GetMapping("/list")
     public Result<List<Map<String, Object>>> list(@RequestParam(required = false) String period) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         try {
             List<Map<String, Object>> rows = (period == null || period.isBlank())
                     ? jdbc.queryForList("SELECT * FROM ent_vam_record WHERE org_id=? AND deleted=0 ORDER BY period DESC, id DESC LIMIT 60", orgId)
@@ -58,7 +58,7 @@ public class VamController {
 
     @PostMapping("/save")
     public Result<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         String period = str(body.get("period"), LocalDate.now().toString().substring(0, 7));
         String mineType = str(body.get("mineType"), "EXISTING");
         BigDecimal drainage = num(body.get("drainageVolume"));

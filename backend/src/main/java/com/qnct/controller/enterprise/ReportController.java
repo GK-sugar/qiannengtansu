@@ -24,8 +24,8 @@ import java.util.TreeMap;
 
 /**
  * 企业端 · 一键核算报告（ECharts 图表数据 + 月度趋势）
- * 总量/范围占比/趋势/排放源排名全部由 ent_activity_data 实时聚合；
- * 碳强度优先取 carbon_report 归档值。库不可用时降级演示数据。
+ * 总量/范围占比/趋势/排放源排名由 ent_activity_data 实时聚合；
+ * 碳强度取 carbon_report 归档值，无归档数据时留空。
  */
 @RestController
 @RequestMapping("/api/v1/enterprise/report")
@@ -48,21 +48,15 @@ public class ReportController {
 
     @GetMapping("/{period}")
     public Result<Map<String, Object>> report(@PathVariable String period) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         var login = SecurityUtils.current();
-        String orgName = login != null && login.getOrgName() != null ? login.getOrgName() : "贵州黔能矿业";
-        try {
-            List<EntActivityData> all = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
-                    .eq(EntActivityData::getOrgId, orgId));
-            List<EntActivityData> rows = all.stream()
-                    .filter(r -> period.equals(r.getPeriod()))
-                    .toList();
-            if (!rows.isEmpty()) {
-                return Result.ok(build(period, orgName, orgId, rows, all));
-            }
-        } catch (Exception ignored) {
-        }
-        return Result.ok(demo(period, orgName));
+        String orgName = login.getOrgName();
+        List<EntActivityData> all = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
+                .eq(EntActivityData::getOrgId, orgId));
+        List<EntActivityData> rows = all.stream()
+                .filter(r -> period.equals(r.getPeriod()))
+                .toList();
+        return Result.ok(build(period, orgName, orgId, rows, all));
     }
 
     private Map<String, Object> build(String period, String orgName, Long orgId,
@@ -102,10 +96,6 @@ public class ReportController {
         addPie(pie, "范围三 · 运输", s3);
 
         BigDecimal intensity = intensity(orgId, period);
-        if (intensity == null) {
-            intensity = totalKg.compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO
-                    : totalKg.divide(new BigDecimal("1200000"), 6, RoundingMode.HALF_UP);
-        }
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("period", period);
@@ -114,7 +104,7 @@ public class ReportController {
         m.put("scope1", t(s1));
         m.put("scope2", t(s2));
         m.put("scope3", t(s3));
-        m.put("intensity", intensity.doubleValue());
+        m.put("intensity", intensity);
         m.put("pie", pie);
         m.put("trend", trend);
         m.put("rank", rank);
@@ -125,52 +115,19 @@ public class ReportController {
     }
 
     private BigDecimal intensity(Long orgId, String period) {
-        try {
-            CarbonReport r = reportMapper.selectOne(new LambdaQueryWrapper<CarbonReport>()
-                    .eq(CarbonReport::getOrgId, orgId)
-                    .eq(CarbonReport::getPeriod, period)
-                    .isNotNull(CarbonReport::getIntensity)
-                    .orderByDesc(CarbonReport::getCreateTime)
-                    .last("limit 1"));
-            return r == null ? null : r.getIntensity();
-        } catch (Exception e) {
-            return null;
-        }
+        CarbonReport r = reportMapper.selectOne(new LambdaQueryWrapper<CarbonReport>()
+                .eq(CarbonReport::getOrgId, orgId)
+                .eq(CarbonReport::getPeriod, period)
+                .isNotNull(CarbonReport::getIntensity)
+                .orderByDesc(CarbonReport::getCreateTime)
+                .last("limit 1"));
+        return r == null ? null : r.getIntensity();
     }
 
     private void addPie(List<Map<String, Object>> pie, String name, BigDecimal kg) {
         if (kg.compareTo(BigDecimal.ZERO) > 0) {
             pie.add(Map.of("name", name, "value", t(kg)));
         }
-    }
-
-    private Map<String, Object> demo(String period, String orgName) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("period", period);
-        m.put("title", orgName + " " + period + " 碳排放核算报告");
-        m.put("total", 7380.65);
-        m.put("scope1", 2114.36);
-        m.put("scope2", 4808.90);
-        m.put("scope3", 457.39);
-        m.put("intensity", 0.1842);
-        m.put("pie", List.of(
-                Map.of("name", "范围一 · 化石燃料", "value", 2114.36),
-                Map.of("name", "范围二 · 外购电力", "value", 4808.90),
-                Map.of("name", "范围三 · 运输", "value", 457.39)));
-        m.put("trend", List.of(
-                Map.of("month", "2026-05", "value", 6941.2),
-                Map.of("month", "2026-06", "value", 7114.5),
-                Map.of("month", "2026-07", "value", 7410.3),
-                Map.of("month", "2026-08", "value", 7203.1),
-                Map.of("month", "2026-09", "value", 7611.8),
-                Map.of("month", "2026-10", "value", 7380.65)));
-        m.put("rank", List.of(
-                Map.of("source", "电力", "value", 4808.90),
-                Map.of("source", "原煤", "value", 1609.22),
-                Map.of("source", "柴油", "value", 505.14),
-                Map.of("source", "公路运输", "value", 457.39)));
-        m.put("source", "DEMO");
-        return m;
     }
 
     private static BigDecimal sum(List<EntActivityData> rows) {
@@ -197,28 +154,25 @@ public class ReportController {
     @PostMapping("/download")
     public Result<Map<String, Object>> download(@RequestBody Map<String, String> body) {
         String period = body.getOrDefault("period", "2026-10");
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         var login = SecurityUtils.current();
-        String orgName = login != null && login.getOrgName() != null ? login.getOrgName() : "贵州黔能矿业";
+        String orgName = login.getOrgName() == null || login.getOrgName().isBlank()
+                ? login.getUsername() : login.getOrgName();
 
-        List<EntActivityData> rows = List.of();
-        try {
-            rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
-                    .eq(EntActivityData::getOrgId, orgId)).stream()
-                    .filter(r -> period.equals(r.getPeriod())).toList();
-        } catch (Exception ignored) {
-        }
+        List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
+                .eq(EntActivityData::getOrgId, orgId)).stream()
+                .filter(r -> period.equals(r.getPeriod())).toList();
 
         String html = renderReport(period, orgName, orgId, rows);
         String fileName = orgName + "_" + period + "_碳排放核算报告.html";
         byte[] bytes = FileService.utf8(html);
-        var stored = files.store("REPORT_FILE", null, fileName, "html", bytes, orgId, SecurityUtils.userId(1L));
+        var stored = files.store("REPORT_FILE", null, fileName, "html", bytes, orgId, SecurityUtils.userId());
 
         var block = hashChain.append("REPORT", orgId, "QR-" + period, Map.of(
                 "period", period, "orgId", orgId, "orgName", orgName,
                 "fileId", stored.id(), "fileName", fileName,
                 "sha256", stored.sha256(), "size", stored.size(), "rows", rows.size()),
-                SecurityUtils.userId(1L));
+                SecurityUtils.userId());
 
         archiveReport(orgId, period, rows, stored.id(), stored.sha256());
 
@@ -268,7 +222,7 @@ public class ReportController {
                     .append(nz(r.getEmissionCo2e()).toPlainString()).append("</td></tr>");
         }
         if (detail.length() == 0) {
-            detail.append("<tr><td colspan=\"7\" style=\"text-align:center;color:#888\">本期无活动数据（演示模式归档）</td></tr>");
+            detail.append("<tr><td colspan=\"7\" style=\"text-align:center;color:#888\">本期无活动数据</td></tr>");
         }
         String genTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         return """

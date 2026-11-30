@@ -38,29 +38,23 @@ public class LogisticsController {
 
     @GetMapping("/trips")
     public Result<List<Map<String, Object>>> trips() {
-        try {
-            List<EntLogisticsTrip> rows = tripMapper.selectList(new LambdaQueryWrapper<EntLogisticsTrip>()
-                    .eq(EntLogisticsTrip::getOrgId, SecurityUtils.orgId(1001L))
-                    .orderByDesc(EntLogisticsTrip::getCreateTime)
-                    .last("limit 30"));
-            if (rows.isEmpty()) {
-                return Result.ok(demoTrips());
-            }
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (EntLogisticsTrip t : rows) {
-                out.add(tripView(t));
-            }
-            return Result.ok(out);
-        } catch (Exception e) {
-            return Result.ok(demoTrips());
+        Long orgId = SecurityUtils.orgId();
+        List<EntLogisticsTrip> rows = tripMapper.selectList(new LambdaQueryWrapper<EntLogisticsTrip>()
+                .eq(EntLogisticsTrip::getOrgId, orgId)
+                .orderByDesc(EntLogisticsTrip::getCreateTime)
+                .last("limit 30"));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (EntLogisticsTrip t : rows) {
+            out.add(tripView(t));
         }
+        return Result.ok(out);
     }
 
     @PostMapping("/trips")
     public Result<Map<String, Object>> addTrip(@RequestBody Map<String, Object> body) {
         EntLogisticsTrip t = new EntLogisticsTrip();
         t.setTripNo(IdGen.bizNo("TR"));
-        t.setOrgId(SecurityUtils.orgId(1001L));
+        t.setOrgId(SecurityUtils.orgId());
         t.setScFlowId(lng(body.get("scFlowId"), null));
         t.setPlateNo(str(body.get("plateNo"), "贵A·00000"));
         t.setTransportMode(str(body.get("transportMode"), "公路"));
@@ -182,13 +176,6 @@ public class LogisticsController {
         } catch (NumberFormatException e) {
             return 0;
         }
-    }
-
-    private List<Map<String, Object>> demoTrips() {
-        return List.of(
-                Map.of("plate", "贵A·8Q612", "from", "盘州矿区", "to", "贵阳东站", "km", 286.4, "status", "在途"),
-                Map.of("plate", "贵A·Z3210", "from", "贵阳西站", "to", "遵义港", "km", 152.1, "status", "已签收"),
-                Map.of("plate", "贵F·5R088", "from", "六盘水", "to", "南宁港", "km", 603.9, "status", "待发车"));
     }
 
     private static String str(Object o, String def) {

@@ -26,23 +26,23 @@ public class NotificationController {
     public Result<PageResult<SysNotification>> list(@RequestParam(defaultValue = "1") long page,
                                                     @RequestParam(defaultValue = "10") long size,
                                                     @RequestParam(defaultValue = "false") boolean unreadOnly) {
-        return Result.ok(notifications.list(SecurityUtils.userId(4L), page, size, unreadOnly));
+        return Result.ok(notifications.list(SecurityUtils.userId(), page, size, unreadOnly));
     }
 
     @GetMapping("/unread-count")
     public Result<Map<String, Object>> unreadCount() {
-        long n = notifications.unreadCount(SecurityUtils.userId(4L));
+        long n = notifications.unreadCount(SecurityUtils.userId());
         return Result.ok(Map.of("count", n));
     }
 
     @PostMapping("/{id}/read")
     public Result<Map<String, Object>> read(@PathVariable Long id) {
-        boolean ok = notifications.markRead(id, SecurityUtils.userId(4L));
+        boolean ok = notifications.markRead(id, SecurityUtils.userId());
         return Result.ok(Map.of("read", ok));
     }
 
     @PostMapping("/read-all")
     public Result<Map<String, Object>> readAll() {
-        return Result.ok(Map.of("updated", notifications.markAllRead(SecurityUtils.userId(4L))));
+        return Result.ok(Map.of("updated", notifications.markAllRead(SecurityUtils.userId())));
     }
 }

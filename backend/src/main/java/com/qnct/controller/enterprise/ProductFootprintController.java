@@ -34,7 +34,7 @@ public class ProductFootprintController {
 
     @GetMapping("/list")
     public Result<List<Map<String, Object>>> list() {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         try {
             return Result.ok(jdbc.queryForList(
                     "SELECT * FROM ent_product_footprint WHERE org_id=? AND deleted=0 ORDER BY id DESC LIMIT 60", orgId));
@@ -46,7 +46,7 @@ public class ProductFootprintController {
     /** 计算产品碳足迹：复用 F1~F5 核算引擎，按产量折算单位产品足迹 */
     @PostMapping("/compute")
     public Result<Map<String, Object>> compute(@RequestBody Map<String, Object> body) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         String productName = str(body.get("productName"), "未命名产品");
         String period = str(body.get("period"), "2026-10");
         String unit = str(body.get("functionalUnit"), "1 t");
@@ -99,7 +99,7 @@ public class ProductFootprintController {
     /** 发起 EPD 声明（G7.3），生成声明编号 */
     @PostMapping("/{id}/epd")
     public Result<Map<String, Object>> declareEpd(@PathVariable Long id) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         String epdNo = "EPD-CN-" + java.time.Year.now() + "-" + String.format("%05d", id);
         try {
             int n = jdbc.update("UPDATE ent_product_footprint SET epd_no=?, epd_status='DECLARED' WHERE id=? AND org_id=? AND deleted=0",

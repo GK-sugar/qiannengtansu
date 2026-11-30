@@ -5,13 +5,15 @@
       <div class="sub">下载初审意见书 → 打印后加盖实体公章并签字 → 扫描为 PDF 上传回传；回传文件落库并做 SHA-256 哈希存证，刷新不丢失</div>
     </div>
 
+    <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="list-error" />
+
     <div class="page-card">
       <div class="page-card-title">
         <h3>待处理审批意见书</h3>
         <el-tag size="small" round type="warning">{{ pendingCount }} 份待回传</el-tag>
-        <el-tag v-if="dataSource === 'DB'" size="small" round type="success" class="src-tag">数据来自 gov_approval_letter</el-tag>
+        <el-tag size="small" round type="success" class="src-tag">数据来自 gov_approval_letter</el-tag>
       </div>
-      <el-table :data="docs" size="small" v-loading="loading">
+      <el-table :data="docs" size="small" v-loading="loading" empty-text="暂无真实审批意见书">
         <el-table-column prop="no" label="意见书编号" width="160" />
         <el-table-column prop="company" label="企业" min-width="180" />
         <el-table-column prop="period" label="核算期" width="90" />
@@ -53,7 +55,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Download, InfoFilled, Upload } from '@element-plus/icons-vue'
-import { sha256Hex } from '@/utils/hash'
 import request from '@/utils/request'
 import { downloadFileById } from '@/utils/file'
 
@@ -70,47 +71,44 @@ interface Doc {
   fileId?: number
 }
 
-const demoDocs: Doc[] = [
-  { no: 'QN-YJ-2026-118', company: '贵州黔能矿业有限责任公司', period: '2026-10', reviewer: '李处长', time: '2026-11-26 10:12', returned: false },
-  { no: 'QN-YJ-2026-116', company: '贵州振华新材料股份有限公司', period: '2026-10', reviewer: '张副处', time: '2026-11-25 16:40', returned: false },
-  { no: 'QN-YJ-2026-113', company: '贵州西南水泥有限公司', period: '2026-10', reviewer: '李处长', time: '2026-11-24 09:31', returned: true, fileName: 'QN-YJ-2026-113-盖章扫描件.pdf', fileHash: '8c1f3a72d9e04b65' }
-]
-
-const docs = ref<Doc[]>([...demoDocs])
-const dataSource = ref<'DB' | 'DEMO'>('DEMO')
+const docs = ref<Doc[]>([])
 const loading = ref(false)
 const uploading = ref(false)
-const pendingCount = computed(() => docs.value.filter((d) => !d.returned).length)
+const loadError = ref('')
+const pendingCount = computed(() => docs.value.filter((doc) => !doc.returned).length)
 const fileInput = ref<HTMLInputElement>()
 const uploadRow = ref<Doc | null>(null)
 
 async function loadDocs() {
   loading.value = true
+  loadError.value = ''
   try {
-    const r: any = await request.get('/v1/gov/seal/letters')
-    if (r?.code === 0 && Array.isArray(r.data) && r.data.length) {
-      docs.value = r.data.map((x: any) => ({
-        id: Number(x.id),
-        no: x.no,
-        company: x.company || '-',
-        period: x.period || '-',
-        reviewer: x.reviewer || '-',
-        time: String(x.time || '').slice(0, 16),
-        returned: !!x.returned,
-        fileName: x.fileName || undefined,
-        fileHash: x.hash ? String(x.hash).slice(0, 16) : undefined,
-        fileId: x.fileId ? Number(x.fileId) : undefined
-      }))
-      dataSource.value = 'DB'
-    }
-  } catch { /* 接口不可用时保留演示数据 */ } finally {
+    const response: any = await request.get('/v1/gov/seal/letters')
+    const rows = response?.data
+    if (!Array.isArray(rows)) throw new Error('后端未返回真实意见书列表')
+    docs.value = rows.map((item: any) => ({
+      id: Number(item.id),
+      no: item.no,
+      company: item.company || '-',
+      period: item.period || '-',
+      reviewer: item.reviewer || '-',
+      time: String(item.time || '').slice(0, 16),
+      returned: !!item.returned,
+      fileName: item.fileName || undefined,
+      fileHash: item.hash ? String(item.hash).slice(0, 16) : undefined,
+      fileId: item.fileId ? Number(item.fileId) : undefined
+    }))
+  } catch (error: any) {
+    docs.value = []
+    loadError.value = '审批意见书加载失败：' + (error?.message || '请稍后重试')
+  } finally {
     loading.value = false
   }
 }
 onMounted(loadDocs)
 
-function esc(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c))
+function esc(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char))
 }
 
 function buildDocHtml(row: Doc) {
@@ -145,9 +143,11 @@ function buildDocHtml(row: Doc) {
 async function fetchDocHtml(row: Doc): Promise<string> {
   if (row.id) {
     try {
-      const r: any = await request.get(`/v1/gov/seal/letters/${row.id}/document`)
-      if (r?.code === 0 && r.data?.html) return r.data.html
-    } catch { /* 降级前端渲染 */ }
+      const response: any = await request.get(`/v1/gov/seal/letters/${row.id}/document`)
+      if (response?.code === 0 && response.data?.html) return response.data.html
+    } catch {
+      /* 使用当前真实记录渲染意见书 */
+    }
   }
   return buildDocHtml(row)
 }
@@ -178,17 +178,17 @@ async function downloadDoc(row: Doc) {
 function fallbackDownload(row: Doc, html: string) {
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
   const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${row.no}-意见书.html`
-  a.click()
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `${row.no}-意见书.html`
+  anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
   ElMessage.warning('打印窗口不可用，已下载意见书文件；打开后可用浏览器「另存为 PDF」')
 }
 
 function downloadStamped(row: Doc) {
   if (!row.fileId) {
-    ElMessage.info('该演示记录没有落盘盖章件；真实回传上传后可在此下载 PDF')
+    ElMessage.info('尚未上传可下载的盖章件')
     return
   }
   downloadFileById(row.fileId, row.fileName || `${row.no}-盖章件.pdf`)
@@ -201,8 +201,8 @@ function openUpload(row: Doc) {
   fileInput.value?.click()
 }
 
-async function onFilePicked(e: Event) {
-  const input = e.target as HTMLInputElement
+async function onFilePicked(event: Event) {
+  const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   const row = uploadRow.value
   if (!file || !row) return
@@ -211,36 +211,36 @@ async function onFilePicked(e: Event) {
     input.value = ''
     return
   }
-  if (row.id) {
-    uploading.value = true
-    try {
-      const fd = new FormData()
-      fd.append('file', file, file.name)
-      const r: any = await request.post(`/v1/gov/seal/letters/${row.id}/return`, fd)
-      if (r?.code === 0 && r.data?.fileId) {
-        row.returned = true
-        row.fileName = r.data.fileName
-        row.fileHash = String(r.data.sha256).slice(0, 16)
-        row.fileId = Number(r.data.fileId)
-        ElMessage.success(`盖章件已回传落库（区块 #${r.data.blockSeq} · SHA-256 ${row.fileHash}…），刷新后仍可下载`)
-      }
-    } catch { /* 拦截器已提示 */ } finally {
-      uploading.value = false
-      uploadRow.value = null
-      input.value = ''
-    }
+  if (!row.id) {
+    ElMessage.error('该意见书未落库，无法回传盖章件')
+    uploadRow.value = null
+    input.value = ''
     return
   }
-  row.fileName = file.name
-  row.fileHash = (await sha256Hex(file.name + '|' + file.size + '|' + file.lastModified)).slice(0, 16)
-  row.returned = true
-  ElMessage.warning('当前为演示数据（无意见书 ID），文件未落库；接后端后上传将写入 sys_file 与哈希链')
-  uploadRow.value = null
-  input.value = ''
+  uploading.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', file, file.name)
+    const response: any = await request.post(`/v1/gov/seal/letters/${row.id}/return`, formData)
+    if (response?.code === 0 && response.data?.fileId) {
+      row.returned = true
+      row.fileName = response.data.fileName
+      row.fileHash = String(response.data.sha256).slice(0, 16)
+      row.fileId = Number(response.data.fileId)
+      ElMessage.success(`盖章件已回传落库（区块 #${response.data.blockSeq} · SHA-256 ${row.fileHash}…），刷新后仍可下载`)
+    }
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    uploading.value = false
+    uploadRow.value = null
+    input.value = ''
+  }
 }
 </script>
 
 <style scoped lang="scss">
+.list-error { margin-bottom: 12px; }
 .src-tag { margin-left: 4px; }
 .file-cell { display: flex; flex-direction: column; gap: 2px; }
 .file-name { font-size: 12.5px; }

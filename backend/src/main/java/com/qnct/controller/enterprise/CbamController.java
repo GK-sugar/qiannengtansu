@@ -1,6 +1,9 @@
 package com.qnct.controller.enterprise;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qnct.common.Result;
+import com.qnct.entity.NatTariffRule;
+import com.qnct.mapper.NatTariffRuleMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.util.CarbonMath;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,14 +25,16 @@ import java.util.Map;
 public class CbamController {
 
     private final JdbcTemplate jdbc;
+    private final NatTariffRuleMapper tariffMapper;
 
-    public CbamController(JdbcTemplate jdbc) {
+    public CbamController(JdbcTemplate jdbc, NatTariffRuleMapper tariffMapper) {
         this.jdbc = jdbc;
+        this.tariffMapper = tariffMapper;
     }
 
     @GetMapping("/installations")
     public Result<List<Map<String, Object>>> installations() {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         try {
             return Result.ok(jdbc.queryForList(
                     "SELECT * FROM ent_cbam_installation WHERE org_id=? AND deleted=0 ORDER BY id DESC", orgId));
@@ -40,7 +45,7 @@ public class CbamController {
 
     @PostMapping("/installations")
     public Result<Map<String, Object>> saveInstallation(@RequestBody Map<String, Object> body) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         String code = str(body.get("installationCode"));
         if (code.isBlank()) {
             code = "INST-" + System.currentTimeMillis() % 1000000;
@@ -58,7 +63,7 @@ public class CbamController {
 
     @GetMapping("/declarations")
     public Result<List<Map<String, Object>>> declarations(@RequestParam(required = false) Integer year) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         try {
             if (year == null) {
                 return Result.ok(jdbc.queryForList(
@@ -85,7 +90,7 @@ public class CbamController {
 
     @PostMapping("/declarations")
     public Result<Map<String, Object>> declare(@RequestBody Map<String, Object> body) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         int year = num(body.get("periodYear")).intValue() == 0 ? 2026 : num(body.get("periodYear")).intValue();
         BigDecimal exportQty = num(body.get("exportQty"));
         BigDecimal direct = num(body.get("directEmission"));
@@ -95,6 +100,9 @@ public class CbamController {
         BigDecimal embedded = direct.add(includeIndirect ? indirect : BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
         BigDecimal allowance = CarbonMath.cbamFactor(year);
         BigDecimal price = euaPrice();
+        if (price == null) {
+            return Result.fail(500, "未配置有效 EUA 参考价");
+        }
 
         // 50 t 是“进口商年度累计”豁免线，不是单次申报线
         BigDecimal priorExport = BigDecimal.ZERO;
@@ -130,17 +138,17 @@ public class CbamController {
         return Result.ok(out);
     }
 
-    /** EUA 参考价：优先读 sys_config 的 cbam.eua.price，缺省 87.27 */
+    /** EUA 参考价：取关税规则表当前有效值；未配置时返回空，不使用固定参考价。 */
     private BigDecimal euaPrice() {
-        try {
-            String v = jdbc.queryForObject(
-                    "SELECT config_value FROM sys_config WHERE config_key='cbam.eua.price'", String.class);
-            if (v != null && !v.isBlank()) {
-                return new BigDecimal(v.trim());
+        List<NatTariffRule> rules = tariffMapper.selectList(new LambdaQueryWrapper<NatTariffRule>()
+                .eq(NatTariffRule::getStatus, "ACTIVE"));
+        BigDecimal price = null;
+        for (NatTariffRule rule : rules) {
+            if (rule.getTariffRate() != null && (price == null || rule.getTariffRate().compareTo(price) > 0)) {
+                price = rule.getTariffRate();
             }
-        } catch (Exception ignored) {
         }
-        return new BigDecimal("87.27");
+        return price;
     }
 
     private String str(Object v) {

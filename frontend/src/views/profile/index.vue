@@ -2,7 +2,7 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">个人信息</div>
-      <div class="sub">{{ user?.label }} · {{ user?.orgName }} ｜ 账号资料与登录安全</div>
+      <div class="sub">{{ roleLabel }} · {{ user?.orgName }} ｜ 账号资料与登录安全</div>
     </div>
 
     <div class="pf-grid">
@@ -18,10 +18,7 @@
             <div class="pf-id">
               <div class="pf-name">{{ user?.realName }}</div>
               <div class="pf-subline">
-                <span class="pf-title">{{ user?.title }}</span>
-                <el-tag round size="small" :color="(user?.color || '#00b581') + '1f'" :style="{ color: user?.color, borderColor: (user?.color || '#00b581') + '66' }">
-                  {{ user?.label }}
-                </el-tag>
+                <el-tag round size="small" type="success">{{ roleLabel }}</el-tag>
               </div>
             </div>
           </div>
@@ -29,7 +26,6 @@
           <div class="pf-rows">
             <div class="pf-row"><span>登录账号</span><b>{{ user?.username }}</b></div>
             <div class="pf-row"><span>所属单位</span><b>{{ user?.orgName }}</b></div>
-            <div class="pf-row"><span>岗位</span><b>{{ user?.title }}</b></div>
             <div class="pf-row"><span>数据范围</span><b>{{ scopeText }}</b></div>
             <div class="pf-row"><span>默认工作台</span><b>{{ homeText }}</b></div>
           </div>
@@ -48,14 +44,14 @@
           <div class="sec-row">
             <div class="sr-main">
               <div class="sr-name">登录密码</div>
-              <div class="sr-desc">建议每 90 天更换一次，修改后需重新登录</div>
+              <div class="sr-desc">当前环境请联系系统管理员重置密码</div>
             </div>
-            <el-button size="small" plain @click="pwdVisible = true">修改密码</el-button>
+            <el-button size="small" plain disabled>修改密码</el-button>
           </div>
           <div class="sec-row">
             <div class="sr-main">
               <div class="sr-name">当前登录</div>
-              <div class="sr-desc">本机 · 浏览器会话 · {{ loginTime }}</div>
+              <div class="sr-desc">本机 · 浏览器会话</div>
             </div>
             <el-tag size="small" type="success" round>在线</el-tag>
           </div>
@@ -71,28 +67,16 @@
       </div>
     </div>
 
-    <el-dialog v-model="pwdVisible" title="修改登录密码" width="460px">
-      <el-form label-width="90px">
-        <el-form-item label="原密码"><el-input v-model="pwd.old" type="password" show-password /></el-form-item>
-        <el-form-item label="新密码"><el-input v-model="pwd.next" type="password" show-password /></el-form-item>
-        <el-form-item label="确认新密码"><el-input v-model="pwd.confirm" type="password" show-password /></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="pwdVisible = false">取消</el-button>
-        <el-button type="primary" @click="onChangePwd">确认修改</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { ROLE_MENUS } from '@/config/menus'
-import type { RoleKey } from '@/utils/demo'
+import type { RoleKey } from '@/types/auth'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -100,36 +84,30 @@ const user = computed(() => auth.user)
 
 const initial = computed(() => (user.value?.realName || 'Q').slice(0, 1))
 const menus = computed(() => ROLE_MENUS[(auth.roleKey as RoleKey) || 'enterprise'] ?? [])
-
-const scopeMap: Record<string, string> = {
-  enterprise: '企业级 · 本企业全量数据',
-  gov: '省级 · 全省 2,384 家企业',
-  agency: '受委托范围 · 待复核数据包',
-  national: '国家级 · 全国汇总与终审',
-  admin: '全平台 · 运维与安全'
+const roleLabels: Record<RoleKey, string> = {
+  enterprise: '企业用户',
+  gov: '省厅监管',
+  agency: '核查机构',
+  national: '国家审批',
+  admin: '超级管理员'
 }
-const scopeText = computed(() => scopeMap[user.value?.key ?? ''] ?? '按角色授权')
+const roleLabel = computed(() => roleLabels[auth.roleKey as RoleKey] || '平台用户')
+const scopeMap: Record<string, string> = {
+  ALL: '全平台授权范围',
+  REGION: '省级授权范围',
+  ORG: '本机构授权范围'
+}
+const scopeText = computed(() => scopeMap[user.value?.dataScope || ''] || '按角色授权')
 const homeText = computed(() => {
   const m = menus.value.find((x) => x.path === user.value?.homePath)
   return m?.title ?? user.value?.homePath ?? '-'
 })
-const loginTime = computed(() => new Date().toLocaleString('zh-CN', { hour12: false }))
 
 async function onLogout() {
   await auth.logout()
   router.push('/login')
 }
 
-const pwdVisible = ref(false)
-const pwd = reactive({ old: '', next: '', confirm: '' })
-function onChangePwd() {
-  if (!pwd.old || !pwd.next || !pwd.confirm) return ElMessage.warning('请完整填写原密码与新密码')
-  if (pwd.next !== pwd.confirm) return ElMessage.warning('两次输入的新密码不一致')
-  if (pwd.next.length < 6) return ElMessage.warning('新密码至少 6 位')
-  pwdVisible.value = false
-  pwd.old = pwd.next = pwd.confirm = ''
-  ElMessage.success('密码修改已提交：下次登录使用新密码（演示环境不写库）')
-}
 </script>
 
 <style scoped lang="scss">

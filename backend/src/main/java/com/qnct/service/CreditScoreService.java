@@ -2,6 +2,7 @@ package com.qnct.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qnct.common.BizException;
 import com.qnct.entity.EntActivityData;
 import com.qnct.entity.EntRectifyIssue;
 import com.qnct.entity.FinCreditProfile;
@@ -27,7 +28,7 @@ import java.util.TreeMap;
 /**
  * 绿色金融：F7 企业低碳信誉分 + F8 预授信额度。
  * 正式评分直接读取活动数据（完整度/稳定性）、异常预警（历史合规）、整改闭环（履约），
- * 结果回写 fin_credit_profile 作为档案快照；数据不可用时回退演示参数。
+ * 结果回写 fin_credit_profile 作为档案快照；数据不足时拒绝生成评分。
  */
 @Slf4j
 @Service
@@ -78,23 +79,21 @@ public class CreditScoreService {
 
     /** 按企业实时数据评分（前端 finance 页使用） */
     public Map<String, Object> profileForOrg(Long orgId, long annualBase) {
-        List<EntActivityData> rows = new ArrayList<>();
-        try {
-            rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
-                    .eq(EntActivityData::getOrgId, orgId)
-                    .orderByDesc(EntActivityData::getPeriod)
-                    .last("limit 2000"));
-        } catch (Exception e) {
-            log.warn("信誉分读取活动数据失败，使用演示参数：{}", e.getMessage());
+        List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
+                .eq(EntActivityData::getOrgId, orgId)
+                .orderByDesc(EntActivityData::getPeriod)
+                .last("limit 2000"));
+        if (rows.isEmpty()) {
+            throw new BizException("数据不足，无法生成信誉分");
         }
 
-        int completeness = 92;
-        int timeliness = 88;
-        int stability = 81;
-        int compliance = 95;
-        int fulfillment = 95;
+        int completeness = 0;
+        int timeliness = 0;
+        int stability = 0;
+        int compliance = 0;
+        int fulfillment = 0;
 
-        if (!rows.isEmpty()) {
+        {
             List<String> periods = new ArrayList<>(rows.stream()
                     .map(EntActivityData::getPeriod)
                     .filter(p -> p != null && !p.isBlank())
@@ -109,7 +108,7 @@ public class CreditScoreService {
 
             long confirmed = rows.stream().filter(r -> "CONFIRMED".equals(r.getDataStatus())
                     || "VERIFIED".equals(r.getDataStatus())).count();
-            timeliness = rows.isEmpty() ? 88 : clamp((int) Math.round(confirmed * 100.0 / rows.size()), 40, 100);
+            timeliness = clamp((int) Math.round(confirmed * 100.0 / rows.size()), 40, 100);
 
             Map<String, BigDecimal> byPeriod = new TreeMap<>();
             for (EntActivityData r : rows) {
@@ -133,35 +132,25 @@ public class CreditScoreService {
                         changeCount++;
                     }
                 }
-                double avgChange = changeCount == 0 ? 0.15 : changeSum / changeCount;
+                if (changeCount == 0) {
+                    throw new BizException("可比核算期不足，无法计算稳定性");
+                }
+                double avgChange = changeSum / changeCount;
                 stability = clamp((int) Math.round(100 - avgChange * 120), 55, 100);
             } else {
-                stability = 82;
+                throw new BizException("至少需要两个核算期才能生成信誉分");
             }
         }
 
-        long openAlerts = -1;
-        long openIssues = -1;
-        long closedIssues = 0;
-        try {
-            openAlerts = alertMapper.selectCount(new LambdaQueryWrapper<GovAnomalyAlert>()
-                    .eq(GovAnomalyAlert::getOrgId, orgId)
-                    .eq(GovAnomalyAlert::getStatus, "PENDING"));
-        } catch (Exception ignored) {
-        }
-        try {
-            List<EntRectifyIssue> issues = issueMapper.selectList(new LambdaQueryWrapper<EntRectifyIssue>()
-                    .eq(EntRectifyIssue::getOrgId, orgId));
-            openIssues = issues.stream().filter(i -> !isClosed(i.getStatus())).count();
-            closedIssues = issues.stream().filter(i -> isClosed(i.getStatus())).count();
-        } catch (Exception ignored) {
-        }
-        if (openAlerts >= 0 || openIssues >= 0) {
-            compliance = clamp((int) Math.round(100
-                    - Math.max(0, openAlerts) * 7
-                    - Math.max(0, openIssues) * 5), 45, 100);
-        }
-        if (openIssues >= 0 && openIssues + closedIssues > 0) {
+        long openAlerts = alertMapper.selectCount(new LambdaQueryWrapper<GovAnomalyAlert>()
+                .eq(GovAnomalyAlert::getOrgId, orgId)
+                .eq(GovAnomalyAlert::getStatus, "PENDING"));
+        List<EntRectifyIssue> issues = issueMapper.selectList(new LambdaQueryWrapper<EntRectifyIssue>()
+                .eq(EntRectifyIssue::getOrgId, orgId));
+        long openIssues = issues.stream().filter(issue -> !isClosed(issue.getStatus())).count();
+        long closedIssues = issues.stream().filter(issue -> isClosed(issue.getStatus())).count();
+        compliance = clamp((int) Math.round(100 - openAlerts * 7 - openIssues * 5), 45, 100);
+        if (openIssues + closedIssues > 0) {
             fulfillment = clamp((int) Math.round(closedIssues * 100.0 / (openIssues + closedIssues)), 40, 100);
         }
 
@@ -184,13 +173,9 @@ public class CreditScoreService {
         radar.put("减排绩效", stability);
         radar.put("履约", fulfillment);
 
-        int applyCount = 0;
-        try {
-            Long c = passportMapper.selectCount(new LambdaQueryWrapper<com.qnct.entity.CarbonPassport>()
-                    .eq(com.qnct.entity.CarbonPassport::getOrgId, orgId));
-            applyCount = c == null ? 0 : c.intValue();
-        } catch (Exception ignored) {
-        }
+        Long passportCount = passportMapper.selectCount(new LambdaQueryWrapper<com.qnct.entity.CarbonPassport>()
+                .eq(com.qnct.entity.CarbonPassport::getOrgId, orgId));
+        int applyCount = passportCount == null ? 0 : passportCount.intValue();
 
         saveProfile(orgId, s, level, detail, baseQuota, creditQuota, rows.size(), applyCount);
 
