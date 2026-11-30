@@ -38,6 +38,7 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
                 .requestMatchers(
                         "/api/v1/auth/login",      // 仅登录公开；/auth/me、/logout 必须鉴权
+                        "/api/v1/auth/register/**", // 企业/核查机构注册申请与进度查询（免登录）
                         "/api/v1/public/**",        // 扫码验真（免登录）
                         "/actuator/health",
                         "/error"

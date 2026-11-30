@@ -75,6 +75,12 @@
           </el-button>
         </el-form>
 
+        <div class="register-entry">
+          <span>还没有账号？</span>
+          <a @click.prevent="router.push('/register')">企业 / 核查机构注册申请</a>
+          <span class="re-tip">（省级 / 国家级账号由平台统一开通，不开放注册）</span>
+        </div>
+
         <el-divider class="quick-divider"><span>演示账号 · 一键进入</span></el-divider>
 
         <div class="quick-grid">
@@ -475,6 +481,18 @@ onBeforeUnmount(() => {
   box-shadow: 0 10px 28px rgba(0, 190, 150, 0.35);
   transition: all 0.25s ease;
   &:hover { box-shadow: 0 14px 34px rgba(0, 200, 160, 0.5); transform: translateY(-1px); }
+}
+.register-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: #6f87a5;
+  a { color: #4ce6b8; cursor: pointer; }
+  .re-tip { font-size: 11px; color: #4d6583; width: 100%; text-align: center; margin-top: 2px; }
 }
 .quick-divider { margin: 20px 0 14px; :deep(.el-divider__text) { font-size: 11px; color: #5f7695; letter-spacing: 1px; background: #0a1a2e; border-radius: 10px; } }
 .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

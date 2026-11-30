@@ -34,6 +34,7 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
     { path: '/gov/dashboard', title: '监管工作台', titleEn: 'Supervision', icon: 'Monitor' },
     { path: '/gov/big-screen', title: '态势感知大屏', titleEn: 'Big Screen', icon: 'DataBoard', fullscreen: true },
     { path: '/gov/review', title: '智能初审台', titleEn: 'Smart Review', icon: 'Warning' },
+    { path: '/gov/register', title: '注册审批', titleEn: 'Registration Review', icon: 'UserFilled' },
     { path: '/gov/dispatch', title: '核查派单', titleEn: 'Inspection Dispatch', icon: 'Position' },
     { path: '/gov/verification', title: '核查工作台', titleEn: 'Verification Workbench', icon: 'DocumentChecked' },
     { path: '/gov/factors', title: '因子库管理', titleEn: 'Factor Library', icon: 'Collection' },
@@ -46,6 +47,7 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
   ],
   national: [
     { path: '/national/issuance', title: '终审与发证中心', titleEn: 'Final Review & Issuing', icon: 'Medal' },
+    { path: '/national/register', title: '注册终审', titleEn: 'Registration Final Review', icon: 'UserFilled' },
     { path: '/national/monitor', title: '跨国互认监控', titleEn: 'Mutual Recognition', icon: 'Connection' },
     { path: '/national/forecast', title: '宏观预测驾驶舱', titleEn: 'Forecast Cockpit', icon: 'TrendCharts' },
     { path: '/national/tariff', title: '国际关税预警', titleEn: 'Carbon Tariff Alert', icon: 'Warning' },
