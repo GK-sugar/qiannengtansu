@@ -18,6 +18,13 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/login/index.vue'),
     meta: { public: true, title: '登录 · 黔能碳溯' }
   },
+  // 公开注册页：企业 / 核查机构申请须省级初审 + 国家终审（省/国家级账号不开放注册）
+  {
+    path: '/register',
+    name: 'Register',
+    component: () => import('@/views/register/index.vue'),
+    meta: { public: true, title: '机构注册 · 黔能碳溯' }
+  },
   // 公开验真页（扫码 /verify/:token 免登录进入）
   {
     path: '/verify/:token',
@@ -63,6 +70,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: 'dashboard', name: 'GovDashboard', component: () => import('@/views/gov/dashboard/index.vue'), meta: { title: '监管工作台' } },
       { path: 'review', name: 'GovReview', component: () => import('@/views/gov/review/index.vue'), meta: { title: '智能初审台' } },
+      { path: 'register', name: 'GovRegister', component: () => import('@/views/gov/register/index.vue'), meta: { title: '注册审批' } },
       { path: 'dispatch', name: 'GovDispatch', component: () => import('@/views/gov/dispatch/index.vue'), meta: { title: '核查派单' } },
       { path: 'verification', name: 'GovVerification', component: () => import('@/views/gov/verification/index.vue'), meta: { title: '核查工作台' } },
       { path: 'factors', name: 'GovFactors', component: () => import('@/views/gov/factors/index.vue'), meta: { title: '因子库管理' } },
@@ -96,6 +104,7 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['national'] },
     children: [
       { path: 'issuance', name: 'NatIssuance', component: () => import('@/views/national/issuance/index.vue'), meta: { title: '终审与发证中心' } },
+      { path: 'register', name: 'NatRegister', component: () => import('@/views/national/register/index.vue'), meta: { title: '注册终审' } },
       { path: 'monitor', name: 'NatMonitor', component: () => import('@/views/national/monitor/index.vue'), meta: { title: '跨国互认监控' } },
       { path: 'forecast', name: 'NatForecast', component: () => import('@/views/national/forecast/index.vue'), meta: { title: '宏观预测驾驶舱' } },
       { path: 'tariff', name: 'NatTariff', component: () => import('@/views/national/tariff/index.vue'), meta: { title: '国际关税预警' } },
