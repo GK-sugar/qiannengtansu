@@ -58,7 +58,7 @@ public class FileController {
         if (toChain) {
             var block = hashChain.append(bizType.toUpperCase(), bizId, name,
                     Map.of("fileId", stored.id(), "fileName", name, "sha256", stored.sha256(), "size", stored.size()),
-                    SecurityUtils.userId(2L));
+                    SecurityUtils.userId());
             m.put("blockSeq", block.getBlockSeq());
             m.put("chainHash", block.getDataHash());
         }
@@ -77,7 +77,7 @@ public class FileController {
         byte[] bytes = files.read(meta);
         String name = String.valueOf(meta.get("file_name"));
         String cd = org.springframework.http.ContentDisposition.attachment()
-                .filename(name, java.nio.charset.StandardCharsets.UTF_8).toString();
+                .filename(name, java.nio.charset.StandardCharsets.UTF_8).build().toString();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, cd)
                 .contentType(guessType(name))

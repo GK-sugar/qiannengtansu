@@ -2,8 +2,11 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">供应链协同</div>
-      <div class="sub">登记上游供应商资质与合同，附件归集上传，参与排放边界联动（范围三）与协同减排</div>
+      <div class="sub">登记上游供应商资质与联系信息，查看后端返回的关联物料流转</div>
     </div>
+
+    <el-alert v-if="loadError" class="error-alert" type="error" :closable="false" show-icon
+      :title="loadError" />
 
     <div class="page-card">
       <div class="page-card-title">
@@ -29,12 +32,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="cert" label="信用代码 / 资质" min-width="180">
-          <template #default="{ row }">
-            <div class="sup-name">{{ row.cert }}</div>
-            <div class="sup-dim">附件由平台哈希归档</div>
-          </template>
-        </el-table-column>
+        <el-table-column prop="cert" label="信用代码 / 资质" min-width="180" />
         <el-table-column label="联系人" width="130">
           <template #default="{ row }">
             <div class="sup-name">{{ row.contactName || '—' }}</div>
@@ -53,6 +51,11 @@
             <el-button link type="warning" size="small" @click="onWarn(row)">资质提醒</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <EmptyState :type="keyword || statusFilter ? 'search' : 'default'"
+            :title="keyword || statusFilter ? '未找到匹配伙伴' : '暂无伙伴档案'"
+            :desc="keyword || statusFilter ? '请调整搜索关键词或状态筛选' : '登记供应链伙伴后，档案将在这里展示'" />
+        </template>
       </el-table>
     </div>
 
@@ -70,13 +73,9 @@
         <el-form-item label="联系人"><el-input v-model="newSup.contactName" /></el-form-item>
         <el-form-item label="联系电话"><el-input v-model="newSup.contactPhone" /></el-form-item>
         <el-form-item label="所在地"><el-input v-model="newSup.region" placeholder="如：贵州贵阳" /></el-form-item>
-        <el-form-item label="合同附件">
-          <el-upload drag action="#" :auto-upload="false" :limit="1">
-            <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-            <div class="el-upload__text">拖拽合同扫描件到此处（归档后记录 SHA-256）</div>
-          </el-upload>
-        </el-form-item>
       </el-form>
+      <el-alert class="form-note" type="info" :closable="false" show-icon
+        title="当前接口仅支持伙伴档案登记，附件上传与哈希归档尚未接入。" />
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="onAdd">登记入库</el-button>
@@ -110,10 +109,10 @@
           <el-table-column label="分配排放(tCO₂e)" min-width="120" align="right">
             <template #default="{ row }">{{ row.allocatedEmission ?? '—' }}</template>
           </el-table-column>
+          <template #empty>
+            <EmptyState title="暂无关联物料流转" desc="后端暂未返回该伙伴的流转记录" />
+          </template>
         </el-table>
-        <el-empty v-if="!detailFlows.length" description="暂无关联物料流转" :image-size="60" />
-
-        <div class="detail-note">附件归档：上传文件将记录 SHA-256 哈希并随档案归档</div>
       </template>
       <template #footer><el-button type="primary" @click="detailVisible = false">关闭</el-button></template>
     </el-dialog>
@@ -123,8 +122,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Plus, Search, UploadFilled } from '@element-plus/icons-vue'
+import { Plus, Search } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import EmptyState from '@/components/EmptyState.vue'
 
 interface Supplier {
   id?: number
@@ -141,7 +141,9 @@ interface Supplier {
   statusCode?: string
   color: string
 }
+
 interface Flow {
+  id?: number
   partnerId?: number
   partner?: string
   material: string
@@ -153,69 +155,78 @@ interface Flow {
 }
 
 const palette = ['#00b581', '#00d1ff', '#a06bff', '#4da3ff', '#f59e0b']
-const demoList: Omit<Supplier, 'color'>[] = [
-  { name: '贵州盘江供应链有限公司', type: '供应商', scope: '原煤', region: '六盘水', cert: '91520000MA6XXXX001', status: '合作中' },
-  { name: '南方电网贵州分公司', type: '供应商', scope: '电力', region: '贵阳', cert: '电力业务许可证', status: '合作中' },
-  { name: '贵州公路运输集团', type: '供应商', scope: '公路运输', region: '贵阳', cert: '道路运输许可证', status: '合作中' }
-]
-
 const loading = ref(false)
 const submitting = ref(false)
+const loadError = ref('')
 const keyword = ref('')
 const statusFilter = ref('')
 const editVisible = ref(false)
-const list = ref<Supplier[]>(demoList.map((r, i) => ({ ...r, color: palette[i % palette.length] })))
+const list = ref<Supplier[]>([])
 const flows = ref<Flow[]>([])
 
 const newSup = reactive({ name: '', partnerType: 'SUPPLIER', scope: '', cert: '', contactName: '', contactPhone: '', region: '' })
 
 function normalize(rows: any[]): Supplier[] {
-  return rows.map((r, i) => ({
-    ...r,
-    type: r.type || (r.partnerType === 'CUSTOMER' ? '客户' : '供应商'),
-    cert: r.creditCode || r.cert || '未登记',
-    scope: r.scope || '未登记',
-    status: r.status || (r.statusCode === 'ENABLED' ? '合作中' : '停用'),
-    color: palette[i % palette.length]
+  return rows.map((row, index) => ({
+    ...row,
+    type: row.type || (row.partnerType === 'CUSTOMER' ? '客户' : '供应商'),
+    cert: row.creditCode || row.cert || '—',
+    scope: row.scope || '—',
+    status: row.status || (row.statusCode === 'ENABLED' ? '合作中' : '停用'),
+    color: palette[index % palette.length]
   }))
 }
 
 async function loadSuppliers() {
   loading.value = true
   try {
-    const r: any = await request.get('/v1/enterprise/supply/suppliers')
-    if (r?.code === 0 && Array.isArray(r.data) && r.data.length) list.value = normalize(r.data)
-  } catch { /* 接口不可用时保留演示数据 */ }
-  finally { loading.value = false }
+    const response: any = await request.get('/v1/enterprise/supply/suppliers')
+    const rows: any[] = Array.isArray(response?.data) ? response.data : []
+    // 后端演示降级记录没有持久化 id，不作为真实伙伴档案展示。
+    list.value = normalize(rows.filter((row) => row.id != null))
+  } catch (error: any) {
+    list.value = []
+    loadError.value = '伙伴档案加载失败：' + (error?.message || '请稍后重试')
+  } finally {
+    loading.value = false
+  }
 }
 
 async function loadFlows() {
   try {
-    const r: any = await request.get('/v1/enterprise/supply/flows')
-    if (r?.code === 0 && Array.isArray(r.data)) flows.value = r.data
-  } catch { /* 保留空列表 */ }
+    const response: any = await request.get('/v1/enterprise/supply/flows')
+    const rows: Flow[] = Array.isArray(response?.data) ? response.data : []
+    flows.value = rows.filter((row) => row.id != null)
+  } catch (error: any) {
+    flows.value = []
+    loadError.value = '物料流转加载失败：' + (error?.message || '请稍后重试')
+  }
 }
 
 const filtered = computed(() =>
   list.value.filter(
-    (r) =>
-      (!keyword.value || r.name.includes(keyword.value) || r.cert.includes(keyword.value)) &&
-      (!statusFilter.value || r.status === statusFilter.value)
+    (row) =>
+      (!keyword.value || row.name.includes(keyword.value) || row.cert.includes(keyword.value)) &&
+      (!statusFilter.value || row.status === statusFilter.value)
   )
 )
 
 function openAdd() {
   editVisible.value = true
 }
+
 function resetForm() {
   Object.assign(newSup, { name: '', partnerType: 'SUPPLIER', scope: '', cert: '', contactName: '', contactPhone: '', region: '' })
 }
 
 async function onAdd() {
-  if (!newSup.name.trim()) { ElMessage.warning('请填写伙伴名称'); return }
+  if (!newSup.name.trim()) {
+    ElMessage.warning('请填写伙伴名称')
+    return
+  }
   submitting.value = true
   try {
-    const r: any = await request.post('/v1/enterprise/supply/suppliers', {
+    const response: any = await request.post('/v1/enterprise/supply/suppliers', {
       name: newSup.name.trim(),
       partnerType: newSup.partnerType,
       scope: newSup.scope.trim(),
@@ -224,52 +235,62 @@ async function onAdd() {
       contactPhone: newSup.contactPhone.trim(),
       region: newSup.region.trim()
     })
-    if (r?.code === 0) {
-      ElMessage.success('伙伴「' + newSup.name + '」已登记入库')
-      editVisible.value = false
-      await Promise.all([loadSuppliers(), loadFlows()])
-    } else {
-      ElMessage.error(r?.message || '登记失败')
+    if (!response?.data?.saved || response.data.id == null) {
+      throw new Error('后端未返回已持久化的伙伴档案')
     }
-  } catch { ElMessage.error('登记失败，请稍后重试') }
-  finally { submitting.value = false }
+    ElMessage.success('伙伴「' + newSup.name + '」已登记入库')
+    editVisible.value = false
+    await Promise.all([loadSuppliers(), loadFlows()])
+  } catch (error: any) {
+    ElMessage.error('登记失败：' + (error?.message || '请稍后重试'))
+  } finally {
+    submitting.value = false
+  }
 }
 
 async function onWarn(row: Supplier) {
   try {
-    const r: any = await request.post('/v1/enterprise/supply/tasks', {
+    const response: any = await request.post('/v1/enterprise/supply/tasks', {
       partnerId: row.id,
       taskType: 'DATA_COLLECT',
       title: '资质更新提醒：' + row.name,
       content: '请更新资质证照、合同附件与本期物料流转数据。'
     })
-    if (r?.code === 0) ElMessage.warning(`${row.name} 已生成资质更新协同任务`)
-  } catch { ElMessage.error('协同任务创建失败') }
+    if (!response?.data?.saved || response.data.id == null) {
+      throw new Error('后端未返回已持久化的协同任务')
+    }
+    ElMessage.warning(`${row.name} 已生成资质更新协同任务`)
+  } catch (error: any) {
+    ElMessage.error('协同任务创建失败：' + (error?.message || '请稍后重试'))
+  }
 }
 
-/* 伙伴档案详情 */
 const detailVisible = ref(false)
 const detailRow = ref<Supplier | null>(null)
 const detailFlows = computed(() => {
-  const pid = detailRow.value?.id
-  return pid ? flows.value.filter((f) => f.partnerId === pid) : []
+  const partnerId = detailRow.value?.id
+  return partnerId ? flows.value.filter((flow) => flow.partnerId === partnerId) : []
 })
+
 function onDetail(row: Supplier) {
   detailRow.value = row
   detailVisible.value = true
 }
 
 onMounted(async () => {
+  loadError.value = ''
   await Promise.all([loadSuppliers(), loadFlows()])
 })
 </script>
 
 <style scoped lang="scss">
+.error-alert { margin-bottom: 16px; }
+.form-note { margin-top: 8px; }
 .toolbar { display: flex; gap: 10px; }
 .sup-cell { display: flex; align-items: center; gap: 10px; }
 .sup-avatar { width: 34px; height: 34px; border-radius: 9px; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; }
 .sup-name { font-size: 13px; color: var(--qn-text); }
 .sup-dim { font-size: 11.5px; color: var(--qn-text-3); margin-top: 1px; }
 .flow-title { margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: var(--qn-text-2); }
-.detail-note { margin-top: 14px; font-size: 11.5px; color: var(--qn-text-3); }
+@media (max-width: 1100px) { .toolbar { flex-wrap: wrap; } }
 </style>

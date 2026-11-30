@@ -1,4 +1,4 @@
-import type { RoleKey } from '@/utils/demo'
+import type { RoleKey } from '@/types/auth'
 import { locale } from '@/utils/i18n'
 
 export interface MenuItem {

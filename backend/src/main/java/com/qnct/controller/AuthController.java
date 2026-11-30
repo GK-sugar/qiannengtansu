@@ -9,14 +9,15 @@ import com.qnct.security.JwtUtil;
 import com.qnct.security.LoginUser;
 import com.qnct.security.UserDetailsServiceImpl;
 import jakarta.validation.Valid;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.Map;
 
-/**
- * 认证：登录/登出/当前用户（验证码留接口，演示模式后端固定四位码）
- */
+/** 认证：登录/登出/当前用户。 */
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
@@ -31,24 +32,24 @@ public class AuthController {
 
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
-        LoginUser u;
+        LoginUser user;
         try {
-            u = (LoginUser) users.loadUserByUsername(req.username());
-        } catch (Exception e) {
+            user = users.authenticate(req.username(), req.password());
+        } catch (BadCredentialsException | UsernameNotFoundException e) {
+            // 仅账号、账户状态或密码认证失败转 401；数据库等系统异常必须原样冒泡。
             throw new BizException(401, "账号或密码错误");
         }
-        if (!users.checkPassword(req.username(), req.password())) {
-            throw new BizException(401, "账号或密码错误");
-        }
-        String token = jwtUtil.issue(u.getId(), u.getUsername(), Map.of(
-                "realName", u.getRealName(),
-                "roleKey", u.getRoleKey(),
-                "orgId", u.getOrgId(),
-                "orgName", u.getOrgName(),
-                "authority", u.getAuthority(),
-                "dataScope", u.getDataScope()));
-        UserInfoDto info = new UserInfoDto(u.getId(), u.getUsername(), u.getRealName(), u.getRoleKey(),
-                u.getOrgId(), u.getOrgName(), u.getDataScope(), homePath(u.getRoleKey()));
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("realName", user.getRealName());
+        claims.put("roleKey", user.getRoleKey());
+        claims.put("orgId", user.getOrgId());
+        claims.put("orgName", user.getOrgName());
+        claims.put("authority", user.getAuthority());
+        claims.put("dataScope", user.getDataScope());
+        String token = jwtUtil.issue(user.getId(), user.getUsername(), claims);
+        UserInfoDto info = new UserInfoDto(user.getId(), user.getUsername(), user.getRealName(),
+                user.getRoleKey(), user.getOrgId(), user.getOrgName(), user.getDataScope(),
+                homePath(user.getRoleKey()));
         return Result.ok(new LoginResponse(token, info));
     }
 
@@ -64,17 +65,17 @@ public class AuthController {
 
     @GetMapping("/me")
     public Result<UserInfoDto> me(Authentication auth) {
-        // 防御：未携带有效令牌时 auth 为 null，避免空指针泄露到客户端
-        if (auth == null || !(auth.getPrincipal() instanceof LoginUser u)) {
+        if (auth == null || !(auth.getPrincipal() instanceof LoginUser user)) {
             return Result.fail(401, "未登录或Token已过期");
         }
-        return Result.ok(new UserInfoDto(u.getId(), u.getUsername(), u.getRealName(), u.getRoleKey(),
-                u.getOrgId(), u.getOrgName(), u.getDataScope(), homePath(u.getRoleKey())));
+        return Result.ok(new UserInfoDto(user.getId(), user.getUsername(), user.getRealName(),
+                user.getRoleKey(), user.getOrgId(), user.getOrgName(), user.getDataScope(),
+                homePath(user.getRoleKey())));
     }
 
     @PostMapping("/logout")
     public Result<Void> logout() {
-        // 无状态 JWT：删除本地 Token 即登出；生产可加 Redis 黑名单
+        // 无状态 JWT：删除本地 Token 即登出；生产可加 Redis 黑名单。
         return Result.ok();
     }
 }

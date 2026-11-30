@@ -2,7 +2,7 @@
 
 前后端分离的碳足迹「双轨合规 + 多级溯源」智能系统，覆盖 **碳数据采集 → 智能核算 → 区块链式哈希验真 → 电子护照 → 绿色金融** 全链路，面向贵州省重点产业（煤矿 / 新能源材料工厂），按 **企业端 / 省生态环境厅端 / 第三方核查机构端 / 国家级审批部门端 / 超级管理员端** 五端隔离，数据按国家 / 省 / 市 / 企业四级权限管控。
 
-> 项目需求指定技术栈为 Spring Boot 3 + JDK 17（单体）与 Vue 3 + Vite + Element Plus + ECharts + Pinia + qrcode.vue（仅 Web 端，不做小程序）；本项目**严格按需求技术栈实现**，为适配两周极速开发周期采用极简单机部署，不引入微服务。任何外部能力（大模型 / 视觉 / 地图 / OSS）未配 Key 时**自动降级本地实现**，零 Key 也能预览全站。
+> 项目需求指定技术栈为 Spring Boot 3 + JDK 17（单体）与 Vue 3 + Vite + Element Plus + ECharts + Pinia + qrcode.vue（仅 Web 端，不做小程序）；本项目**严格按需求技术栈实现**，为适配两周极速开发周期采用极简单机部署，不引入微服务。数据库认证与业务查询不使用演示数据兜底；大模型 / 视觉 / 地图 / OSS 等外部能力的 demo-only 降级仍保留。
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - 配套文档：《黔能碳溯_功能清单与需求分析.pdf》（全量功能 + 需求分析，v1.2）、《黔能碳溯_剩余问题与风险清单.pdf》（剩余问题与风险）
@@ -29,7 +29,7 @@
 | 后端框架 | Spring Boot | 3.3.5 | 单体应用，一个进程一个端口（8082） |
 | Web / 校验 / SSE | Spring MVC + Validation | 随 Boot | REST 接口、DTO 校验、AI 流式回答 |
 | ORM | MyBatis-Plus | 3.5.7 | 单表零 SQL + 分页插件，两周出活最快 |
-| 数据库 | MySQL（connector-j 随 Boot） | 8.0 | 库名 `qnct`，字符集 `utf8mb4` |
+| 数据库 | MySQL（connector-j 随 Boot） | 8.0 | 生产库 `qnct` / 演示库 `qnct_demo`，字符集 `utf8mb4` |
 | 缓存 | Redis（spring-data-redis） | 7（可选） | 验证码 / Token / 字典缓存，未启动自动降级 |
 | 鉴权 | Spring Security + JWT（JJWT） | 0.12.6 | 无状态令牌 + URL 级角色隔离 |
 | 密码加密 | BCrypt | 随 Security | `sys_user` 密码哈希 |
@@ -73,7 +73,7 @@
 │        └─ assets/seal/            签章素材
 ├─ frontend/                        Vue 3 + Vite + TS 前端（端口 5175）
 │  ├─ package.json  vite.config.ts  /api 代理到 8082
-│  ├─ .env.development / .env.production   VITE_USE_MOCK / VITE_AMAP_JS_KEY
+│  ├─ .env.development / .env.production   VITE_API_BASE_URL / VITE_AMAP_JS_KEY
 │  └─ src/
 │     ├─ views/                     43 个页面（企业 15 + 省厅 9 + 核查 3 + 国家 6 + 超管 5 + 公共/通用 5）
 │     ├─ components/ layout/        StatCard / EmptyState / 主布局
@@ -92,7 +92,7 @@
 
 JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 7（可选）· 端口 8082（后端）/ 5175（前端）
 
-> MySQL / Redis 未启动时后端业务自动降级为演示数据，不影响看界面；外部 AI / 地图 / OSS 未配 Key 时同样自动降级。
+> MySQL 不可用时认证和业务查询直接失败，不再返回演示账号或假数据；外部 AI / 地图 / OSS 未配 Key 时仅影响对应 demo-only 能力。
 
 ## 快速开始
 
@@ -109,7 +109,7 @@ Get-Content -Raw -Encoding UTF8 sql\patch_2026-11-30_register.sql | mysql -uroot
 
 `init.sql` 建 `qnct` 库、59 张表并写入基础演示数据；后四个脚本补齐增量字段、6 张新表、瓦斯/CBAM/碳账户/足迹/核查演示数据与注册申请表。**不建库也能启动**，旧模块走演示数据兜底；新模块缺少上述表时会返回空数据，需先执行补丁。
 
-### 2. 配置密钥（可选，不填走降级）
+### 2. 配置密钥（外部能力可选，数据库配置必填）
 
 ```bash
 # 后端真实密钥：复制模板为 backend/.env（已被 .gitignore 忽略，不要提交）
@@ -117,7 +117,7 @@ cp deploy/.env.example backend/.env
 # 按需回填 DASHSCOPE_API_KEY / AMAP_WEB_KEY / OSS_* 等
 ```
 
-- 本机数据库密码写在 `backend/src/main/resources/application-local.yml`（已被 Git 忽略），或用环境变量 `MYSQL_PASSWORD` 注入。
+- 本机数据库配置集中在 `backend/.env`（已被 Git 忽略）；部署时可用进程环境变量覆盖。
 - 前端高德 JS Key 在 `frontend/.env.development` 的 `VITE_AMAP_JS_KEY`（浏览器公开 Key，可入库；建议在控制台配域名白名单）。
 - 所有填 Key 位置均带中文注释 `【此处需填入API Key】`，全局搜索即定位。
 
@@ -319,7 +319,7 @@ docker compose --env-file .env up -d --build
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：MySQL 未启动属预期降级，启动 MySQL 并导入 `sql/init.sql` 后自动切换真实数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接及 `schema.sql/base-data.sql` 是否已导入；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。旧模型 `qwen-vl-plus` 已下线，视觉统一用 `qwen3-vl-plus`。
 - **物流地图白屏**：已修复——Canvas 先绘保底，高德脚本加载 + 底图 `complete` 双重门控成功后才升级真实底图，失败自动回退 Canvas 并提示，绝不白屏。
-- **化验单入库后跳登录**：已修复——演示模式后端在线时优先真实登录拿 JWT，401 跳登录排除 `/auth/login`，识别/入库接口正确解包 `{code,msg,data}`。
+- **化验单入库后跳登录**：快捷登录使用真实 JWT；401 跳登录排除 `/auth/login`，识别/入库接口正确解包 `{code,msg,data}`。

@@ -1,12 +1,17 @@
 package com.qnct.security;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.qnct.common.Constants;
+import com.qnct.entity.SysOrg;
+import com.qnct.entity.SysRole;
 import com.qnct.entity.SysUser;
+import com.qnct.entity.SysUserRole;
+import com.qnct.mapper.SysOrgMapper;
+import com.qnct.mapper.SysRoleMapper;
 import com.qnct.mapper.SysUserMapper;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.qnct.mapper.SysUserRoleMapper;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -15,193 +20,155 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Objects;
 
 /**
- * 用户认证：优先 sys_user + BCrypt；仅开发/演示 profile 允许降级到内置演示口令。
- *   superadmin/admin888 · gov/gov888 · agency/agency888 · enterprise/ent888 · national/nat888
+ * 数据库认证：用户、角色和组织必须存在且启用，密码统一使用 Spring Security BCrypt。
+ * 数据访问异常原样向上抛出，不能降级为演示账号或伪装成认证失败。
  */
-@Slf4j
 @Service
 public class UserDetailsServiceImpl implements UserDetailsService {
 
+    private static final String ENABLED = "ENABLED";
+
+    /** 多角色优先级固定为：超管 > 国家 > 省厅 > 核查机构 > 企业。 */
+    private static final List<RoleMapping> ROLE_MAPPINGS = List.of(
+            new RoleMapping(0, "SUPER_ADMIN", Constants.ROLE_ADMIN, Constants.AUTH_ADMIN),
+            new RoleMapping(1, "NATIONAL_REVIEWER", Constants.ROLE_NATIONAL, Constants.AUTH_NATIONAL),
+            new RoleMapping(2, "GOV_ADMIN", Constants.ROLE_GOV, Constants.AUTH_GOV),
+            new RoleMapping(3, "GOV_REVIEWER", Constants.ROLE_GOV, Constants.AUTH_GOV),
+            new RoleMapping(4, "GOV_INSPECTOR", Constants.ROLE_GOV, Constants.AUTH_GOV),
+            new RoleMapping(5, "AGENCY_REVIEWER", Constants.ROLE_AGENCY, Constants.AUTH_AGENCY),
+            new RoleMapping(6, "ENT_ADMIN", Constants.ROLE_ENTERPRISE, Constants.AUTH_ENTERPRISE),
+            new RoleMapping(7, "ENT_USER", Constants.ROLE_ENTERPRISE, Constants.AUTH_ENTERPRISE));
+
     private final SysUserMapper userMapper;
+    private final SysUserRoleMapper userRoleMapper;
+    private final SysRoleMapper roleMapper;
+    private final SysOrgMapper orgMapper;
     private final PasswordEncoder passwordEncoder;
-    private final JdbcTemplate jdbc;
-    private final boolean demoFallback;
 
-    private static final Map<String, LoginUser> DEMO = new HashMap<>();
-
-    static {
-        put(1L, "superadmin", "系统管理员", Constants.ROLE_ADMIN, Constants.AUTH_ADMIN,
-                0L, "黔能碳溯平台", "ALL");
-        put(2L, "gov", "李处长", Constants.ROLE_GOV, Constants.AUTH_GOV,
-                1L, "贵州省生态环境厅", "REGION");
-        put(3L, "agency", "陈主任", Constants.ROLE_AGENCY, Constants.AUTH_AGENCY,
-                2L, "中环低碳国际核查中心", "ORG");
-        put(4L, "enterprise", "王总", Constants.ROLE_ENTERPRISE, Constants.AUTH_ENTERPRISE,
-                1001L, "贵州黔能矿业有限责任公司", "ORG");
-        put(5L, "gov2", "张副处", Constants.ROLE_GOV, Constants.AUTH_GOV,
-                1L, "贵州省生态环境厅", "REGION");
-        put(6L, "ent2", "赵厂", Constants.ROLE_ENTERPRISE, Constants.AUTH_ENTERPRISE,
-                1002L, "贵州中伟新能源材料有限公司", "ORG");
-        put(7L, "national", "周司长", Constants.ROLE_NATIONAL, Constants.AUTH_NATIONAL,
-                999L, "国家应对气候变化战略中心", "ALL");
-    }
-
-    private static void put(Long id, String username, String realName, String roleKey,
-                            String authority, Long orgId, String orgName, String dataScope) {
-        DEMO.put(username, new LoginUser(id, username, realName, roleKey, orgId, orgName, authority, dataScope));
-    }
-
-    public UserDetailsServiceImpl(SysUserMapper userMapper, PasswordEncoder passwordEncoder,
-                                  JdbcTemplate jdbc,
-                                  @Value("${app.auth.demo-fallback:false}") boolean demoFallback) {
+    public UserDetailsServiceImpl(SysUserMapper userMapper, SysUserRoleMapper userRoleMapper,
+                                  SysRoleMapper roleMapper, SysOrgMapper orgMapper,
+                                  PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
+        this.userRoleMapper = userRoleMapper;
+        this.roleMapper = roleMapper;
+        this.orgMapper = orgMapper;
         this.passwordEncoder = passwordEncoder;
-        this.jdbc = jdbc;
-        this.demoFallback = demoFallback;
     }
 
     @Override
-    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        SysUser db = findDbUser(username);
-        if (db != null) {
-            return toLoginUser(db);
-        }
-        LoginUser demo = DEMO.get(username);
-        if (demoFallback && demo != null) {
-            return demo;
-        }
-        throw new UsernameNotFoundException("用户不存在或已停用：" + username);
+    public UserDetails loadUserByUsername(String username) {
+        return toLoginUser(requireEnabledUser(username));
     }
 
-    /** 管理员重置密码：正式环境直接更新 sys_user 的 BCrypt 哈希 */
-    public void resetPassword(String username, String raw) {
-        SysUser db = findDbUser(username);
-        if (db != null) {
-            db.setPassword(passwordEncoder.encode(raw));
-            db.setUpdateTime(LocalDateTime.now());
-            if (userMapper.updateById(db) <= 0) {
-                throw new IllegalStateException("密码更新失败");
-            }
-            PWD_OVERRIDES.remove(username);
-            return;
+    /** 登录入口：只有数据库 BCrypt 校验通过才返回 JWT 所需用户信息。 */
+    public LoginUser authenticate(String username, String rawPassword) {
+        SysUser user = requireEnabledUser(username);
+        if (rawPassword == null || user.getPassword() == null
+                || !passwordEncoder.matches(rawPassword, user.getPassword())) {
+            throw invalidCredentials();
         }
-        if (demoFallback && DEMO.containsKey(username)) {
-            PWD_OVERRIDES.put(username, raw);
-            return;
-        }
-        throw new UsernameNotFoundException("用户不存在：" + username);
+        return toLoginUser(user);
     }
 
-    /** 密码校验：sys_user BCrypt 优先；仅开发演示模式允许内置口令兜底 */
-    public boolean checkPassword(String username, String raw) {
-        SysUser db = findDbUser(username);
-        if (db != null) {
-            String hash = db.getPassword();
-            if (hash != null && hash.startsWith("$2")) {
-                try {
-                    return passwordEncoder.matches(raw, hash);
-                } catch (Exception e) {
-                    log.warn("密码哈希校验失败：{}", e.getMessage());
-                    return false;
+    /** 管理员重置密码：编码后只更新 sys_user 的密码和更新时间。 */
+    public void resetPassword(String username, String rawPassword) {
+        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, username));
+        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+            throw new UsernameNotFoundException("用户不存在：" + username);
+        }
+        String encoded = passwordEncoder.encode(rawPassword);
+        int updated = userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getId, user.getId())
+                .set(SysUser::getPassword, encoded)
+                .set(SysUser::getUpdateTime, LocalDateTime.now()));
+        if (updated == 0) {
+            throw new UsernameNotFoundException("用户不存在：" + username);
+        }
+    }
+
+    private SysUser requireEnabledUser(String username) {
+        if (username == null || username.isBlank()) {
+            throw invalidCredentials();
+        }
+        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, username));
+        if (user == null || user.getId() == null || Integer.valueOf(1).equals(user.getDeleted())
+                || !ENABLED.equals(user.getStatus())) {
+            throw invalidCredentials();
+        }
+        return user;
+    }
+
+    private LoginUser toLoginUser(SysUser user) {
+        List<SysUserRole> links = userRoleMapper.selectList(new LambdaQueryWrapper<SysUserRole>()
+                .eq(SysUserRole::getUserId, user.getId()));
+        if (links == null || links.isEmpty() || links.stream().anyMatch(Objects::isNull)) {
+            throw invalidCredentials();
+        }
+
+        List<Long> roleIds = links.stream()
+                .map(SysUserRole::getRoleId)
+                .distinct()
+                .toList();
+        if (roleIds.isEmpty() || roleIds.stream().anyMatch(Objects::isNull)) {
+            throw invalidCredentials();
+        }
+        List<SysRole> roles = roleMapper.selectBatchIds(roleIds);
+        Map<Long, SysRole> rolesById = new HashMap<>();
+        if (roles != null) {
+            for (SysRole role : roles) {
+                if (role != null && role.getId() != null) {
+                    rolesById.put(role.getId(), role);
                 }
             }
         }
-        if (!demoFallback) {
-            return false;
-        }
-        String override = PWD_OVERRIDES.get(username);
-        if (override != null) {
-            return override.equals(raw);
-        }
-        return switch (username) {
-            case "superadmin" -> Constants.DEV_ADMIN_PWD.equals(raw);
-            case "gov", "gov2" -> Constants.DEV_GOV_PWD.equals(raw);
-            case "agency" -> Constants.DEV_AGENCY_PWD.equals(raw);
-            case "enterprise", "ent2" -> Constants.DEV_ENT_PWD.equals(raw);
-            case "national" -> Constants.DEV_NATIONAL_PWD.equals(raw);
-            default -> false;
-        };
-    }
 
-    public static boolean isDemoUser(String username) {
-        return DEMO.containsKey(username);
-    }
-
-    private SysUser findDbUser(String username) {
-        try {
-            return userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                    .eq(SysUser::getUsername, username)
-                    .eq(SysUser::getStatus, "ENABLED")
-                    .last("limit 1"));
-        } catch (Exception e) {
-            log.warn("读取 sys_user 失败：{}", e.getMessage());
-            return null;
-        }
-    }
-
-    private LoginUser toLoginUser(SysUser u) {
-        String type = u.getUserType() == null ? "" : u.getUserType().toUpperCase();
-        boolean national = "national".equals(u.getUsername()) || (u.getOrgId() != null && u.getOrgId() == 999L);
-        String roleKey;
-        String authority;
-        String dataScope;
-        switch (type) {
-            case "ADMIN" -> {
-                roleKey = Constants.ROLE_ADMIN;
-                authority = Constants.AUTH_ADMIN;
-                dataScope = "ALL";
+        RoleMapping selected = null;
+        SysRole selectedRole = null;
+        for (Long roleId : roleIds) {
+            SysRole role = rolesById.get(roleId);
+            RoleMapping mapping = role == null ? null : mappingFor(role.getRoleCode());
+            if (mapping == null || Integer.valueOf(1).equals(role.getDeleted())
+                    || !ENABLED.equals(role.getStatus())) {
+                throw invalidCredentials();
             }
-            case "GOV" -> {
-                if (national) {
-                    roleKey = Constants.ROLE_NATIONAL;
-                    authority = Constants.AUTH_NATIONAL;
-                    dataScope = "ALL";
-                } else {
-                    roleKey = Constants.ROLE_GOV;
-                    authority = Constants.AUTH_GOV;
-                    dataScope = "REGION";
-                }
-            }
-            case "AGENCY" -> {
-                roleKey = Constants.ROLE_AGENCY;
-                authority = Constants.AUTH_AGENCY;
-                dataScope = "ORG";
-            }
-            case "ENTERPRISE" -> {
-                roleKey = Constants.ROLE_ENTERPRISE;
-                authority = Constants.AUTH_ENTERPRISE;
-                dataScope = "ORG";
-            }
-            default -> {
-                roleKey = Constants.ROLE_ENTERPRISE;
-                authority = Constants.AUTH_ENTERPRISE;
-                dataScope = "ORG";
+            if (selected == null || mapping.priority() < selected.priority()) {
+                selected = mapping;
+                selectedRole = role;
             }
         }
-        String orgName = orgName(u.getOrgId());
-        if ((orgName == null || orgName.isBlank())) {
-            LoginUser demo = DEMO.get(u.getUsername());
-            orgName = demo == null ? "" : demo.getOrgName();
+        if (selected == null || user.getOrgId() == null) {
+            throw invalidCredentials();
         }
-        return new LoginUser(u.getId(), u.getUsername(), u.getRealName(), roleKey,
-                u.getOrgId(), orgName, authority, dataScope);
+
+        SysOrg org = orgMapper.selectById(user.getOrgId());
+        if (org == null || Integer.valueOf(1).equals(org.getDeleted()) || !ENABLED.equals(org.getStatus())) {
+            throw invalidCredentials();
+        }
+        return new LoginUser(user.getId(), user.getUsername(), user.getRealName(),
+                selected.roleKey(), user.getOrgId(), org.getName(), selected.authority(),
+                selectedRole.getDataScope());
     }
 
-    private String orgName(Long orgId) {
-        if (orgId == null) {
-            return "";
+    private static RoleMapping mappingFor(String roleCode) {
+        for (RoleMapping mapping : ROLE_MAPPINGS) {
+            if (mapping.roleCode().equals(roleCode)) {
+                return mapping;
+            }
         }
-        try {
-            return jdbc.queryForObject("SELECT name FROM sys_org WHERE id = ? AND deleted = 0", String.class, orgId);
-        } catch (Exception e) {
-            return "";
-        }
+        return null;
     }
 
-    /** 开发/演示模式的管理员重置密码覆盖表（重启后失效） */
-    private static final Map<String, String> PWD_OVERRIDES = new ConcurrentHashMap<>();
+    private static BadCredentialsException invalidCredentials() {
+        return new BadCredentialsException("账号或密码错误");
+    }
+
+    private record RoleMapping(int priority, String roleCode, String roleKey, String authority) {
+    }
 }

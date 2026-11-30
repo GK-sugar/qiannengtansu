@@ -1,59 +1,142 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.Result;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 省厅端 · 碳排放态势感知大屏（市州汇总 + 行业排行 + 滚动事件）
- */
 @RestController
 @RequestMapping("/api/v1/gov/screen")
 public class ScreenController {
 
+    private final JdbcTemplate jdbc;
+
+    public ScreenController(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary() {
-        return Result.ok(Map.of(
-                "enterprises", 2389,
-                "covered", "92.7%",
-                "totalEmission", 41268.5,
-                "yearOnYear", -3.2,
-                "pendingReviews", 186,
-                "highAlerts", 14));
+        Long enterprises = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_org
+                WHERE org_type = 'ENTERPRISE' AND deleted = 0
+                """, Long.class);
+        Long coveredEnterprises = jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT a.org_id)
+                FROM ent_activity_data a
+                JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
+                WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
+                """, Long.class);
+        BigDecimal totalEmission = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(a.emission_co2e), 0) / 1000.0
+                FROM ent_activity_data a
+                JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
+                WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
+                """, BigDecimal.class);
+        Long pendingReviews = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM gov_review_task
+                WHERE status IN ('PENDING', 'ALERT')
+                """, Long.class);
+        Long highAlerts = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM gov_anomaly_alert
+                WHERE status = 'PENDING' AND alert_level = 'HIGH'
+                """, Long.class);
+
+        int year = LocalDate.now().getYear();
+        BigDecimal[] yearly = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(CASE WHEN LEFT(a.period, 4) = ? THEN a.emission_co2e ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN LEFT(a.period, 4) = ? THEN a.emission_co2e ELSE 0 END), 0)
+                FROM ent_activity_data a
+                JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
+                WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
+                """, (rs, rowNum) -> new BigDecimal[] {rs.getBigDecimal(1), rs.getBigDecimal(2)},
+                String.valueOf(year), String.valueOf(year - 1));
+        BigDecimal current = yearly[0];
+        BigDecimal previous = yearly[1];
+        Double yearOnYear = previous.signum() == 0 ? null
+                : current.subtract(previous).multiply(BigDecimal.valueOf(100)).divide(previous, 2, RoundingMode.HALF_UP).doubleValue();
+        long enterpriseCount = enterprises == null ? 0 : enterprises;
+        long coveredCount = coveredEnterprises == null ? 0 : coveredEnterprises;
+        double coverage = enterpriseCount == 0 ? 0 : coveredCount * 100.0 / enterpriseCount;
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("enterprises", enterpriseCount);
+        out.put("covered", String.format("%.1f%%", coverage));
+        out.put("totalEmission", totalEmission);
+        out.put("yearOnYear", yearOnYear);
+        out.put("pendingReviews", pendingReviews == null ? 0 : pendingReviews);
+        out.put("highAlerts", highAlerts == null ? 0 : highAlerts);
+        return Result.ok(out);
     }
 
     @GetMapping("/by-city")
     public Result<List<Map<String, Object>>> byCity() {
-        return Result.ok(List.of(
-                Map.of("name", "贵阳市", "value", 12680.2),
-                Map.of("name", "六盘水市", "value", 10236.7),
-                Map.of("name", "遵义市", "value", 6804.1),
-                Map.of("name", "黔南州", "value", 4465.9),
-                Map.of("name", "毕节市", "value", 3988.6),
-                Map.of("name", "黔西南州", "value", 3092.9),
-                Map.of("name", "安顺市", "value", 2541.3),
-                Map.of("name", "黔东南州", "value", 1980.7),
-                Map.of("name", "铜仁市", "value", 1478.1)));
+        return Result.ok(jdbc.query("""
+                SELECT o.city AS name, COALESCE(SUM(a.emission_co2e), 0) / 1000.0 AS value
+                FROM ent_activity_data a
+                JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
+                WHERE o.org_type = 'ENTERPRISE' AND o.city IS NOT NULL AND a.deleted = 0
+                GROUP BY o.city
+                ORDER BY value DESC
+                """, (rs, rowNum) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", rs.getString("name"));
+            row.put("value", rs.getBigDecimal("value"));
+            return row;
+        }));
     }
 
     @GetMapping("/ranking")
     public Result<List<Map<String, Object>>> ranking() {
-        return Result.ok(List.of(
-                Map.of("name", "煤炭开采和洗选业", "value", 18462.0, "ratio", 44.7),
-                Map.of("name", "电力行业", "value", 11034.5, "ratio", 26.7),
-                Map.of("name", "电解铝", "value", 6472.2, "ratio", 15.7),
-                Map.of("name", "磷化工", "value", 3291.8, "ratio", 8.0),
-                Map.of("name", "其他", "value", 2008.0, "ratio", 4.9)));
+        List<Map<String, Object>> rows = jdbc.query("""
+                SELECT o.industry_type AS name, COALESCE(SUM(a.emission_co2e), 0) / 1000.0 AS value
+                FROM ent_activity_data a
+                JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
+                WHERE o.org_type = 'ENTERPRISE' AND o.industry_type IS NOT NULL AND a.deleted = 0
+                GROUP BY o.industry_type
+                ORDER BY value DESC
+                """, (rs, rowNum) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", rs.getString("name"));
+            row.put("value", rs.getBigDecimal("value"));
+            return row;
+        });
+        BigDecimal total = rows.stream().map(row -> (BigDecimal) row.get("value"))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        for (Map<String, Object> row : rows) {
+            BigDecimal value = (BigDecimal) row.get("value");
+            row.put("ratio", total.signum() == 0 ? BigDecimal.ZERO
+                    : value.multiply(BigDecimal.valueOf(100)).divide(total, 2, RoundingMode.HALF_UP));
+        }
+        return Result.ok(rows);
     }
 
     @GetMapping("/events")
     public Result<List<Map<String, Object>>> events() {
-        return Result.ok(List.of(
-                Map.of("time", "10:42", "text", "六盘水盘州矿区 3 家企业提交 10 月核算数据"),
-                Map.of("time", "10:15", "text", "贵阳高新区新能源材料集群强度因子更新通过省级审核"),
-                Map.of("time", "09:58", "text", "遵义铝业范围一排放环比 +18.6%，系统触发预警"),
-                Map.of("time", "09:31", "text", "核查机构签发护照 QN-PP-2026-0041，链上存证 +1")));
+        return Result.ok(jdbc.query("""
+                SELECT real_name, username, module, action, operate_time
+                FROM sys_audit_log
+                WHERE action IS NOT NULL AND action <> ''
+                ORDER BY operate_time DESC LIMIT 20
+                """, (rs, rowNum) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            String realName = rs.getString("real_name");
+            String username = rs.getString("username");
+            String operator = realName == null || realName.isBlank() ? username : realName;
+            String action = rs.getString("action");
+            String module = rs.getString("module");
+            row.put("time", rs.getTimestamp("operate_time").toLocalDateTime()
+                    .format(DateTimeFormatter.ofPattern("HH:mm")));
+            row.put("text", (operator == null ? "" : operator + " · ") + action
+                    + (module == null || module.isBlank() ? "" : " · " + module));
+            return row;
+        }));
     }
 }
