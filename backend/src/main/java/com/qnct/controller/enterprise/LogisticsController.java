@@ -19,12 +19,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 企业端 · 物流追踪（高德轨迹；无 Key 时前端 Canvas 自绘，后端补里程复算）
- * 运输单读写 ent_logistics_trip，轨迹点可回放并按 F9 Haversine 复算里程。
+ * 企业端 · 物流追踪。
+ *
+ * 真实路线原则：
+ * 1. 国内公路运输统一调用高德驾车路径规划，轨迹来自真实道路 steps[].polyline；
+ * 2. 后端保存运单时重新规划一次，不信任前端传入的轨迹，杜绝直线/贝塞尔/手工航点入库；
+ * 3. 高德驾车只覆盖中国境内道路，水运/铁路/跨境海运明确拒绝，不伪造航线；
+ * 4. 没有任何演示运单回退，没数据就返回空列表。
  */
 @RestController
 @RequestMapping("/api/v1/enterprise/logistics")
 public class LogisticsController {
+
+    /** F4 范围三货运排放因子：0.062 kgCO2e/(t·km)，与前端展示口径一致。 */
+    private static final double F4_KG_CO2E_PER_T_KM = 0.062;
 
     private final GeoService geo;
     private final EntLogisticsTripMapper tripMapper;
@@ -36,79 +44,165 @@ public class LogisticsController {
         this.objectMapper = objectMapper;
     }
 
+    /** 真实运单列表；无数据返回空列表，不再回退演示运单。 */
     @GetMapping("/trips")
     public Result<List<Map<String, Object>>> trips() {
-        Long orgId = SecurityUtils.orgId();
-        List<EntLogisticsTrip> rows = tripMapper.selectList(new LambdaQueryWrapper<EntLogisticsTrip>()
-                .eq(EntLogisticsTrip::getOrgId, orgId)
-                .orderByDesc(EntLogisticsTrip::getCreateTime)
-                .last("limit 30"));
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (EntLogisticsTrip t : rows) {
-            out.add(tripView(t));
+        try {
+            List<EntLogisticsTrip> rows = tripMapper.selectList(new LambdaQueryWrapper<EntLogisticsTrip>()
+                    .eq(EntLogisticsTrip::getOrgId, SecurityUtils.orgId(1001L))
+                    .orderByDesc(EntLogisticsTrip::getCreateTime)
+                    .last("limit 30"));
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (EntLogisticsTrip t : rows) {
+                out.add(tripView(t));
+            }
+            return Result.ok(out);
+        } catch (Exception e) {
+            return Result.fail(500, "运输记录读取失败，请稍后重试");
         }
         return Result.ok(out);
     }
 
+    /**
+     * 真实道路规划（只规划、不落库）。
+     * 请求：{ fromLng, fromLat, toLng, toLat, transportMode?, strategy? }
+     * 返回：{ points:[[lng,lat],...], distanceKm, durationSec, durationMin, steps, source }
+     */
+    @PostMapping("/route")
+    public Result<Map<String, Object>> planRoute(@RequestBody Map<String, Object> body) {
+        double fromLng = dbl(body.get("fromLng"));
+        double fromLat = dbl(body.get("fromLat"));
+        double toLng = dbl(body.get("toLng"));
+        double toLat = dbl(body.get("toLat"));
+        if (!GeoService.validLngLat(fromLng, fromLat) || !GeoService.validLngLat(toLng, toLat)) {
+            return Result.fail(400, "请提供有效的起终点经纬度");
+        }
+        String mode = str(body.get("transportMode"), "公路");
+        if (!mode.contains("公路")) {
+            return Result.fail(400, "真实路径规划目前仅支持公路运输；水运/铁路需接入对应的真实航线或班列数据源");
+        }
+        if (!GeoService.withinChinaRoadNetwork(fromLng, fromLat)
+                || !GeoService.withinChinaRoadNetwork(toLng, toLat)) {
+            return Result.fail(400, "高德驾车路径规划仅支持中国境内道路；跨境海运请接入真实航运/AIS 航线服务，不能用手工航点冒充");
+        }
+        Map<String, Object> route = geo.drivingRoute(fromLng, fromLat, toLng, toLat, (int) dbl(body.get("strategy")));
+        if (route == null) {
+            return Result.fail(503, "真实路径规划不可用：请检查高德 Web 服务 Key、配额，或起终点是否在中国境内");
+        }
+        return Result.ok(route);
+    }
+
+    /**
+     * 保存真实公路运单。
+     * 客户端只提交起终点、车牌、载重与路线偏好；后端重新调用高德规划并入库真实轨迹。
+     * 不接受客户端直接提交 route 点串，避免把直线/演示轨迹写进数据库。
+     */
     @PostMapping("/trips")
     public Result<Map<String, Object>> addTrip(@RequestBody Map<String, Object> body) {
+        double fromLng = dbl(body.get("fromLng"));
+        double fromLat = dbl(body.get("fromLat"));
+        double toLng = dbl(body.get("toLng"));
+        double toLat = dbl(body.get("toLat"));
+        if (!GeoService.validLngLat(fromLng, fromLat) || !GeoService.validLngLat(toLng, toLat)) {
+            return Result.fail(400, "请提供有效的起终点经纬度，不能保存无真实轨迹的运单");
+        }
+        String mode = str(body.get("transportMode"), "公路");
+        if (!mode.contains("公路")) {
+            return Result.fail(400, "当前仅支持保存真实公路运输；水运/铁路请接入真实航线数据源后再保存");
+        }
+        if (!GeoService.withinChinaRoadNetwork(fromLng, fromLat)
+                || !GeoService.withinChinaRoadNetwork(toLng, toLat)) {
+            return Result.fail(400, "高德驾车路径规划仅支持中国境内道路，跨境运输不能按驾车路线入库");
+        }
+        String plateNo = str(body.get("plateNo"), "");
+        String startName = str(body.get("startName"), "");
+        String endName = str(body.get("endName"), "");
+        if (plateNo.isBlank() || startName.isBlank() || endName.isBlank()) {
+            return Result.fail(400, "请填写车牌号、起点和终点");
+        }
+        double weightT = dbl(body.get("weightT"));
+        if (weightT <= 0 || weightT > 200) {
+            return Result.fail(400, "请填写有效的货物载重（0-200 吨）");
+        }
+
+        Map<String, Object> route = geo.drivingRoute(fromLng, fromLat, toLng, toLat, (int) dbl(body.get("strategy")));
+        if (route == null) {
+            return Result.fail(503, "真实路径规划不可用，运输记录未保存");
+        }
+        List<double[]> points = routePoints(route.get("points"));
+        double km = dbl(route.get("distanceKm"));
+        if (points.size() < 2 || km <= 0) {
+            return Result.fail(503, "高德未返回有效道路轨迹，运输记录未保存");
+        }
+
+        double emissionT = weightT * km * F4_KG_CO2E_PER_T_KM / 1000.0;
         EntLogisticsTrip t = new EntLogisticsTrip();
         t.setTripNo(IdGen.bizNo("TR"));
         t.setOrgId(SecurityUtils.orgId());
         t.setScFlowId(lng(body.get("scFlowId"), null));
-        t.setPlateNo(str(body.get("plateNo"), "贵A·00000"));
-        t.setTransportMode(str(body.get("transportMode"), "公路"));
-        t.setStartName(str(body.get("startName"), "起点"));
-        t.setEndName(str(body.get("endName"), "终点"));
+        t.setPlateNo(plateNo);
+        t.setTransportMode(mode);
+        t.setStartName(startName);
+        t.setEndName(endName);
         t.setStatus("IN_TRANSIT");
         t.setStartTime(LocalDateTime.now());
         t.setCreateTime(LocalDateTime.now());
         t.setUpdateTime(LocalDateTime.now());
-
-        double km = 0;
-        List<double[]> points = parsePoints(body.get("route"));
-        for (int i = 1; i < points.size(); i++) {
-            double[] a = points.get(i - 1);
-            double[] b = points.get(i);
-            km += geo.distanceMeters(a[1], a[0], b[1], b[0]) / 1000.0;
-        }
-        if (points.size() >= 2) {
-            t.setStartLng(BigDecimal.valueOf(points.get(0)[0]));
-            t.setStartLat(BigDecimal.valueOf(points.get(0)[1]));
-            t.setEndLng(BigDecimal.valueOf(points.get(points.size() - 1)[0]));
-            t.setEndLat(BigDecimal.valueOf(points.get(points.size() - 1)[1]));
-        }
-        if (body.get("mileageKm") != null) {
-            km = dbl(body.get("mileageKm"));
-        }
+        t.setStartLng(BigDecimal.valueOf(points.get(0)[0]));
+        t.setStartLat(BigDecimal.valueOf(points.get(0)[1]));
+        t.setEndLng(BigDecimal.valueOf(points.get(points.size() - 1)[0]));
+        t.setEndLat(BigDecimal.valueOf(points.get(points.size() - 1)[1]));
         t.setMileageKm(BigDecimal.valueOf(km).setScale(3, RoundingMode.HALF_UP));
+
+        Map<String, Object> routeJson = new LinkedHashMap<>();
+        routeJson.put("points", points);
+        routeJson.put("source", route.get("source"));
+        routeJson.put("distanceKm", km);
+        routeJson.put("durationSec", route.get("durationSec"));
+        routeJson.put("durationMin", route.get("durationMin"));
+        routeJson.put("steps", route.get("steps"));
+        routeJson.put("strategy", route.get("strategy"));
+        routeJson.put("weightT", weightT);
+        routeJson.put("emissionT", round4(emissionT));
         try {
-            t.setRouteJson(objectMapper.writeValueAsString(points));
-        } catch (Exception ignored) {
+            t.setRouteJson(objectMapper.writeValueAsString(routeJson));
+        } catch (Exception e) {
+            return Result.fail(500, "轨迹序列化失败，运输记录未保存");
         }
         try {
             tripMapper.insert(t);
         } catch (Exception e) {
-            return Result.ok(Map.of("saved", true, "tripNo", t.getTripNo(),
-                    "mileageKm", t.getMileageKm(), "note", "演示模式未落库"));
+            return Result.fail(500, "运输记录落库失败，请稍后重试");
         }
-        return Result.ok(Map.of("saved", true, "id", t.getId(), "tripNo", t.getTripNo(),
-                "mileageKm", t.getMileageKm(), "status", "IN_TRANSIT"));
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("saved", true);
+        out.put("id", t.getId());
+        out.put("tripNo", t.getTripNo());
+        out.put("mileageKm", t.getMileageKm());
+        out.put("emissionT", round4(emissionT));
+        out.put("pointCount", points.size());
+        out.put("status", "IN_TRANSIT");
+        return Result.ok(out);
     }
 
-    /** 轨迹里程复算：给定轨迹点（lng,lat）串算总里程（F9 叠加） */
+    /** 轨迹里程复算：给定轨迹点（lng,lat）串算总里程（F9 叠加）。 */
     @PostMapping("/mileage")
     public Result<Map<String, Object>> mileage(@RequestBody List<double[]> points) {
         double sum = 0;
         for (int i = 1; i < points.size(); i++) {
             double[] a = points.get(i - 1);
             double[] b = points.get(i);
-            sum += geo.distanceMeters(a[0], a[1], b[0], b[1]);
+            sum += geo.distanceMeters(a[1], a[0], b[1], b[0]);
         }
-        return Result.ok(Map.of("points", points.size(), "distanceM", Math.round(sum), "distanceKm", Math.round(sum / 100) / 10.0));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("points", points.size());
+        out.put("distanceM", Math.round(sum));
+        out.put("distanceKm", Math.round(sum / 100.0) / 10.0);
+        return Result.ok(out);
     }
 
-    /** 逆地理编码：GPS → 中文地址（需高德 Key） */
+    /** 逆地理编码：GPS → 中文地址（需高德 Key）。 */
     @GetMapping("/geocode")
     public Result<Map<String, Object>> geocode(@RequestParam double lng, @RequestParam double lat) {
         String addr = geo.geocode(lng, lat);
@@ -137,45 +231,55 @@ public class LogisticsController {
         m.put("endLat", t.getEndLat());
         m.put("startTime", t.getStartTime());
         m.put("arriveTime", t.getArriveTime());
-        try {
-            m.put("route", objectMapper.readValue(t.getRouteJson(), Object.class));
-        } catch (Exception e) {
-            m.put("route", List.of());
+        m.put("createTime", t.getCreateTime());
+
+        Object routeObj = new ArrayList<>();
+        if (t.getRouteJson() != null && !t.getRouteJson().isBlank()) {
+            try {
+                routeObj = objectMapper.readValue(t.getRouteJson(), Object.class);
+            } catch (Exception ignored) {
+                routeObj = new ArrayList<>();
+            }
+        }
+        m.put("route", routeObj);
+        if (routeObj instanceof Map<?, ?> rm) {
+            m.put("routeSource", rm.get("source"));
+            m.put("durationMin", rm.get("durationMin"));
+            m.put("weightT", rm.get("weightT"));
+            m.put("emissionT", rm.get("emissionT"));
         }
         return m;
     }
 
-    private List<double[]> parsePoints(Object route) {
-        List<double[]> points = new ArrayList<>();
-        if (route == null) {
-            return points;
-        }
-        try {
-            Object node = objectMapper.convertValue(route, Object.class);
-            Object listNode = node;
-            if (node instanceof Map<?, ?> map && map.get("points") instanceof List<?> pts) {
-                listNode = pts;
-            }
-            if (listNode instanceof List<?> list) {
-                for (Object item : list) {
-                    if (item instanceof List<?> pair && pair.size() >= 2) {
-                        points.add(new double[]{num(pair.get(0)), num(pair.get(1))});
-                    } else if (item instanceof Map<?, ?> p && p.get("lng") != null && p.get("lat") != null) {
-                        points.add(new double[]{num(p.get("lng")), num(p.get("lat"))});
-                    }
+    private List<double[]> routePoints(Object obj) {
+        List<double[]> out = new ArrayList<>();
+        if (obj instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof double[] arr && arr.length >= 2) {
+                    out.add(new double[]{arr[0], arr[1]});
+                } else if (item instanceof List<?> pair && pair.size() >= 2) {
+                    out.add(new double[]{num(pair.get(0)), num(pair.get(1))});
+                } else if (item instanceof Map<?, ?> p && p.get("lng") != null && p.get("lat") != null) {
+                    out.add(new double[]{num(p.get("lng")), num(p.get("lat"))});
                 }
             }
-        } catch (Exception ignored) {
         }
-        return points;
+        return out;
     }
 
     private static double num(Object o) {
+        if (o == null) {
+            return 0;
+        }
         try {
-            return Double.parseDouble(String.valueOf(o));
+            return Double.parseDouble(String.valueOf(o).trim());
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    private static double round4(double v) {
+        return Math.round(v * 10000.0) / 10000.0;
     }
 
     private static String str(Object o, String def) {

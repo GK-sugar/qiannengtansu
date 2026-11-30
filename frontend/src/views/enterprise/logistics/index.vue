@@ -2,24 +2,23 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">物流追踪</div>
-      <div class="sub">运单与轨迹来自后端运输台账；新规划仅使用城市坐标或真实 GPS 起终点，Canvas 底图在高德不可用时保留</div>
+      <div class="sub">基于高德驾车路径规划的真实道路轨迹：只展示已入库的真实运单和真实道路折线，不使用直线、贝塞尔曲线或演示数据；里程按 F4 折算范围三排放。</div>
     </div>
 
-    <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="loadError" class="load-error" />
-
+    <!-- 运单跟踪 -->
     <div class="page-card track-card">
       <div class="track-head">
         <div class="th-left">
           <div class="waybill">
             <span class="wb-label">运单号</span>
-            <span class="wb-no">{{ waybill || '未选择运单' }}</span>
-            <el-button v-if="waybill" link class="copy-btn" @click="copyWaybill"><el-icon><CopyDocument /></el-icon></el-button>
+            <span class="wb-no">{{ waybill || '未保存运单' }}</span>
+            <el-button link class="copy-btn" :disabled="!waybill" @click="copyWaybill"><el-icon><CopyDocument /></el-icon></el-button>
           </div>
           <div class="th-meta">
-            <el-tag v-if="form.plate" round size="small" effect="dark" class="plate-tag">{{ form.plate }}</el-tag>
-            <span class="route">{{ routeText }}</span>
+            <el-tag round size="small" effect="dark" class="plate-tag">{{ form.plate || '未填车牌' }}</el-tag>
+            <span class="route">{{ form.from }} → {{ form.to }}</span>
             <span class="sep">·</span>
-            <span class="eta">{{ statusText }}</span>
+            <span class="eta">{{ etaText }}</span>
           </div>
         </div>
         <div class="th-status" :class="selectedTrack?.status === '已完成' || selectedTrack?.status === '已签收' ? 'ok' : 'run'">
@@ -27,12 +26,24 @@
         </div>
       </div>
 
+      <!-- 状态步：只按真实运单状态点亮，不编造节点事件 -->
+      <div class="steps">
+        <div v-for="(s, i) in steps" :key="s" class="step" :class="stepState(i)">
+          <div class="step-node">
+            <el-icon v-if="stepState(i) === 'done'"><Check /></el-icon>
+            <span v-else class="step-idx">{{ i + 1 }}</span>
+          </div>
+          <div class="step-label">{{ s }}</div>
+          <div v-if="i < steps.length - 1" class="step-line" :class="{ on: stepState(i) === 'done' }"></div>
+        </div>
+      </div>
+
       <div class="track-body">
+        <!-- 节点时间线：只显示数据库里真实存在的创建/发车/到达时间 -->
         <div class="timeline-wrap">
           <div class="tl-title">物流节点</div>
-          <div v-if="!timelineNodes.length" class="timeline-empty">暂无运单节点</div>
-          <div v-else class="timeline">
-            <div v-for="(node, i) in timelineNodes" :key="i" class="tl-item" :class="node.state">
+          <div v-if="timelineNodes.length" class="timeline">
+            <div v-for="(n, i) in timelineNodes" :key="i" class="tl-item" :class="n.state">
               <div class="tl-rail">
                 <span class="tl-dot"><el-icon v-if="node.state === 'done'"><Check /></el-icon></span>
                 <span v-if="i < timelineNodes.length - 1" class="tl-line"></span>
@@ -46,23 +57,26 @@
               </div>
             </div>
           </div>
+          <div v-else class="tl-empty">暂无真实节点记录</div>
         </div>
 
         <div class="map-wrap">
           <div class="map-head">
             <el-tag round size="small" :type="mapMode === 'amap' ? 'success' : 'info'">
-              {{ mapMode === 'amap' ? '高德地图 · 真实底图' : 'Canvas · 地理底图' }}
+              {{ mapMode === 'amap' ? '高德地图 · 真实道路' : '真实轨迹 · 离线投影' }}
             </el-tag>
-            <span class="map-tip">{{ mapTip }}</span>
+            <div class="map-actions">
+              <span class="map-tip">{{ mapTip }}</span>
+              <el-button size="small" :disabled="!selectedRoute || selectedRoute.length < 2" @click="startProgress()">轨迹回放</el-button>
+            </div>
           </div>
           <div ref="mapBox" class="map-box">
             <div ref="amapBox" v-show="mapMode === 'amap'" class="amap-box"></div>
             <canvas ref="trackCanvas" v-show="mapMode === 'canvas'" class="track-canvas"></canvas>
-            <div v-if="mapMode === 'canvas' && !routeLngLat().length" class="map-empty">选择运单或规划起终点后显示轨迹</div>
-            <div v-if="planned.mileage" class="map-hud">
-              <div class="hud-title">{{ selectedTrack ? '运单里程' : '起终点直线估算' }}</div>
-              <div class="hud-miles">{{ Number(planned.mileage).toFixed(1) }} km</div>
-              <div class="hud-sub">{{ plannedRoute.length }} 个真实坐标点</div>
+            <div class="map-hud">
+              <div class="hud-title">轨迹回放 · {{ form.plate || '未填车牌' }}</div>
+              <div class="hud-miles">{{ Math.round(travelKm) }} / {{ planned.mileage }} km</div>
+              <div class="hud-bar"><span :style="{ width: (progress * 100) + '%' }"></span></div>
             </div>
           </div>
         </div>
@@ -73,7 +87,7 @@
       <div class="page-card">
         <div class="page-card-title"><h3>运输任务登记</h3></div>
         <el-form label-width="90px" label-position="left">
-          <el-form-item label="车牌号"><el-input v-model="form.plate" placeholder="请输入车牌号" /></el-form-item>
+          <el-form-item label="车牌号"><el-input v-model="form.plate" placeholder="请输入真实车牌号" /></el-form-item>
           <el-form-item label="起点">
             <div class="route-input">
               <el-select v-model="form.from" style="width: 100%" clearable placeholder="请选择起点" @change="gpsStart = null">
@@ -87,28 +101,39 @@
               <el-option v-for="city in cities" :key="city.name" :label="city.name" :value="city.name" />
             </el-select>
           </el-form-item>
+          <el-form-item label="路线偏好">
+            <el-select v-model="strategy" style="width: 100%">
+              <el-option :value="0" label="速度优先" />
+              <el-option :value="2" label="距离优先" />
+              <el-option :value="4" label="躲避拥堵" />
+              <el-option :value="1" label="费用优先（少收费）" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="货物 / 载重">
-            <el-input-number v-model="form.weight" :min="0.01" :max="1000" style="width: 60%" controls-position="right" />
+            <el-input-number v-model="form.weight" :min="1" :max="200" style="width: 60%" controls-position="right" />
             <span class="unit">t</span>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="planning" @click="onPlan">规划起终点</el-button>
-            <el-button class="ghost-btn" :loading="saving" @click="onSave">存为运输记录</el-button>
+            <el-button type="primary" :loading="planning" @click="onPlan">规划真实路线</el-button>
+            <el-button class="ghost-btn" :loading="saving" :disabled="!selectedRoute" @click="onSave">存为运输记录</el-button>
           </el-form-item>
         </el-form>
+        <el-alert v-if="planned.error" :title="planned.error" type="error" show-icon :closable="false" class="plan-error" />
         <el-divider />
         <div class="result-block">
-          <div class="rb-row"><span>直线里程</span><b>{{ planned.mileage ? Number(planned.mileage).toFixed(1) : '—' }} km</b></div>
-          <div class="rb-row"><span>周转量</span><b>{{ planned.turnover != null ? Number(planned.turnover).toFixed(1) : '—' }} t·km</b></div>
-          <div class="rb-row"><span>范围三排放</span><b class="green">{{ planned.emission != null ? planned.emission : '—' }}</b></div>
-          <div class="rb-row"><span>轨迹点</span><b>{{ plannedRoute.length }} 个</b></div>
+          <div class="rb-row"><span>道路里程</span><b>{{ planned.mileage || '—' }} km</b></div>
+          <div class="rb-row"><span>预计耗时</span><b>{{ planned.durationMin ? fmtDuration(planned.durationMin) : '—' }}</b></div>
+          <div class="rb-row"><span>周转量</span><b>{{ planned.turnover || '—' }} t·km</b></div>
+          <div class="rb-row"><span>范围三排放（F4）</span><b class="green">{{ planned.emission || '—' }} tCO₂e</b></div>
+          <div class="rb-row"><span>轨迹点</span><b>{{ planned.points || '—' }} 个</b></div>
+          <div class="rb-row"><span>轨迹来源</span><b class="green">{{ planned.source === 'amap-driving' ? '高德真实道路' : '—' }}</b></div>
         </div>
         <div class="dim-note">未获取道路轨迹时仅计算真实起终点的球面直线距离，不生成模拟道路或假进度。</div>
       </div>
 
       <div class="page-card">
         <div class="page-card-title">
-          <h3>近期运输轨迹</h3>
+          <h3>近期真实运输轨迹</h3>
           <el-radio-group v-model="histFilter" size="small">
             <el-radio-button value="all">全部</el-radio-button>
             <el-radio-button value="在途">在途</el-radio-button>
@@ -116,14 +141,12 @@
           </el-radio-group>
         </div>
         <div class="hist-scroll">
-          <el-table :data="filteredTracks" size="small" highlight-current-row v-loading="loadingTrips" empty-text="暂无运输轨迹" @row-click="(row) => loadTrack(row)">
-            <el-table-column prop="plate" label="车牌" width="100" />
-            <el-table-column prop="route" label="路线" min-width="140" />
-            <el-table-column prop="mileage" label="里程(km)" width="90" align="right">
-              <template #default="{ row }">{{ row.mileage != null ? Number(row.mileage).toFixed(1) : '—' }}</template>
-            </el-table-column>
-            <el-table-column label="排放(tCO₂e)" width="110" align="right">
-              <template #default="{ row }">{{ row.emission ?? '—' }}</template>
+          <el-table :data="filteredTracks" size="small" highlight-current-row empty-text="暂无真实运输记录" @row-click="onRowClick">
+            <el-table-column prop="plate" label="车牌" width="88" />
+            <el-table-column prop="route" label="路线" min-width="100" />
+            <el-table-column prop="mileage" label="里程(km)" width="78" align="right" />
+            <el-table-column label="排放(tCO₂e)" width="94" align="right">
+              <template #default="{ row }"><span class="em-cell">{{ row.emission ?? '—' }}</span></template>
             </el-table-column>
             <el-table-column prop="status" label="状态" width="90">
               <template #default="{ row }"><el-tag size="small" :type="['已完成', '已签收'].includes(row.status) ? 'success' : 'warning'" round>{{ row.status }}</el-tag></template>
@@ -131,9 +154,10 @@
             <el-table-column prop="time" label="时间" width="120">
               <template #default="{ row }">{{ row.time || '—' }}</template>
             </el-table-column>
+            <el-table-column prop="time" label="时间" width="118" />
           </el-table>
         </div>
-        <div class="hist-tip">点击运单仅加载后端返回的真实坐标与时间节点</div>
+        <div class="hist-tip">{{ loadError || '仅显示已入库的真实运单；点击任意运单可回看其真实道路轨迹' }}</div>
       </div>
     </div>
   </div>
@@ -167,8 +191,9 @@ interface TimelineNode { city: string; desc: string; timeText: string; state: 'd
 
 const amapKey = import.meta.env.VITE_AMAP_JS_KEY || ''
 const mapMode = ref<'canvas' | 'amap'>('canvas')
-const mapTip = ref(amapKey ? '正在尝试加载高德底图…' : '在 .env 配置 VITE_AMAP_JS_KEY 后自动切换高德底图')
-const cities: City[] = [
+const mapTip = ref(amapKey ? '正在加载高德真实底图…' : '未配置高德 JS Key，使用真实轨迹离线投影')
+
+const cities = [
   { name: '贵阳市', lng: 106.63, lat: 26.65 },
   { name: '六盘水市', lng: 104.83, lat: 26.59 },
   { name: '遵义市', lng: 106.93, lat: 27.73 },
@@ -177,182 +202,225 @@ const cities: City[] = [
   { name: '铜仁市', lng: 109.19, lat: 27.72 },
   { name: '黔西南州', lng: 104.90, lat: 25.09 },
   { name: '黔东南州', lng: 107.98, lat: 26.58 },
-  { name: '黔南州', lng: 107.52, lat: 26.26 }
+  { name: '黔南州', lng: 107.52, lat: 26.26 },
+  { name: '盘州红果货场', lng: 104.4666, lat: 25.8455 },
+  { name: '防城港散货码头', lng: 108.3547, lat: 21.6868 },
+  { name: '钦州港集装箱码头', lng: 108.6225, lat: 21.7077 },
+  { name: '北海港', lng: 109.105, lat: 21.475 },
+  { name: '湛江港', lng: 110.40, lat: 21.18 },
+  { name: '广州港', lng: 113.60, lat: 23.10 },
+  { name: '深圳盐田港', lng: 114.25, lat: 22.57 },
+  { name: '宁波舟山港', lng: 121.85, lat: 29.93 },
+  { name: '上海洋山港', lng: 122.06, lat: 30.63 }
 ]
 
-const form = reactive({ plate: '', from: '', to: '', weight: 1 })
+const form = reactive({ plate: '', from: '六盘水市', to: '贵阳市', weight: 32 })
+const strategy = ref(0)
 const planning = ref(false)
 const saving = ref(false)
-const locating = ref(false)
-const gpsStart = ref<[number, number] | null>(null)
-const planned = reactive<{ mileage: number | null; turnover: number | null; emission: number | null }>({ mileage: null, turnover: null, emission: null })
-const plannedRoute = ref<[number, number][]>([])
-const tracks = ref<Track[]>([])
-const selectedTrack = ref<Track | null>(null)
-const loadingTrips = ref(false)
-const loadError = ref('')
-const histFilter = ref<'all' | '在途' | '已完成'>('all')
-const filteredTracks = computed(() => histFilter.value === 'all' ? tracks.value : tracks.value.filter(track => track.status === histFilter.value))
-const waybill = computed(() => selectedTrack.value?.tripNo || '')
-const routeText = computed(() => selectedTrack.value?.route || (form.from || form.to ? `${form.from || '—'} → ${form.to || '—'}` : '—'))
-const statusText = computed(() => selectedTrack.value?.status || (planned.mileage ? '待入库' : '未选择'))
-
-const timelineNodes = computed<TimelineNode[]>(() => {
-  const track = selectedTrack.value
-  if (!track) {
-    if (!plannedRoute.value.length) return []
-    return [
-      { city: form.to || '终点', desc: '规划终点（尚未入库）', timeText: '', state: 'wait' },
-      { city: gpsStart.value ? '当前位置' : form.from || '起点', desc: '真实起终点规划', timeText: '', state: 'active' }
-    ]
-  }
-  const nodes: TimelineNode[] = []
-  if (track.startTime) nodes.push({ city: track.from, desc: '后端发车时间', timeText: formatTime(track.startTime), state: 'done' })
-  if (track.arriveTime) nodes.push({ city: track.to, desc: '后端到达时间', timeText: formatTime(track.arriveTime), state: 'done' })
-  if (!nodes.length) nodes.push({ city: track.from, desc: '后端运单状态：' + track.status, timeText: track.time, state: ['已完成', '已签收'].includes(track.status) ? 'done' : 'active' })
-  return nodes.reverse()
+const planned = reactive({
+  mileage: 0,
+  durationMin: 0,
+  turnover: 0,
+  emission: 0,
+  points: 0,
+  source: '',
+  error: ''
 })
 
-function formatTime(value: unknown) {
-  if (!value) return ''
-  return String(value).slice(0, 16).replace('T', ' ')
+interface Track {
+  id?: number
+  tripNo?: string
+  plate: string
+  route: string
+  from: string
+  to: string
+  mileage: number
+  emission: number | null
+  time: string
+  status: '在途' | '已完成'
+  transportMode?: string
+  startLng?: number
+  startLat?: number
+  endLng?: number
+  endLat?: number
+  points: [number, number][]
+  durationMin?: number
+  weightT?: number
+  routeSource?: string
+  startTime?: string
+  arriveTime?: string
+  createTime?: string
 }
 
-function apiToTrack(row: any): Track {
-  const rawPoints = Array.isArray(row?.route?.points) ? row.route.points : Array.isArray(row?.route) ? row.route : []
-  let points: [number, number][] = rawPoints
-    .map((point: any) => Array.isArray(point) ? [Number(point[0]), Number(point[1])] : [Number(point?.lng), Number(point?.lat)])
-    .filter((point: [number, number]) => Number.isFinite(point[0]) && Number.isFinite(point[1])) as [number, number][]
-  if (points.length < 2 && row?.startLng != null && row?.endLng != null) {
-    const start: [number, number] = [Number(row.startLng), Number(row.startLat)]
-    const end: [number, number] = [Number(row.endLng), Number(row.endLat)]
-    if (start.every(Number.isFinite) && end.every(Number.isFinite)) points = [start, end]
+const tracks = ref<Track[]>([])
+const selectedTrack = ref<Track | null>(null)
+const selectedRoute = ref<[number, number][] | null>(null)
+const histFilter = ref<'all' | '在途' | '已完成'>('all')
+const loadError = ref('')
+const filteredTracks = computed(() => histFilter.value === 'all' ? tracks.value : tracks.value.filter(t => t.status === histFilter.value))
+
+function normPoints(raw: any): [number, number][] {
+  if (!Array.isArray(raw)) return []
+  const out: [number, number][] = []
+  for (const p of raw) {
+    let lng: number, lat: number
+    if (Array.isArray(p)) {
+      lng = Number(p[0]); lat = Number(p[1])
+    } else if (p && typeof p === 'object') {
+      lng = Number(p.lng); lat = Number(p.lat)
+    } else continue
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue
+    if (lng < -180 || lng > 180 || lat < -90 || lat > 90) continue
+    const last = out[out.length - 1]
+    if (last && Math.abs(last[0] - lng) < 1e-7 && Math.abs(last[1] - lat) < 1e-7) continue
+    out.push([lng, lat])
   }
+  return out
+}
+
+function apiToTrack(t: any): Track {
+  const routeMeta: any = t.route && !Array.isArray(t.route) ? t.route : {}
+  const points = normPoints(Array.isArray(t.route) ? t.route : routeMeta.points)
+  const mileage = Number(t.km ?? routeMeta.distanceKm ?? 0)
+  const weightT = Number(t.weightT ?? routeMeta.weightT ?? 0)
+  const rawEmission = Number(t.emissionT ?? routeMeta.emissionT)
+  const emission = Number.isFinite(rawEmission)
+    ? rawEmission
+    : (mileage > 0 && weightT > 0 ? +(mileage * weightT * 0.062 / 1000).toFixed(4) : null)
   return {
-    id: row?.id == null ? undefined : Number(row.id),
-    tripNo: row?.tripNo ? String(row.tripNo) : undefined,
-    plate: String(row?.plate ?? row?.plateNo ?? '—'),
-    route: `${row?.from || '—'} → ${row?.to || '—'}`,
-    from: String(row?.from ?? ''),
-    to: String(row?.to ?? ''),
-    mileage: row?.km == null ? null : Number(row.km),
-    emission: row?.emission == null && row?.emissionCo2e == null ? null : Number(row.emission ?? row.emissionCo2e),
-    turnover: row?.turnover == null ? null : Number(row.turnover),
-    weight: row?.weight == null ? undefined : Number(row.weight),
-    time: formatTime(row?.arriveTime ?? row?.startTime),
-    startTime: row?.startTime ? String(row.startTime) : undefined,
-    arriveTime: row?.arriveTime ? String(row.arriveTime) : undefined,
-    status: row?.statusCode === 'ARRIVED' || row?.status === '已签收' ? '已完成' : String(row?.status ?? '在途'),
-    points
+    id: t.id,
+    tripNo: t.tripNo,
+    plate: t.plate || '',
+    route: `${t.from || '—'} → ${t.to || '—'}`,
+    from: t.from || '',
+    to: t.to || '',
+    mileage,
+    emission,
+    time: String(t.arriveTime || t.startTime || t.createTime || '').slice(0, 16).replace('T', ' '),
+    status: t.statusCode === 'ARRIVED' ? '已完成' : '在途',
+    transportMode: t.transportMode || '',
+    startLng: Number(t.startLng),
+    startLat: Number(t.startLat),
+    endLng: Number(t.endLng),
+    endLat: Number(t.endLat),
+    points,
+    durationMin: Number(t.durationMin ?? routeMeta.durationMin ?? 0),
+    weightT,
+    routeSource: String(t.routeSource ?? routeMeta.source ?? (points.length >= 2 ? 'recorded' : '')),
+    startTime: t.startTime || '',
+    arriveTime: t.arriveTime || '',
+    createTime: t.createTime || ''
   }
 }
 
-async function loadTrips(selectFirst = false) {
-  loadingTrips.value = true
+async function loadTrips(selectFirst = false): Promise<boolean> {
   loadError.value = ''
   try {
-    const res: any = await request.get('/v1/enterprise/logistics/trips')
-    tracks.value = Array.isArray(res?.data)
-      ? res.data.map(apiToTrack).filter((track: Track) => !!track.tripNo || track.id != null)
-      : []
-    if (!tracks.value.length) {
-      selectedTrack.value = null
-      plannedRoute.value = []
-      planned.mileage = null
-      planned.turnover = null
-      planned.emission = null
-      redraw()
-    } else if (selectFirst) {
-      loadTrack(tracks.value[0], true)
-    }
+    const r: any = await request.get('/v1/enterprise/logistics/trips')
+    const list = Array.isArray(r?.data) ? r.data : []
+    tracks.value = list.map(apiToTrack)
+    if (selectFirst && tracks.value.length) loadTrack(tracks.value[0], true)
+    return tracks.value.length > 0
   } catch (e: any) {
     tracks.value = []
     selectedTrack.value = null
-    plannedRoute.value = []
-    loadError.value = '运输轨迹加载失败：' + (e?.message || '请稍后重试')
-  } finally {
-    loadingTrips.value = false
+    selectedRoute.value = null
+    loadError.value = e?.message || '运输记录加载失败'
+    return false
   }
 }
 
-function loadTrack(row: Track, silent = false) {
-  selectedTrack.value = row
-  gpsStart.value = null
-  form.plate = row.plate
-  form.from = row.from
-  form.to = row.to
-  if (row.weight != null) form.weight = row.weight
-  planned.mileage = row.mileage
-  planned.turnover = row.turnover
-  planned.emission = row.emission
-  plannedRoute.value = row.points.length >= 2 ? row.points : []
+// ---------- 真实运单状态 ----------
+const steps = ['运单创建', '运输中', '已到达']
+const waybill = ref('')
+const progress = ref(0)
+const replaying = ref(false)
+let progTimer = 0
+
+const travelKm = computed(() => planned.mileage * progress.value)
+const currentStage = computed(() => {
+  if (selectedTrack.value) return selectedTrack.value.status === '已完成' ? 2 : 1
+  return planned.mileage > 0 ? 0 : -1
+})
+const statusText = computed(() => {
+  if (selectedTrack.value) return selectedTrack.value.status
+  return planned.mileage > 0 ? '已规划·未保存' : '待规划'
+})
+const statusKey = computed(() => {
+  if (selectedTrack.value?.status === '已完成') return 'ok'
+  if (selectedTrack.value || planned.mileage > 0) return 'run'
+  return ''
+})
+
+function stepState(i: number): 'done' | 'active' | 'wait' {
+  if (currentStage.value < 0) return 'wait'
+  if (currentStage.value === 2) return 'done'
+  if (i < currentStage.value) return 'done'
+  if (i === currentStage.value) return 'active'
+  return 'wait'
+}
+
+function fmtDateTime(v?: string): string {
+  return v ? String(v).replace('T', ' ').slice(0, 16) : ''
+}
+function fmtDuration(min?: number): string {
+  const m = Math.max(0, Math.round(Number(min) || 0))
+  const h = Math.floor(m / 60), r = m % 60
+  return h > 0 ? `${h}小时${r}分` : `${r}分钟`
+}
+
+const etaText = computed(() => {
+  if (selectedTrack.value?.arriveTime) return '已到达 ' + fmtDateTime(selectedTrack.value.arriveTime)
+  if (selectedTrack.value && (selectedTrack.value.durationMin || 0) > 0) {
+    return '预计耗时 ' + fmtDuration(selectedTrack.value.durationMin)
+  }
+  if (planned.durationMin > 0) return '预计耗时 ' + fmtDuration(planned.durationMin) + '（高德）'
+  return '暂无预计到达时间'
+})
+
+const timelineNodes = computed(() => {
+  const t = selectedTrack.value
+  const nodes: { city: string; timeText: string; desc: string; state: 'done' | 'active' | 'wait' }[] = []
+  if (t) {
+    if (t.createTime) nodes.push({ city: '运单创建', timeText: fmtDateTime(t.createTime), desc: '运输记录已入库', state: 'done' })
+    if (t.startTime) nodes.push({ city: t.from || '起点', timeText: fmtDateTime(t.startTime), desc: `发车 · ${t.transportMode || '公路'}`, state: 'done' })
+    if (t.arriveTime) {
+      nodes.push({ city: t.to || '终点', timeText: fmtDateTime(t.arriveTime), desc: '到达并签收', state: 'done' })
+    } else {
+      nodes.push({ city: t.to || '终点', timeText: '在途', desc: '尚无到达时间记录', state: 'active' })
+    }
+  } else if (planned.mileage > 0) {
+    nodes.push({ city: form.from, timeText: '待保存', desc: '已按高德真实道路生成路径，尚未入库', state: 'done' })
+    nodes.push({
+      city: form.to,
+      timeText: planned.durationMin ? `约 ${fmtDuration(planned.durationMin)}` : '—',
+      desc: `高德驾车路径 · ${planned.points} 个轨迹点`,
+      state: 'active'
+    })
+  }
+  return nodes.reverse()
+})
+
+function startProgress(ms = 18000) {
+  if (!selectedRoute.value || selectedRoute.value.length < 2) {
+    ElMessage.warning('当前没有可回放的真实轨迹')
+    return
+  }
+  clearInterval(progTimer)
+  replaying.value = true
+  progress.value = 0
+  const t0 = Date.now()
+  progTimer = window.setInterval(() => {
+    progress.value = Math.min(1, (Date.now() - t0) / ms)
+    if (progress.value >= 1) {
+      clearInterval(progTimer)
+      replaying.value = false
+    }
+    syncMover()
+    if (mapMode.value === 'canvas') drawRoute()
+  }, 80)
   redraw()
-  if (!silent) ElMessage.success('已加载运单 ' + (row.tripNo || ''))
-}
-
-function routeEndpoints(): { a: [number, number]; b: [number, number] } | null {
-  const from = gpsStart.value ?? (() => {
-    const city = cities.find(item => item.name === form.from)
-    return city ? [city.lng, city.lat] as [number, number] : null
-  })()
-  const city = cities.find(item => item.name === form.to)
-  if (!from || !city) return null
-  return { a: from, b: [city.lng, city.lat] }
-}
-
-function haversine(a: [number, number], b: [number, number]) {
-  const toRad = (value: number) => value * Math.PI / 180
-  const dLat = toRad(b[1] - a[1])
-  const dLng = toRad(b[0] - a[0])
-  const value = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2
-  return 2 * 6371 * Math.asin(Math.sqrt(value))
-}
-
-function onPlan() {
-  const ends = routeEndpoints()
-  if (!ends) {
-    ElMessage.warning('请选择有效的起点与终点')
-    return
-  }
-  if (form.from === form.to && !gpsStart.value) {
-    ElMessage.warning('起点与终点不能相同')
-    return
-  }
-  planning.value = true
-  selectedTrack.value = null
-  plannedRoute.value = [ends.a, ends.b]
-  planned.mileage = +(haversine(ends.a, ends.b)).toFixed(3)
-  planned.turnover = +(planned.mileage * form.weight).toFixed(3)
-  planned.emission = null
-  planning.value = false
-  redraw()
-}
-
-function useCurrentLocation() {
-  if (!('geolocation' in navigator)) {
-    ElMessage.error('当前设备不支持 Geolocation')
-    return
-  }
-  locating.value = true
-  navigator.geolocation.getCurrentPosition(
-    position => {
-      const point: [number, number] = [position.coords.longitude, position.coords.latitude]
-      if (!point.every(Number.isFinite)) {
-        locating.value = false
-        ElMessage.error('GPS 返回了无效坐标')
-        return
-      }
-      gpsStart.value = point
-      form.from = '当前位置'
-      locating.value = false
-      ElMessage.success('已使用真实 GPS 坐标作为起点')
-    },
-    error => {
-      locating.value = false
-      ElMessage.error(error.code === 1 ? '定位权限被拒绝，无法使用当前位置' : '定位失败，请稍后重试')
-    },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
-  )
 }
 
 function copyWaybill() {
@@ -375,69 +443,190 @@ function copyWaybill() {
   else fallback()
 }
 
-async function onSave() {
-  if (!plannedRoute.value.length || plannedRoute.value.length < 2 || planned.mileage == null) {
-    ElMessage.warning('请先使用真实坐标规划起终点')
+function loadTrack(row: Track, silent = false) {
+  selectedTrack.value = row
+  form.plate = row.plate || ''
+  form.from = row.from || form.from
+  form.to = row.to || form.to
+  planned.mileage = row.mileage
+  planned.durationMin = row.durationMin || 0
+  planned.turnover = row.weightT && row.mileage ? Math.round(row.mileage * row.weightT * 10) / 10 : 0
+  planned.emission = row.emission ?? 0
+  planned.points = row.points.length
+  planned.source = row.routeSource || ''
+  planned.error = ''
+  selectedRoute.value = row.points.length >= 2 ? row.points : null
+  waybill.value = row.tripNo || ''
+  progress.value = row.status === '已完成' ? 1 : 0
+  replaying.value = false
+  clearInterval(progTimer)
+  if (!selectedRoute.value) {
+    mapTip.value = '该运单没有真实轨迹点，无法绘制路线'
+  } else {
+    mapTip.value = `真实轨迹 · ${planned.points} 个点 · ${planned.mileage} km`
+  }
+  redraw()
+  if (!silent) ElMessage.success('已加载运单 ' + (waybill.value || ''))
+}
+
+function onRowClick(row: Track) {
+  loadTrack(row)
+}
+
+// ---------- 真实路径规划 ----------
+function routeEndpoints(): { a: [number, number]; b: [number, number] } | null {
+  const from = cities.find(c => c.name === form.from)
+  const to = cities.find(c => c.name === form.to)
+  if (from && to) return { a: [from.lng, from.lat], b: [to.lng, to.lat] }
+  return null
+}
+
+async function onPlan() {
+  if (form.from === form.to) {
+    ElMessage.warning('起点与终点不能相同')
     return
   }
-  if (!form.plate.trim() || !form.to) {
-    ElMessage.warning('请填写车牌号与终点')
+  const ends = routeEndpoints()
+  if (!ends) {
+    ElMessage.warning('请选择起点与终点城市')
+    return
+  }
+  planning.value = true
+  planned.error = ''
+  try {
+    const r: any = await request.post('/v1/enterprise/logistics/route', {
+      fromLng: ends.a[0],
+      fromLat: ends.a[1],
+      toLng: ends.b[0],
+      toLat: ends.b[1],
+      transportMode: '公路',
+      strategy: strategy.value
+    })
+    const data = r?.data || {}
+    const points = normPoints(data.points)
+    const km = Number(data.distanceKm || 0)
+    if (points.length < 2 || !(km > 0)) throw new Error('高德未返回有效道路轨迹')
+    selectedTrack.value = null
+    selectedRoute.value = points
+    planned.mileage = km
+    planned.durationMin = Number(data.durationMin || 0)
+    planned.turnover = Math.round(km * form.weight * 10) / 10
+    planned.emission = +(km * form.weight * 0.062 / 1000).toFixed(4)
+    planned.points = points.length
+    planned.source = String(data.source || '')
+    planned.error = ''
+    waybill.value = ''
+    progress.value = 0
+    replaying.value = false
+    clearInterval(progTimer)
+    mapTip.value = `高德真实道路 · ${planned.points} 个轨迹点 · ${planned.mileage} km`
+    redraw()
+    ElMessage.success(`真实路径规划完成：${planned.mileage} km，预计 ${fmtDuration(planned.durationMin)}`)
+  } catch (e: any) {
+    selectedRoute.value = null
+    planned.mileage = 0
+    planned.durationMin = 0
+    planned.turnover = 0
+    planned.emission = 0
+    planned.points = 0
+    planned.source = ''
+    planned.error = e?.message || '真实路径规划失败'
+    mapTip.value = planned.error
+    redraw()
+  } finally {
+    planning.value = false
+  }
+}
+
+async function onSave() {
+  if (!form.plate.trim()) {
+    ElMessage.warning('请填写真实车牌号')
+    return
+  }
+  if (!selectedRoute.value || selectedRoute.value.length < 2 || planned.mileage <= 0) {
+    ElMessage.warning('请先完成真实路径规划')
+    return
+  }
+  const ends = routeEndpoints()
+  if (!ends) {
+    ElMessage.warning('请选择起点与终点城市')
     return
   }
   saving.value = true
   try {
-    const res: any = await request.post('/v1/enterprise/logistics/trips', {
+    const r: any = await request.post('/v1/enterprise/logistics/trips', {
       plateNo: form.plate.trim(),
       transportMode: '公路',
-      startName: gpsStart.value ? '当前位置' : form.from,
+      startName: form.from,
       endName: form.to,
-      mileageKm: planned.mileage,
-      route: plannedRoute.value
+      weightT: form.weight,
+      strategy: strategy.value,
+      fromLng: ends.a[0],
+      fromLat: ends.a[1],
+      toLng: ends.b[0],
+      toLat: ends.b[1]
     })
-    if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || '后端未确认运输记录入库结果')
-    ElMessage.success('运输记录已入库' + (res.data?.tripNo ? '：' + res.data.tripNo : ''))
-    await loadTrips(true)
-  } catch (e: any) {
-    ElMessage.error('运输记录入库失败：' + (e?.message || '请稍后重试'))
+    if (r?.code === 0) {
+      ElMessage.success('真实运输记录已入库 ' + (r.data?.tripNo || ''))
+      await loadTrips(true)
+    }
+  } catch {
+    // request 拦截器已提示后端返回的具体原因
   } finally {
     saving.value = false
   }
 }
 
+// ---------- 轨迹投影 / Canvas ----------
 const mapBox = ref<HTMLElement>()
 const trackCanvas = ref<HTMLCanvasElement>()
-const amapBox = ref<HTMLElement>()
-let amap: any = null
-let amapLine: any = null
-let amapMarks: any[] = []
-let guizhouGeo: any = null
-const GEO_BOUNDS = { minLng: 103.6, maxLng: 109.8, minLat: 24.4, maxLat: 29.3 }
-const LABEL_OFFSET: Record<string, [number, number]> = {
-  贵阳市: [9, -8], 遵义市: [9, -8], 六盘水市: [-60, -8], 安顺市: [-8, 16],
-  毕节市: [-8, -12], 铜仁市: [9, -6], 黔西南州: [-68, 12], 黔东南州: [9, 12], 黔南州: [-12, 18]
+let animRaf = 0
+
+function hav(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371, toRad = Math.PI / 180
+  const dLat = (lat2 - lat1) * toRad, dLng = (lng2 - lng1) * toRad
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(a))
 }
 
-function routeLngLat(): [number, number][] {
-  return plannedRoute.value.filter(point => point.every(Number.isFinite))
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
-  ctx.beginPath()
-  ctx.moveTo(x + radius, y)
-  ctx.arcTo(x + width, y, x + width, y + height, radius)
-  ctx.arcTo(x + width, y + height, x, y + height, radius)
-  ctx.arcTo(x, y + height, x, y, radius)
-  ctx.closePath()
-}
-
-async function loadGeo() {
-  try {
-    const response = await fetch('/map/guizhou.json')
-    guizhouGeo = response.ok ? await response.json() : null
-    if (mapMode.value !== 'amap') drawRoute()
-  } catch {
-    guizhouGeo = null
+const routeMetrics = computed(() => {
+  const pts = selectedRoute.value || []
+  const cum = new Array(pts.length).fill(0)
+  let total = 0
+  for (let i = 1; i < pts.length; i++) {
+    total += hav(pts[i - 1][1], pts[i - 1][0], pts[i][1], pts[i][0])
+    cum[i] = total
   }
+  return { cum, total }
+})
+
+function pointAtProgress(t: number): [number, number] | null {
+  const pts = selectedRoute.value
+  if (!pts || !pts.length) return null
+  if (pts.length === 1) return pts[0]
+  const { cum, total } = routeMetrics.value
+  if (total <= 0) return pts[Math.min(pts.length - 1, Math.round(t * (pts.length - 1)))]
+  const target = Math.max(0, Math.min(1, t)) * total
+  let lo = 0, hi = cum.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (cum[mid] < target) lo = mid + 1
+    else hi = mid
+  }
+  const i = Math.max(1, lo)
+  const seg = cum[i] - cum[i - 1]
+  const r = seg > 0 ? (target - cum[i - 1]) / seg : 0
+  return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * r, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * r]
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
 }
 
 function drawRoute() {
@@ -445,98 +634,105 @@ function drawRoute() {
   const box = mapBox.value
   if (!canvas || !box) return
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  const width = box.clientWidth
-  const height = box.clientHeight
-  canvas.width = width * dpr
-  canvas.height = height * dpr
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.scale(dpr, dpr)
-  ctx.clearRect(0, 0, width, height)
-
-  const path = routeLngLat()
-  const bounds = { ...GEO_BOUNDS }
-  if (path.length) {
-    bounds.minLng = Math.min(bounds.minLng, ...path.map(point => point[0]))
-    bounds.maxLng = Math.max(bounds.maxLng, ...path.map(point => point[0]))
-    bounds.minLat = Math.min(bounds.minLat, ...path.map(point => point[1]))
-    bounds.maxLat = Math.max(bounds.maxLat, ...path.map(point => point[1]))
-  }
-  const px = (lng: number) => width * 0.04 + ((lng - bounds.minLng) / Math.max(bounds.maxLng - bounds.minLng, 0.001)) * width * 0.92
-  const py = (lat: number) => height * 0.08 + ((bounds.maxLat - lat) / Math.max(bounds.maxLat - bounds.minLat, 0.001)) * height * 0.84
+  canvas.width = box.clientWidth * dpr
+  canvas.height = box.clientHeight * dpr
+  const ctx = canvas.getContext('2d')!
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const w = box.clientWidth, h = box.clientHeight
+  ctx.clearRect(0, 0, w, h)
 
   ctx.strokeStyle = 'rgba(140,170,210,0.12)'
   ctx.lineWidth = 1
-  for (let x = 0; x < width; x += 34) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke() }
-  for (let y = 0; y < height; y += 34) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke() }
+  for (let x = 0; x < w; x += 34) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke() }
+  for (let y = 0; y < h; y += 34) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke() }
 
-  if (guizhouGeo?.features) {
-    ctx.save()
-    ctx.lineJoin = 'round'
-    for (const feature of guizhouGeo.features) {
-      const geometry = feature.geometry
-      if (!geometry) continue
-      const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates : [geometry.coordinates]
-      for (const polygon of polygons) {
-        for (const ring of polygon) {
-          if (!ring?.length) continue
-          ctx.beginPath()
-          ring.forEach((point: number[], index: number) => {
-            const x = px(point[0])
-            const y = py(point[1])
-            if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-          })
-          ctx.closePath()
-          ctx.fillStyle = 'rgba(0,181,129,0.10)'
-          ctx.fill()
-          ctx.strokeStyle = 'rgba(120,220,200,0.55)'
-          ctx.lineWidth = 1.2
-          ctx.stroke()
-        }
-      }
-    }
-    ctx.restore()
+  const pts = selectedRoute.value
+  if (!pts || pts.length < 2) {
+    ctx.fillStyle = 'rgba(226,246,255,0.72)'
+    ctx.font = '600 14px "PingFang SC", "Microsoft YaHei", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('暂无真实轨迹点', w / 2, h / 2)
+    ctx.textAlign = 'left'
+    return
   }
 
-  for (const city of cities) {
-    const x = px(city.lng)
-    const y = py(city.lat)
-    ctx.fillStyle = '#7ff0cf'
-    ctx.beginPath()
-    ctx.arc(x, y, 3.2, 0, Math.PI * 2)
-    ctx.fill()
-    const [dx, dy] = LABEL_OFFSET[city.name] ?? [8, -8]
-    ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif'
-    const textWidth = ctx.measureText(city.name).width
-    ctx.fillStyle = 'rgba(4,14,26,0.62)'
-    roundRect(ctx, x + dx - 4, y + dy - 10, textWidth + 8, 14, 5)
-    ctx.fill()
-    ctx.fillStyle = 'rgba(226,246,255,0.94)'
-    ctx.fillText(city.name, x + dx, y + dy)
+  let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity
+  for (const p of pts) {
+    minLng = Math.min(minLng, p[0]); maxLng = Math.max(maxLng, p[0])
+    minLat = Math.min(minLat, p[1]); maxLat = Math.max(maxLat, p[1])
   }
+  const padLng = Math.max((maxLng - minLng) * 0.08, 0.02)
+  const padLat = Math.max((maxLat - minLat) * 0.10, 0.02)
+  minLng -= padLng; maxLng += padLng; minLat -= padLat; maxLat += padLat
+  const px = (lng: number) => ((lng - minLng) / (maxLng - minLng)) * w * 0.90 + w * 0.05
+  const py = (lat: number) => ((maxLat - lat) / (maxLat - minLat)) * h * 0.84 + h * 0.08
 
-  if (path.length >= 2) {
-    ctx.strokeStyle = '#00d1ff'
+  const stride = Math.max(1, Math.ceil(pts.length / 3000))
+  ctx.setLineDash([7, 6])
+  ctx.strokeStyle = 'rgba(147,161,181,0.55)'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  for (let i = 0; i < pts.length; i += stride) {
+    const x = px(pts[i][0]), y = py(pts[i][1])
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+  }
+  const last = pts[pts.length - 1]
+  ctx.lineTo(px(last[0]), py(last[1]))
+  ctx.stroke()
+  ctx.setLineDash([])
+
+  const t = progress.value
+  const cur = pointAtProgress(t)
+  const count = Math.max(0, Math.round(t * (pts.length - 1)))
+  if (count > 0 || (t > 0 && cur)) {
+    ctx.strokeStyle = '#00b581'
     ctx.lineWidth = 3.5
     ctx.beginPath()
-    path.forEach((point, index) => index === 0 ? ctx.moveTo(px(point[0]), py(point[1])) : ctx.lineTo(px(point[0]), py(point[1])))
-    ctx.stroke()
-    const endpoints = [
-      { point: path[0], label: '起', color: '#00b581' },
-      { point: path[path.length - 1], label: '终', color: '#ff6b6b' }
-    ]
-    for (const endpoint of endpoints) {
-      const x = px(endpoint.point[0])
-      const y = py(endpoint.point[1])
-      ctx.fillStyle = endpoint.color
-      ctx.beginPath()
-      ctx.arc(x, y, 6, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#fff'
-      ctx.font = '700 10px sans-serif'
-      ctx.fillText(endpoint.label, x + 9, y + 4)
+    for (let i = 0; i <= count; i += stride) {
+      const x = px(pts[i][0]), y = py(pts[i][1])
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
     }
+    if (cur) ctx.lineTo(px(cur[0]), py(cur[1]))
+    ctx.stroke()
   }
+
+  const drawMark = (p: [number, number], text: string, color: string) => {
+    const x = px(p[0]), y = py(p[1])
+    ctx.shadowColor = color
+    ctx.shadowBlur = 10
+    ctx.fillStyle = color
+    ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill()
+    ctx.shadowBlur = 0
+    ctx.font = '700 11px "PingFang SC", "Microsoft YaHei", sans-serif'
+    const tw = ctx.measureText(text).width
+    ctx.fillStyle = 'rgba(4,14,26,0.72)'
+    roundRect(ctx, x + 9, y - 19, tw + 8, 15, 5)
+    ctx.fill()
+    ctx.fillStyle = '#e2f6ff'
+    ctx.fillText(text, x + 13, y - 8)
+  }
+  drawMark(pts[0], '起点', '#00b581')
+  drawMark(pts[pts.length - 1], '终点', '#ff6b6b')
+
+  if (cur) {
+    const x = px(cur[0]), y = py(cur[1])
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 18)
+    glow.addColorStop(0, 'rgba(0,233,180,0.9)')
+    glow.addColorStop(1, 'rgba(0,233,180,0)')
+    ctx.fillStyle = glow
+    ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill()
+  }
+  cancelAnimationFrame(animRaf)
+}
+
+// ---------- 高德地图 ----------
+const amapBox = ref<HTMLElement>()
+let amap: any = null, amapLine: any = null, amapDone: any = null, amapMarks: any[] = [], mover: any = null
+
+function routeLngLat(): [number, number][] {
+  return selectedRoute.value && selectedRoute.value.length >= 2 ? selectedRoute.value : []
 }
 
 function drawAmapRoute() {
@@ -544,19 +740,39 @@ function drawAmapRoute() {
   const AMap = (window as any).AMap
   const path = routeLngLat()
   amapLine?.setMap(null)
-  amapMarks.forEach(marker => marker.setMap(null))
-  amapLine = null
-  amapMarks = []
-  if (!AMap || path.length < 2) return
-  amapLine = new AMap.Polyline({ path, strokeColor: '#00d1ff', strokeWeight: 4, strokeOpacity: 0.9, showDir: true })
-  const marker = (position: [number, number], text: string, color: string) => new AMap.Marker({
-    position,
-    content: `<div style="width:24px;height:24px;border-radius:50%;background:${color};color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;">${text}</div>`,
-    offset: new AMap.Pixel(-12, -12)
+  amapDone?.setMap(null)
+  amapMarks.forEach(m => m.setMap(null))
+  amapLine = null; amapDone = null; amapMarks = []; mover = null
+  if (path.length < 2) {
+    mapTip.value = '暂无真实轨迹点'
+    return
+  }
+  amapLine = new AMap.Polyline({ path, strokeColor: '#93a1b5', strokeWeight: 3, strokeStyle: 'dashed', strokeOpacity: 0.72 })
+  const cur = pointAtProgress(progress.value) || path[0]
+  amapDone = new AMap.Polyline({ path: [], strokeColor: '#00b581', strokeWeight: 4, strokeOpacity: 0.96, showDir: true })
+  const mk = (pos: [number, number], text: string, color: string) => new AMap.Marker({
+    position: pos,
+    content: `<div style="width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;"><span style="transform:rotate(45deg)">${text}</span></div>`,
+    offset: new AMap.Pixel(-12, -24)
   })
-  amapMarks = [marker(path[0], '起', '#00b581'), marker(path[path.length - 1], '终', '#ff6b6b')]
-  amap.add([amapLine, ...amapMarks])
+  amapMarks = [mk(path[0], '起', '#00b581'), mk(path[path.length - 1], '终', '#ff6b6b')]
+  mover = mk(cur, '', '#2bd8a2')
+  amapMarks.push(mover)
+  amap.add([amapLine, amapDone, ...amapMarks])
   amap.setFitView([amapLine])
+  syncMover()
+}
+
+function syncMover() {
+  if (mapMode.value !== 'amap' || !amap || !mover) return
+  const path = routeLngLat()
+  if (path.length < 2) return
+  const cur = pointAtProgress(progress.value) || path[0]
+  mover.setPosition(cur)
+  const count = Math.max(0, Math.round(progress.value * (path.length - 1)))
+  const seg = path.slice(0, count + 1)
+  if (cur) seg.push(cur)
+  amapDone?.setPath(seg)
 }
 
 async function tryAmap() {
@@ -574,14 +790,11 @@ async function tryAmap() {
   if (!AMap || !amapBox.value) { fallbackTip(); return }
   try {
     const map = new AMap.Map(amapBox.value, { zoom: 7, center: [106.63, 26.65], mapStyle: 'amap://styles/darkblue' })
-    const complete = await new Promise<boolean>(resolve => {
-      map.on('complete', () => resolve(true))
-      setTimeout(() => resolve(false), 6000)
-    })
-    if (!complete) { map.destroy(); fallbackTip(); return }
+    const ok = await new Promise<boolean>((resolve) => { map.on('complete', () => resolve(true)); setTimeout(() => resolve(false), 6000) })
+    if (!ok) { map.destroy(); fallbackTip(); return }
     amap = map
     mapMode.value = 'amap'
-    mapTip.value = ''
+    mapTip.value = selectedRoute.value ? `高德真实道路 · ${planned.points} 个轨迹点` : '暂无真实轨迹，请先规划'
     drawAmapRoute()
   } catch {
     fallbackTip()
@@ -590,7 +803,7 @@ async function tryAmap() {
 
 function fallbackTip() {
   mapMode.value = 'canvas'
-  mapTip.value = amapKey ? '高德底图不可用，已切换 Canvas 地理底图' : '在 .env 配置 VITE_AMAP_JS_KEY 后自动切换高德底图'
+  mapTip.value = '高德底图不可用，已切换为真实轨迹离线投影（轨迹点仍来自高德道路规划）'
   drawRoute()
 }
 
@@ -601,15 +814,17 @@ function redraw() {
 
 const onResize = () => {
   if (mapMode.value === 'amap') amap?.resize()
-  else drawRoute()
+  else redraw()
 }
 
 onMounted(async () => {
-  void tryAmap()
-  void loadGeo()
+  tryAmap()
   window.addEventListener('resize', onResize)
-  await loadTrips(true)
+  const has = await loadTrips(false)
+  if (has) loadTrack(tracks.value[0], true)
+  else mapTip.value = loadError.value || '暂无真实运输记录，请设置起终点后点击“规划真实路线”'
 })
+
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   amap?.destroy()
@@ -672,4 +887,8 @@ onBeforeUnmount(() => {
 .hist-scroll { overflow-x: auto; }
 .hist-tip { margin-top: 10px; font-size: 11.5px; color: #64748b; }
 @media (max-width: 1100px) { .logi-grid, .track-body { grid-template-columns: minmax(0, 1fr); } .timeline-wrap { border-right: none; border-bottom: 1px solid var(--qn-border); } }
+
+.tl-empty { padding: 18px 2px; font-size: 12.5px; color: #64748b; }
+.map-actions { display: flex; align-items: center; gap: 10px; }
+.plan-error { margin: 0 0 12px; }
 </style>
