@@ -3,16 +3,19 @@ package com.qnct.controller.enterprise;
 import com.qnct.common.Result;
 import com.qnct.entity.CarbonPassport;
 import com.qnct.mapper.CarbonPassportMapper;
-import com.qnct.security.LoginUser;
+import com.qnct.security.SecurityUtils;
 import com.qnct.service.PassportService;
 import com.qnct.util.IdGen;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 企业端 · 护照申请与状态追踪（状态机：填报→省审→机构复核→国家发证）
@@ -23,54 +26,70 @@ public class PassportController {
 
     private final CarbonPassportMapper passportMapper;
     private final PassportService passportService;
+    private final JdbcTemplate jdbc;
 
-    public PassportController(CarbonPassportMapper passportMapper, PassportService passportService) {
+    public PassportController(CarbonPassportMapper passportMapper, PassportService passportService,
+                              JdbcTemplate jdbc) {
         this.passportMapper = passportMapper;
         this.passportService = passportService;
+        this.jdbc = jdbc;
     }
 
-    /** 从 SecurityContext 取当前登录企业的 orgId */
+    /** 从有效登录身份取当前企业 orgId；缺失时失败关闭。 */
     private Long currentOrgId() {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof LoginUser lu && lu.getOrgId() != null) {
-            return lu.getOrgId();
-        }
-        return 1001L;
+        return SecurityUtils.orgId();
     }
 
     @GetMapping("/applications")
     public Result<List<Map<String, Object>>> applications() {
-        try {
-            // 按当前企业 orgId 查询自己的申请，避免跨企业数据泄露
-            var rows = passportMapper.selectList(
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CarbonPassport>()
-                            .eq(CarbonPassport::getOrgId, currentOrgId())
-                            .orderByDesc(CarbonPassport::getIssueTime));
-            if (rows.isEmpty()) {
-                return Result.ok(demoList());
+        Long orgId = currentOrgId();
+        List<Map<String, Object>> applications = jdbc.queryForList("""
+                SELECT a.id AS applicationId, a.application_no AS no,
+                       COALESCE(p.product_name, cp.product_name) AS product,
+                       COALESCE(cp.standard, a.apply_type) AS standard,
+                       COALESCE(cp.status, a.status) AS status,
+                       COALESCE(cp.issue_time, a.issued_time, a.submit_time, a.create_time) AS applyTime,
+                       cp.passport_no AS passportNo, cp.intensity, cp.total_co2e AS totalCo2e,
+                       cp.verify_token AS verifyToken, cp.signer_name AS signerName
+                FROM passport_application a
+                LEFT JOIN ent_product p ON p.id = a.product_id AND p.deleted = 0
+                LEFT JOIN carbon_passport cp ON cp.application_id = a.id
+                WHERE a.org_id = ? AND a.deleted = 0
+                ORDER BY COALESCE(cp.issue_time, a.issued_time, a.submit_time, a.create_time) DESC, a.id DESC
+                LIMIT 100
+                """, orgId);
+        Set<Long> applicationIds = new HashSet<>();
+        for (Map<String, Object> row : applications) {
+            Object id = row.get("applicationId");
+            if (id instanceof Number number) {
+                applicationIds.add(number.longValue());
             }
-            return Result.ok(rows.stream().map(p -> {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("no", p.getPassportNo());
-                m.put("product", p.getProductName());
-                m.put("standard", p.getStandard());
-                m.put("status", p.getStatus());
-                m.put("applyTime", p.getIssueTime());
-                return m;
-            }).toList());
-        } catch (Exception e) {
-            return Result.ok(demoList());
         }
-    }
 
-    private List<Map<String, Object>> demoList() {
-        return List.of(
-                Map.of("no", "SQ-2026-0018", "product", "精煤（洗选产品）", "standard", "ISO 14067",
-                        "status", "ISSUED", "progress", 100, "applyTime", "2026-09-12"),
-                Map.of("no", "SQ-2026-0041", "product", "磷酸铁锂正极材料", "standard", "EU Battery",
-                        "status", "PENDING_AGENCY", "progress", 62, "applyTime", "2026-10-28"),
-                Map.of("no", "SQ-2026-0056", "product", "精煤 Q3 核证", "standard", "CBAM",
-                        "status", "PENDING_GOV", "progress", 30, "applyTime", "2026-11-18"));
+        List<Map<String, Object>> out = new ArrayList<>(applications);
+        List<CarbonPassport> passports = passportMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CarbonPassport>()
+                        .eq(CarbonPassport::getOrgId, orgId)
+                        .orderByDesc(CarbonPassport::getIssueTime)
+                        .last("limit 100"));
+        for (CarbonPassport p : passports) {
+            if (p.getApplicationId() != null && applicationIds.contains(p.getApplicationId())) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("no", p.getPassportNo());
+            row.put("passportNo", p.getPassportNo());
+            row.put("product", p.getProductName());
+            row.put("standard", p.getStandard());
+            row.put("status", p.getStatus());
+            row.put("applyTime", p.getIssueTime());
+            row.put("intensity", p.getIntensity());
+            row.put("totalCo2e", p.getTotalCo2e());
+            row.put("verifyToken", p.getVerifyToken());
+            row.put("signerName", p.getSignerName());
+            out.add(row);
+        }
+        return Result.ok(out);
     }
 
     /** 新建护照申请 —— 落库为 DRAFT 状态，后续由省厅初审启动状态机 */
@@ -108,11 +127,12 @@ public class PassportController {
     /** 企业提交护照申请 → 触发省厅初审队列（状态 PENDING_GOV） */
     @PostMapping("/submit/{passportNo}")
     public Result<Map<String, Object>> submit(@PathVariable String passportNo) {
+        Long orgId = currentOrgId();
         try {
             CarbonPassport p = passportMapper.selectOne(
                     new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CarbonPassport>()
                             .eq(CarbonPassport::getPassportNo, passportNo)
-                            .eq(CarbonPassport::getOrgId, currentOrgId()));
+                            .eq(CarbonPassport::getOrgId, orgId));
             if (p == null) {
                 return Result.fail(404, "护照申请不存在或无权操作");
             }

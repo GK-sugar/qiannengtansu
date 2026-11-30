@@ -73,10 +73,10 @@ public class SealController {
         String html = render(letter);
         String fileName = letter.get("no") + "-审批意见书.html";
         var stored = files.store("OPINION", id, fileName, "html", FileService.utf8(html),
-                SecurityUtils.orgId(2L), SecurityUtils.userId(2L));
+                SecurityUtils.orgId(), SecurityUtils.userId());
         var block = hashChain.append("OPINION", id, String.valueOf(letter.get("no")), Map.of(
                 "letterNo", letter.get("no"), "fileId", stored.id(),
-                "sha256", stored.sha256(), "size", stored.size()), SecurityUtils.userId(2L));
+                "sha256", stored.sha256(), "size", stored.size()), SecurityUtils.userId());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("fileId", stored.id());
         m.put("name", fileName);
@@ -105,12 +105,12 @@ public class SealController {
             throw new BizException("读取上传流失败：" + e.getMessage());
         }
         var stored = files.store("SEAL_RETURN", id, name, "pdf", bytes,
-                SecurityUtils.orgId(2L), SecurityUtils.userId(2L));
+                SecurityUtils.orgId(), SecurityUtils.userId());
         var block = hashChain.append("SEAL", id, String.valueOf(letter.get("no")), Map.of(
                 "letterNo", letter.get("no"), "fileId", stored.id(), "fileName", name,
-                "sha256", stored.sha256(), "size", stored.size()), SecurityUtils.userId(2L));
+                "sha256", stored.sha256(), "size", stored.size()), SecurityUtils.userId());
         jdbc.update("UPDATE gov_approval_letter SET stamped_file_id=?, hash_value=?, stamp_by=?, stamp_time=NOW() WHERE id=?",
-                stored.id(), stored.sha256(), SecurityUtils.userId(2L), id);
+                stored.id(), stored.sha256(), SecurityUtils.userId(), id);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("fileId", stored.id());
         m.put("fileName", name);

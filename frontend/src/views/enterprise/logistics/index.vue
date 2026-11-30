@@ -21,7 +21,7 @@
             <span class="eta">{{ etaText }}</span>
           </div>
         </div>
-        <div class="th-status" :class="statusKey">
+        <div class="th-status" :class="selectedTrack?.status === '已完成' || selectedTrack?.status === '已签收' ? 'ok' : 'run'">
           <span class="dot"></span>{{ statusText }}
         </div>
       </div>
@@ -45,22 +45,21 @@
           <div v-if="timelineNodes.length" class="timeline">
             <div v-for="(n, i) in timelineNodes" :key="i" class="tl-item" :class="n.state">
               <div class="tl-rail">
-                <span class="tl-dot"><el-icon v-if="n.state === 'done'"><Check /></el-icon></span>
+                <span class="tl-dot"><el-icon v-if="node.state === 'done'"><Check /></el-icon></span>
                 <span v-if="i < timelineNodes.length - 1" class="tl-line"></span>
               </div>
               <div class="tl-content">
                 <div class="tl-head">
-                  <span class="tl-city">{{ n.city }}</span>
-                  <span class="tl-time">{{ n.timeText }}</span>
+                  <span class="tl-city">{{ node.city }}</span>
+                  <span class="tl-time">{{ node.timeText }}</span>
                 </div>
-                <div class="tl-desc">{{ n.desc }}</div>
+                <div class="tl-desc">{{ node.desc }}</div>
               </div>
             </div>
           </div>
           <div v-else class="tl-empty">暂无真实节点记录</div>
         </div>
 
-        <!-- 地图 -->
         <div class="map-wrap">
           <div class="map-head">
             <el-tag round size="small" :type="mapMode === 'amap' ? 'success' : 'info'">
@@ -85,19 +84,21 @@
     </div>
 
     <div class="logi-grid">
-      <!-- 登记 -->
       <div class="page-card">
         <div class="page-card-title"><h3>运输任务登记</h3></div>
         <el-form label-width="90px" label-position="left">
           <el-form-item label="车牌号"><el-input v-model="form.plate" placeholder="请输入真实车牌号" /></el-form-item>
           <el-form-item label="起点">
-            <el-select v-model="form.from" style="width: 100%">
-              <el-option v-for="c in cities" :key="c.name" :label="c.name" :value="c.name" />
-            </el-select>
+            <div class="route-input">
+              <el-select v-model="form.from" style="width: 100%" clearable placeholder="请选择起点" @change="gpsStart = null">
+                <el-option v-for="city in cities" :key="city.name" :label="city.name" :value="city.name" />
+              </el-select>
+              <el-button link type="primary" :loading="locating" @click="useCurrentLocation">使用当前位置</el-button>
+            </div>
           </el-form-item>
           <el-form-item label="终点">
-            <el-select v-model="form.to" style="width: 100%">
-              <el-option v-for="c in cities" :key="c.name" :label="c.name" :value="c.name" />
+            <el-select v-model="form.to" style="width: 100%" clearable placeholder="请选择终点">
+              <el-option v-for="city in cities" :key="city.name" :label="city.name" :value="city.name" />
             </el-select>
           </el-form-item>
           <el-form-item label="路线偏好">
@@ -127,9 +128,9 @@
           <div class="rb-row"><span>轨迹点</span><b>{{ planned.points || '—' }} 个</b></div>
           <div class="rb-row"><span>轨迹来源</span><b class="green">{{ planned.source === 'amap-driving' ? '高德真实道路' : '—' }}</b></div>
         </div>
+        <div class="dim-note">未获取道路轨迹时仅计算真实起终点的球面直线距离，不生成模拟道路或假进度。</div>
       </div>
 
-      <!-- 历史 -->
       <div class="page-card">
         <div class="page-card-title">
           <h3>近期真实运输轨迹</h3>
@@ -147,10 +148,11 @@
             <el-table-column label="排放(tCO₂e)" width="94" align="right">
               <template #default="{ row }"><span class="em-cell">{{ row.emission ?? '—' }}</span></template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="68">
-              <template #default="{ row }">
-                <el-tag size="small" :type="row.status === '已完成' ? 'success' : 'warning'" round>{{ row.status }}</el-tag>
-              </template>
+            <el-table-column prop="status" label="状态" width="90">
+              <template #default="{ row }"><el-tag size="small" :type="['已完成', '已签收'].includes(row.status) ? 'success' : 'warning'" round>{{ row.status }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="time" label="时间" width="120">
+              <template #default="{ row }">{{ row.time || '—' }}</template>
             </el-table-column>
             <el-table-column prop="time" label="时间" width="118" />
           </el-table>
@@ -166,6 +168,26 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Check, CopyDocument } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+
+interface City { name: string; lng: number; lat: number }
+interface Track {
+  id?: number
+  tripNo?: string
+  plate: string
+  route: string
+  from: string
+  to: string
+  mileage: number | null
+  emission: number | null
+  turnover: number | null
+  weight?: number
+  time: string
+  startTime?: string
+  arriveTime?: string
+  status: string
+  points: [number, number][]
+}
+interface TimelineNode { city: string; desc: string; timeText: string; state: 'done' | 'active' | 'wait' }
 
 const amapKey = import.meta.env.VITE_AMAP_JS_KEY || ''
 const mapMode = ref<'canvas' | 'amap'>('canvas')
@@ -406,16 +428,16 @@ function copyWaybill() {
   if (!text) return
   const done = () => ElMessage.success('运单号已复制：' + text)
   const fallback = () => {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.focus()
-    ta.select()
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.focus()
+    textarea.select()
     try { document.execCommand('copy') ? done() : ElMessage.warning('复制失败，请手动记录运单号') }
     catch { ElMessage.warning('复制失败，请手动记录运单号') }
-    finally { ta.remove() }
+    finally { textarea.remove() }
   }
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(fallback)
   else fallback()
@@ -608,7 +630,8 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 function drawRoute() {
-  const canvas = trackCanvas.value, box = mapBox.value
+  const canvas = trackCanvas.value
+  const box = mapBox.value
   if (!canvas || !box) return
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   canvas.width = box.clientWidth * dpr
@@ -754,15 +777,15 @@ function syncMover() {
 
 async function tryAmap() {
   if (!amapKey) return
-  const AMap = await new Promise<any>((resolve) => {
-    const s = document.createElement('script')
-    s.src = `https://webapi.amap.com/maps?v=2.0&key=${amapKey}`
-    const sec = import.meta.env.VITE_AMAP_SECURITY_CODE
-    if (sec) (window as any)._AMapSecurityConfig = { securityJsCode: sec }
-    s.onload = () => resolve((window as any).AMap || null)
-    s.onerror = () => resolve(null)
+  const AMap = await new Promise<any>(resolve => {
+    const script = document.createElement('script')
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${amapKey}`
+    const securityCode = import.meta.env.VITE_AMAP_SECURITY_CODE
+    if (securityCode) (window as any)._AMapSecurityConfig = { securityJsCode: securityCode }
+    script.onload = () => resolve((window as any).AMap || null)
+    script.onerror = () => resolve(null)
     setTimeout(() => resolve(null), 8000)
-    document.head.appendChild(s)
+    document.head.appendChild(script)
   })
   if (!AMap || !amapBox.value) { fallbackTip(); return }
   try {
@@ -804,49 +827,32 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
-  cancelAnimationFrame(animRaf)
-  clearInterval(progTimer)
   amap?.destroy()
 })
 </script>
 
 <style scoped lang="scss">
+.load-error { margin-bottom: 16px; }
 .track-card { padding: 0; overflow: hidden; }
 .track-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--qn-border); background: linear-gradient(120deg, #f4fbf8 0%, #f2f8fc 100%); }
-.th-left { display: flex; flex-direction: column; gap: 8px; }
+.th-left { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .waybill { display: flex; align-items: center; gap: 8px; }
 .wb-label { font-size: 12px; color: #64748b; }
-.wb-no { font-size: 18px; font-weight: 700; color: var(--qn-text); font-variant-numeric: tabular-nums; letter-spacing: .5px; }
+.wb-no { font-size: 18px; font-weight: 700; color: var(--qn-text); font-variant-numeric: tabular-nums; }
 .copy-btn { color: #00795c; padding: 4px; }
 .th-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--qn-text-2); flex-wrap: wrap; }
 .plate-tag { background: var(--qn-ink); border-color: var(--qn-ink); color: #fff; }
 .route { font-weight: 600; color: var(--qn-text); }
-.sep { color: #64748b; }
-.eta { color: var(--qn-text-2); }
 .th-status { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
   .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  &.run { background: #e6f7ff; color: #00659a; .dot { animation: pulse 1.4s ease infinite; } }
+  &.run { background: #e6f7ff; color: #00659a; }
   &.ok { background: #e6f9f2; color: #00795c; } }
-@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(0,119,182,.4); } 50% { box-shadow: 0 0 0 6px rgba(0,119,182,0); } }
-
-.steps { display: flex; padding: 20px 22px 6px; }
-.step { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.step-node { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; z-index: 1;
-  background: #eef2f7; color: #64748b; border: 2px solid #d8e0ea; }
-.step-label { font-size: 12.5px; color: #64748b; }
-.step-line { position: absolute; top: 15px; left: calc(50% + 19px); width: calc(100% - 38px); height: 2px; background: #d8e0ea; &.on { background: var(--qn-primary); } }
-.step.done .step-node { background: var(--qn-primary); border-color: var(--qn-primary); color: #fff; }
-.step.done .step-label { color: #00795c; font-weight: 600; }
-.step.active .step-node { background: #fff; border-color: var(--qn-primary); color: #00795c; animation: pulse-g 1.6s ease infinite; }
-.step.active .step-label { color: var(--qn-text); font-weight: 700; }
-@keyframes pulse-g { 0%,100% { box-shadow: 0 0 0 0 rgba(0,181,129,.35); } 50% { box-shadow: 0 0 0 8px rgba(0,181,129,0); } }
-
-.track-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0; border-top: 1px solid var(--qn-border); }
+.track-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); border-top: 1px solid var(--qn-border); }
 .timeline-wrap, .map-wrap { min-width: 0; }
 .timeline-wrap { padding: 18px 22px; border-right: 1px solid var(--qn-border); }
 .tl-title { font-size: 13px; font-weight: 600; color: var(--qn-text-2); margin-bottom: 12px; }
-.timeline { max-height: 380px; overflow-y: auto; padding-right: 6px;
-  &::-webkit-scrollbar { width: 6px; } &::-webkit-scrollbar-thumb { background: #b3ebd9; border-radius: 3px; } &::-webkit-scrollbar-thumb:hover { background: var(--qn-primary-light); } &::-webkit-scrollbar-track { background: #f2f5f9; } }
+.timeline-empty { padding: 70px 0; text-align: center; color: var(--qn-text-3); font-size: 12px; }
+.timeline { max-height: 380px; overflow-y: auto; }
 .tl-item { display: flex; gap: 12px; }
 .tl-rail { display: flex; flex-direction: column; align-items: center; }
 .tl-dot { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; background: #eef2f7; color: #64748b; border: 2px solid #d8e0ea; flex: none; }
@@ -854,45 +860,32 @@ onBeforeUnmount(() => {
 .tl-content { padding-bottom: 18px; }
 .tl-head { display: flex; align-items: baseline; gap: 10px; }
 .tl-city { font-size: 13.5px; font-weight: 600; color: #64748b; }
-.tl-time { font-size: 11.5px; color: #64748b; font-variant-numeric: tabular-nums; }
+.tl-time { font-size: 11.5px; color: #64748b; }
 .tl-desc { font-size: 12.5px; color: #64748b; margin-top: 3px; line-height: 1.5; }
 .tl-item.done .tl-dot { background: var(--qn-primary); border-color: var(--qn-primary); color: #fff; }
-.tl-item.done .tl-city { color: var(--qn-text-2); }
-.tl-item.done .tl-line { background: #b3ebd9; }
-.tl-item.active .tl-dot { background: #fff; border-color: var(--qn-primary); color: var(--qn-primary); animation: pulse-g 1.6s ease infinite; }
-.tl-item.active .tl-city { color: #00795c; font-weight: 700; }
-.tl-item.active .tl-desc { color: var(--qn-text-2); }
-.tl-item.active .tl-time { color: #00795c; }
-
+.tl-item.active .tl-dot { border-color: var(--qn-primary); color: var(--qn-primary); }
 .map-wrap { display: flex; flex-direction: column; }
-.map-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--qn-border); }
+.map-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--qn-border); }
 .map-tip { font-size: 11.5px; color: #64748b; }
 .map-box { position: relative; height: 400px; background: linear-gradient(180deg, #0e1b2f 0%, #0a1424 100%); }
 .amap-box { position: absolute; inset: 0; }
 .track-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map-mark { position: absolute; z-index: 2; width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; }
-.start-mark { left: 16%; top: 28%; background: #00b581; box-shadow: 0 4px 14px rgba(0,181,129,.5); }
-.end-mark { left: 80%; top: 60%; background: #ff6b6b; box-shadow: 0 4px 14px rgba(255,107,107,.5); }
-.map-hud { position: absolute; left: 16px; bottom: 14px; z-index: 2; padding: 10px 16px; border-radius: 10px; background: rgba(6,13,27,0.78); color: #fff; backdrop-filter: blur(8px); border: 1px solid rgba(0,209,255,0.25); min-width: 180px;
-  .hud-title { font-size: 12px; opacity: 0.85; }
-  .hud-miles { font-size: 20px; font-weight: 700; color: #2bd8a2; font-variant-numeric: tabular-nums; }
-  .hud-bar { margin-top: 6px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); overflow: hidden; span { display: block; height: 100%; background: linear-gradient(90deg, #00b581, #00d1ff); transition: width .2s linear; } } }
-
-.logi-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+.map-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #8fb3d4; font-size: 12px; pointer-events: none; }
+.map-hud { position: absolute; left: 16px; bottom: 14px; z-index: 2; padding: 10px 16px; border-radius: 10px; background: rgba(6,13,27,0.78); color: #fff; border: 1px solid rgba(0,209,255,0.25); min-width: 180px; }
+.hud-title { font-size: 12px; opacity: 0.85; }
+.hud-miles { font-size: 20px; font-weight: 700; color: #2bd8a2; }
+.hud-sub { margin-top: 4px; font-size: 10.5px; color: #8fb3d4; }
+.logi-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; margin-top: 16px; }
 .logi-grid > .page-card { min-width: 0; }
+.route-input { display: flex; align-items: center; gap: 8px; }
+.route-input :deep(.el-select) { flex: 1; }
 .unit { margin-left: 10px; color: var(--qn-text-2); font-size: 12px; }
-.ghost-btn { background: #fff; border: 1px solid var(--qn-primary); color: #00795c; font-weight: 600; &:hover { background: #e6f9f2; color: #00795c; border-color: var(--qn-primary); } }
+.ghost-btn { background: #fff; border: 1px solid var(--qn-primary); color: #00795c; }
 .result-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 18px; font-size: 13px; color: var(--qn-text-2);
-  .rb-row b { margin-left: 8px; color: var(--qn-text); font-variant-numeric: tabular-nums; &.green { color: #00795c; } } }
-.hist-scroll { overflow-x: auto; &::-webkit-scrollbar { height: 6px; } &::-webkit-scrollbar-thumb { background: #b3ebd9; border-radius: 3px; } &::-webkit-scrollbar-track { background: #f2f5f9; } }
-.em-cell { color: #00795c; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rb-row b { margin-left: 8px; color: var(--qn-text); &.green { color: #00795c; } } }
+.dim-note { margin-top: 12px; font-size: 11px; line-height: 1.6; color: var(--qn-text-3); }
+.hist-scroll { overflow-x: auto; }
 .hist-tip { margin-top: 10px; font-size: 11.5px; color: #64748b; }
-.logi-grid .el-button--primary { background: #008560; border-color: #008560;
-  &:hover, &:focus { background: #00795c; border-color: #00795c; } }
-:deep(.el-radio-button) { --el-radio-button-checked-bg-color: #008560; --el-radio-button-checked-border-color: #008560; --el-radio-button-checked-text-color: #fff; }
-:deep(.el-tag--success) { background: #e6f9f2; color: #00795c; border-color: #b3ebd9; }
-:deep(.el-tag--warning) { background: #fff7e6; color: #9a5b00; border-color: #ffe1a6; }
-:deep(.el-tag--info) { background: #eef2f7; color: #5c6b82; border-color: #d8e0ea; }
 @media (max-width: 1100px) { .logi-grid, .track-body { grid-template-columns: minmax(0, 1fr); } .timeline-wrap { border-right: none; border-bottom: 1px solid var(--qn-border); } }
 
 .tl-empty { padding: 18px 2px; font-size: 12.5px; color: #64748b; }

@@ -30,20 +30,17 @@ public class CarbonAccountController {
 
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary(@RequestParam(required = false) Integer year) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         int y = year == null ? LocalDate.now().getYear() : year;
         BigDecimal actual = actualEmission(orgId, y);
 
         BigDecimal quota = BigDecimal.ZERO;
         BigDecimal ccer = BigDecimal.ZERO;
-        try {
-            List<Map<String, Object>> rows = jdbc.queryForList(
-                    "SELECT quota, ccer_offset FROM ent_carbon_account WHERE org_id=? AND period_year=? AND deleted=0", orgId, y);
-            if (!rows.isEmpty()) {
-                quota = toBig(rows.get(0).get("quota"));
-                ccer = toBig(rows.get(0).get("ccer_offset"));
-            }
-        } catch (Exception ignored) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT quota, ccer_offset FROM ent_carbon_account WHERE org_id=? AND period_year=? AND deleted=0", orgId, y);
+        if (!rows.isEmpty()) {
+            quota = toBig(rows.get(0).get("quota"));
+            ccer = toBig(rows.get(0).get("ccer_offset"));
         }
         BigDecimal balance = quota.add(ccer).subtract(actual).setScale(4, RoundingMode.HALF_UP);
         String status = balance.compareTo(BigDecimal.ZERO) > 0 ? "SURPLUS"
@@ -64,7 +61,7 @@ public class CarbonAccountController {
     /** 设置年度配额 / CCER 抵消量（履约登记） */
     @PostMapping("/save")
     public Result<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         int year = toBig(body.get("year")).intValue() == 0 ? LocalDate.now().getYear() : toBig(body.get("year")).intValue();
         BigDecimal quota = toBig(body.get("quota"));
         BigDecimal ccerInput = toBig(body.get("ccerOffset"));
@@ -95,14 +92,10 @@ public class CarbonAccountController {
 
     /** 年度实际排放（tCO2e） */
     private BigDecimal actualEmission(Long orgId, int year) {
-        try {
-            BigDecimal kg = jdbc.queryForObject(
-                    "SELECT COALESCE(SUM(emission_co2e),0) FROM ent_activity_data WHERE org_id=? AND period LIKE ? AND deleted=0",
-                    BigDecimal.class, orgId, year + "%");
-            return kg == null ? BigDecimal.ZERO : kg.divide(new BigDecimal("1000"), 4, RoundingMode.HALF_UP);
-        } catch (Exception e) {
-            return BigDecimal.ZERO;
-        }
+        BigDecimal kg = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(emission_co2e),0) FROM ent_activity_data WHERE org_id=? AND period LIKE ? AND deleted=0",
+                BigDecimal.class, orgId, year + "%");
+        return kg == null ? BigDecimal.ZERO : kg.divide(new BigDecimal("1000"), 4, RoundingMode.HALF_UP);
     }
 
     /** 月度排放序列（用于账户趋势图） */

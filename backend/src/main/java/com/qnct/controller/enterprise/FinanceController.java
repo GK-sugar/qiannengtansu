@@ -36,17 +36,12 @@ public class FinanceController {
 
     @GetMapping("/profile")
     public Result<Map<String, Object>> profile() {
-        Long orgId = SecurityUtils.orgId(1001L);
-        try {
-            return Result.ok(credit.profileForOrg(orgId, 30_000_000L));
-        } catch (Exception e) {
-            return Result.ok(credit.profile(92, 88, 81, 95, 30_000_000L));
-        }
+        return Result.ok(credit.profileForOrg(SecurityUtils.orgId(), 30_000_000L));
     }
 
     @PostMapping("/apply")
     public Result<Map<String, Object>> apply(@RequestBody Map<String, Object> body) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         FinCreditApply a = new FinCreditApply();
         a.setApplyNo(IdGen.bizNo("FI"));
         a.setOrgId(orgId);
@@ -72,9 +67,10 @@ public class FinanceController {
 
     @GetMapping("/applies")
     public Result<List<FinCreditApply>> applies() {
+        Long orgId = SecurityUtils.orgId();
         try {
             return Result.ok(applyMapper.selectList(new LambdaQueryWrapper<FinCreditApply>()
-                    .eq(FinCreditApply::getOrgId, SecurityUtils.orgId(1001L))
+                    .eq(FinCreditApply::getOrgId, orgId)
                     .orderByDesc(FinCreditApply::getCreateTime)));
         } catch (Exception e) {
             return Result.ok(List.of());

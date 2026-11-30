@@ -60,6 +60,7 @@ public class LogisticsController {
         } catch (Exception e) {
             return Result.fail(500, "运输记录读取失败，请稍后重试");
         }
+        return Result.ok(out);
     }
 
     /**
@@ -137,7 +138,7 @@ public class LogisticsController {
         double emissionT = weightT * km * F4_KG_CO2E_PER_T_KM / 1000.0;
         EntLogisticsTrip t = new EntLogisticsTrip();
         t.setTripNo(IdGen.bizNo("TR"));
-        t.setOrgId(SecurityUtils.orgId(1001L));
+        t.setOrgId(SecurityUtils.orgId());
         t.setScFlowId(lng(body.get("scFlowId"), null));
         t.setPlateNo(plateNo);
         t.setTransportMode(mode);

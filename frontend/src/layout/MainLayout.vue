@@ -11,9 +11,7 @@
       </div>
 
       <div class="aside-role" v-show="!asideCollapsed">
-        <el-tag :color="user?.color + '22'" :style="{ color: user?.color, borderColor: user?.color + '55' }" size="small" round>
-          {{ user?.label }}
-        </el-tag>
+        <el-tag type="success" size="small" round>{{ roleLabel }}</el-tag>
         <span class="role-org">{{ user?.orgName }}</span>
       </div>
 
@@ -34,7 +32,7 @@
           <div class="user-avatar" aria-hidden="true">{{ avatarText }}</div>
           <div v-show="!asideCollapsed" class="user-meta">
             <div class="user-name">{{ user?.realName }}</div>
-            <div class="user-title">{{ user?.title }}</div>
+            <div class="user-title">{{ user?.username }}</div>
           </div>
           <el-dropdown trigger="click" @command="onUserCmd" @click.stop>
             <el-icon class="user-more" :size="16"><MoreFilled /></el-icon>
@@ -57,7 +55,7 @@
             <Expand v-if="asideCollapsed" /><Fold v-else />
           </el-icon>
           <el-breadcrumb separator="/">
-            <el-breadcrumb-item class="crumb-label">{{ user?.label }}</el-breadcrumb-item>
+            <el-breadcrumb-item class="crumb-label">{{ roleLabel }}</el-breadcrumb-item>
             <el-breadcrumb-item class="crumb-now">{{ currentTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
         </div>
@@ -94,7 +92,6 @@
           <el-button link class="lang-btn" :title="locale === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLocale">
             {{ locale === 'zh' ? '中 / EN' : 'EN / 中' }}
           </el-button>
-          <span class="env-pill"><i class="dot"></i>{{ mockTag }}</span>
         </div>
       </header>
       <main class="qn-content">
@@ -124,6 +121,14 @@ const auth = useAuthStore()
 
 const asideCollapsed = ref(false)
 const user = computed(() => auth.user)
+const roleLabels: Record<string, string> = {
+  enterprise: '企业用户',
+  gov: '省厅监管',
+  agency: '核查机构',
+  national: '国家审批',
+  admin: '超级管理员'
+}
+const roleLabel = computed(() => roleLabels[auth.roleKey] || '平台用户')
 const menus = computed(() => ROLE_MENUS[auth.roleKey as keyof typeof ROLE_MENUS] ?? [])
 const currentTitle = computed(() => findMenuTitle(user.value?.key, route.path) || (route.meta.title as string) || '')
 const liveTime = ref('')
@@ -134,7 +139,6 @@ function tickLiveClock() {
   liveTime.value = now.toLocaleTimeString('zh-CN', { hour12: false })
   liveDate.value = `${now.getMonth() + 1}月${now.getDate()}日 周${'日一二三四五六'[now.getDay()]}`
 }
-const mockTag = computed(() => (import.meta.env.VITE_USE_MOCK !== 'false' ? UI.demoData() : UI.production()))
 /** 本地首字母头像：不再依赖外部 dicebear 服务，避免内网裂图与外泄姓名 */
 const avatarText = computed(() => (user.value?.realName || 'Q').slice(0, 1))
 

@@ -33,17 +33,14 @@ public class NationalBlacklistController {
         try {
             List<NatBlacklist> rows = blacklistMapper.selectList(
                     new QueryWrapper<NatBlacklist>().orderByDesc("create_time"));
-            if (rows != null && !rows.isEmpty()) {
+            if (rows != null) {
                 for (NatBlacklist r : rows) {
                     out.add(toRow(r));
                 }
-                return Result.ok(out);
             }
         } catch (Exception ignored) {
+            // 查询失败时返回真实空列表，不再用演示通报兜底。
         }
-        out.add(demo("贵州某焦化有限公司", "核算边界造假：原料煤耗重复计入、运输因子选用不当", "HIGH", "FROZEN", "海关协查", "EV-2026-0917", "2026-11-18"));
-        out.add(demo("黔中某铝业有限公司", "化验单热值字段与原始记录不一致（疑似篡改）", "HIGH", "NOTIFIED", "数据核查", "EV-2026-0871", "2026-11-12"));
-        out.add(demo("某磷化工企业", "第三方核查期内提供不完整运行台账", "MEDIUM", "OBSERVING", "匿名举报", "EV-2026-0755", "2026-11-03"));
         return Result.ok(out);
     }
 
@@ -128,19 +125,6 @@ public class NationalBlacklistController {
             return Result.fail(500, "通报保存失败，请稍后重试");
         }
         return Result.ok(toRow(r));
-    }
-
-    private Map<String, Object> demo(String ent, String reason, String severity, String status,
-                                     String source, String evNo, String at) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("entName", ent);
-        m.put("reason", reason);
-        m.put("severity", severity);
-        m.put("penaltyStatus", status);
-        m.put("source", source);
-        m.put("evidenceNo", evNo);
-        m.put("createTime", at);
-        return m;
     }
 
     private Map<String, Object> toRow(NatBlacklist r) {

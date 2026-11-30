@@ -2,9 +2,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
 /**
- * 统一请求封装
- * 演示阶段（VITE_USE_MOCK=true）大部分页面使用本地 Mock；
- * 对接后端后，所有 /api 请求经 vite 代理到 Spring Boot(8082)，生产环境由 Nginx 反代。
+ * 统一请求封装：所有业务请求访问真实后端，开发环境经 Vite 代理，生产环境由 Nginx 反代。
  */
 const request = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -49,5 +47,12 @@ request.interceptors.response.use(
     return Promise.reject(error)
   }
 )
+
+export function unwrapData<T>(response: unknown): T {
+  if (response && typeof response === 'object' && 'data' in response) {
+    return (response as { data: T }).data
+  }
+  return response as T
+}
 
 export default request

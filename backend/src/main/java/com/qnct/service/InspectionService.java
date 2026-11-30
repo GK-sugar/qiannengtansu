@@ -7,9 +7,11 @@ import com.qnct.common.BizException;
 import com.qnct.common.PageResult;
 import com.qnct.entity.GovCheckinRecord;
 import com.qnct.entity.GovInspectionTask;
+import com.qnct.entity.SysOrg;
 import com.qnct.event.BizNotificationEvent;
 import com.qnct.mapper.GovCheckinRecordMapper;
 import com.qnct.mapper.GovInspectionTaskMapper;
+import com.qnct.mapper.SysOrgMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.util.IdGen;
 import lombok.extern.slf4j.Slf4j;
@@ -40,24 +42,19 @@ import java.util.Map;
 @Service
 public class InspectionService {
 
-    private static final Map<Long, String> ORG_NAMES = Map.of(
-            1001L, "贵州黔能矿业有限责任公司",
-            1002L, "中伟新材料股份有限公司",
-            1003L, "贵州磷化集团有限责任公司",
-            1004L, "遵义铝业股份有限公司",
-            1005L, "首钢水城钢铁（集团）",
-            1006L, "贵州西南水泥有限公司");
-
     private final GovInspectionTaskMapper taskMapper;
     private final GovCheckinRecordMapper checkinMapper;
+    private final SysOrgMapper orgMapper;
     private final GeoService geo;
     private final StorageGateway storage;
     private final ApplicationEventPublisher events;
 
     public InspectionService(GovInspectionTaskMapper taskMapper, GovCheckinRecordMapper checkinMapper,
-                             GeoService geo, StorageGateway storage, ApplicationEventPublisher events) {
+                             SysOrgMapper orgMapper, GeoService geo, StorageGateway storage,
+                             ApplicationEventPublisher events) {
         this.taskMapper = taskMapper;
         this.checkinMapper = checkinMapper;
+        this.orgMapper = orgMapper;
         this.geo = geo;
         this.storage = storage;
         this.events = events;
@@ -65,23 +62,15 @@ public class InspectionService {
 
     public PageResult<Map<String, Object>> list(String status, long page, long size) {
         markOverdue();
-        try {
-            Page<GovInspectionTask> p = taskMapper.selectPage(new Page<>(page, size),
-                    new LambdaQueryWrapper<GovInspectionTask>()
-                            .eq(status != null && !status.isBlank(), GovInspectionTask::getStatus, status)
-                            .orderByDesc(GovInspectionTask::getCreateTime));
-            List<Map<String, Object>> records = new ArrayList<>();
-            for (GovInspectionTask t : p.getRecords()) {
-                records.add(view(t, checkinCount(t.getId())));
-            }
-            return PageResult.of(records, p.getTotal(), page, size);
-        } catch (Exception e) {
-            List<Map<String, Object>> demo = new ArrayList<>();
-            demo.add(demoTask("HC-2026-0018", "出口精煤批次数据核查", 1001L, "数据核查", "刘工", "DOING", "2026-12-02", 210));
-            demo.add(demoTask("HC-2026-0014", "购电发票与班次日志核对", 1004L, "现场执法", "王队", "PENDING", "2026-12-05", 240));
-            demo.add(demoTask("HC-2026-0009", "第三方物流单据复核", 1003L, "飞检", "张队", "DONE", "2026-11-25", 180));
-            return PageResult.of(demo, demo.size(), page, size);
+        Page<GovInspectionTask> p = taskMapper.selectPage(new Page<>(page, size),
+                new LambdaQueryWrapper<GovInspectionTask>()
+                        .eq(status != null && !status.isBlank(), GovInspectionTask::getStatus, status)
+                        .orderByDesc(GovInspectionTask::getCreateTime));
+        List<Map<String, Object>> records = new ArrayList<>();
+        for (GovInspectionTask t : p.getRecords()) {
+            records.add(view(t, checkinCount(t.getId())));
         }
+        return PageResult.of(records, p.getTotal(), page, size);
     }
 
     public Map<String, Object> detail(Long id) {
@@ -99,7 +88,7 @@ public class InspectionService {
 
     @Transactional
     public Map<String, Object> dispatch(Map<String, Object> body) {
-        Long operator = SecurityUtils.userId(2L);
+        Long operator = SecurityUtils.userId();
         GovInspectionTask t = new GovInspectionTask();
         t.setTaskNo(IdGen.bizNo("HC"));
         t.setTitle(str(body.get("title"), "出口产品碳数据核查"));
@@ -144,7 +133,7 @@ public class InspectionService {
         if ("DONE".equals(t.getStatus()) || "CANCELED".equals(t.getStatus())) {
             throw new BizException("任务已结束，不能继续打卡");
         }
-        Long userId = SecurityUtils.userId(t.getExecutorId());
+        Long userId = SecurityUtils.userId();
         double lat = dbl(body.get("lat"));
         double lng = dbl(body.get("lng"));
         double accuracy = dbl(body.get("accuracy"));
@@ -311,7 +300,7 @@ public class InspectionService {
         m.put("taskId", t.getTaskNo());
         m.put("title", t.getTitle());
         m.put("orgId", t.getOrgId());
-        m.put("org", ORG_NAMES.getOrDefault(t.getOrgId(), "企业 " + t.getOrgId()));
+        m.put("org", orgName(t.getOrgId()));
         m.put("type", t.getType());
         m.put("leaderId", t.getLeaderId());
         m.put("executorId", t.getExecutorId());
@@ -330,6 +319,14 @@ public class InspectionService {
         return m;
     }
 
+    private String orgName(Long orgId) {
+        if (orgId == null) {
+            return null;
+        }
+        SysOrg org = orgMapper.selectById(orgId);
+        return org == null ? null : org.getName();
+    }
+
     private Map<String, Object> recordView(GovCheckinRecord r) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", r.getId());
@@ -344,22 +341,6 @@ public class InspectionService {
         m.put("status", r.getStatus());
         m.put("photoPath", r.getPhotoPath());
         m.put("pass", "VALID".equals(r.getStatus()));
-        return m;
-    }
-
-    private Map<String, Object> demoTask(String no, String title, Long orgId, String type, String executor,
-                                         String status, String deadline, int radius) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("taskId", no);
-        m.put("title", title);
-        m.put("orgId", orgId);
-        m.put("org", ORG_NAMES.getOrDefault(orgId, "企业 " + orgId));
-        m.put("type", type);
-        m.put("executor", executor);
-        m.put("status", status);
-        m.put("deadline", deadline);
-        m.put("range", radius + "m");
-        m.put("checkinCount", "DONE".equals(status) ? 2 : 0);
         return m;
     }
 

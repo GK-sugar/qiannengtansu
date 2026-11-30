@@ -106,6 +106,20 @@
 
   <build>
     <finalName>qnct-backend</finalName>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/../sql</directory>
+        <targetPath>db</targetPath>
+        <includes>
+          <include>schema.sql</include>
+          <include>base-data.sql</include>
+          <include>demo-seed.sql</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>

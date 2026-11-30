@@ -1,24 +1,56 @@
 package com.qnct;
 
+import com.qnct.config.DatabaseExistenceInitializer;
+import com.qnct.config.DemoDatabasePreparer;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/**
- * 黔能碳溯 · 后端启动类（单体应用，单机部署）
- * 启动环境（开发）： java -jar qnct-backend.jar --spring.profiles.active=dev
- * 依赖 MySQL 8.0 / Redis 作为数据与缓存底座；两个服务未启动时，
- * 各业务服务会自动降级为「演示模式」，接口照常可用（与前端 VITE_USE_MOCK 同思路）。
- */
+import java.util.Arrays;
+
 @SpringBootApplication
 @MapperScan("com.qnct.mapper")
 @EnableAsync
 @EnableScheduling
 public class QnctApplication {
 
+    private static boolean demoRequested;
+
+    public static boolean isDemoRequested() {
+        return demoRequested;
+    }
+
     public static void main(String[] args) {
-        SpringApplication.run(QnctApplication.class, args);
+        boolean demo = Arrays.asList(args).contains("-demo");
+        String[] springArgs = demo
+                ? Arrays.stream(args).filter(arg -> !"-demo".equals(arg)).toArray(String[]::new)
+                : args;
+        SpringApplication app = new SpringApplication(QnctApplication.class);
+        if (demo) {
+            rejectConflictingProfiles(springArgs);
+            demoRequested = true;
+            System.setProperty("spring.profiles.active", "demo");
+            app.addInitializers(new DemoDatabasePreparer());
+        } else {
+            app.addInitializers(new DatabaseExistenceInitializer());
+        }
+        app.run(springArgs);
+    }
+
+    private static void rejectConflictingProfiles(String[] args) {
+        for (String arg : args) {
+            if (arg.startsWith("--spring.profiles.active=")) {
+                String profiles = arg.substring("--spring.profiles.active=".length());
+                if (!"demo".equals(profiles)) {
+                    throw new IllegalStateException("-demo cannot be combined with profile " + profiles);
+                }
+            }
+        }
+        String environmentProfiles = System.getenv("SPRING_PROFILES_ACTIVE");
+        if (environmentProfiles != null && !environmentProfiles.isBlank() && !"demo".equals(environmentProfiles)) {
+            throw new IllegalStateException("-demo cannot be combined with SPRING_PROFILES_ACTIVE=" + environmentProfiles);
+        }
     }
 }

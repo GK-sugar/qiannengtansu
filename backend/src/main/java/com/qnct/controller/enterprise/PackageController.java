@@ -45,44 +45,30 @@ public class PackageController {
     /** 历史数据包：data_package + sys_file 实时查询 */
     @GetMapping("/list")
     public Result<List<Map<String, Object>>> list() {
-        Long orgId = SecurityUtils.orgId(1001L);
-        try {
-            List<Map<String, Object>> rows = jdbc.queryForList("""
-                    SELECT p.id, p.package_no AS no, p.name, p.period, p.standard, p.status,
-                           p.hash_value AS hash, p.package_file_id AS fileId, p.create_time AS time,
-                           COALESCE(f.file_size, 0) AS size
-                    FROM data_package p
-                    LEFT JOIN sys_file f ON f.id = p.package_file_id AND f.deleted = 0
-                    WHERE p.org_id = ? AND p.deleted = 0
-                    ORDER BY p.create_time DESC LIMIT 20
-                    """, orgId);
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (Map<String, Object> r : rows) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", r.get("id"));
-                m.put("no", r.get("no"));
-                m.put("name", r.get("name"));
-                m.put("period", r.get("period"));
-                m.put("standard", r.get("standard"));
-                m.put("status", r.get("status"));
-                m.put("hash", abbrev(r.get("hash")));
-                m.put("fileId", r.get("fileId"));
-                m.put("size", humanSize(r.get("size")));
-                m.put("time", String.valueOf(r.get("time")));
-                out.add(m);
-            }
-            return Result.ok(out);
-        } catch (Exception ignored) {
-        }
-        return Result.ok(List.of());
+        Long orgId = SecurityUtils.orgId();
+        return Result.ok(jdbc.queryForList("""
+                SELECT p.id, p.package_no AS no, p.name, p.package_type AS packageType,
+                       p.standard, p.period, p.status, p.hash_value AS hash,
+                       p.package_file_id AS fileId, f.file_path AS file,
+                       COALESCE(f.file_size, 0) AS size,
+                       (SELECT COUNT(*) FROM data_package_item i
+                        WHERE i.package_id = p.id AND i.include_flag = 1) AS `rows`,
+                       p.create_time AS createTime
+                FROM data_package p
+                LEFT JOIN sys_file f ON f.id = p.package_file_id AND f.deleted = 0
+                WHERE p.org_id = ? AND p.deleted = 0
+                ORDER BY p.create_time DESC, p.id DESC
+                LIMIT 60
+                """, orgId));
     }
 
     /** 导出数据包：真实拼装 CSV（Excel 可直接打开）→ sys_file 落库 → 哈希链存证 → data_package 记录 */
     @PostMapping("/export")
     public Result<Map<String, Object>> export(@RequestBody Map<String, Object> req) {
-        Long orgId = SecurityUtils.orgId(1001L);
+        Long orgId = SecurityUtils.orgId();
         var login = SecurityUtils.current();
-        String orgName = login != null && login.getOrgName() != null ? login.getOrgName() : "贵州黔能矿业";
+        String orgName = login.getOrgName() == null || login.getOrgName().isBlank()
+                ? login.getUsername() : login.getOrgName();
         String period = String.valueOf(req.getOrDefault("period", "2026-10"));
         String tpl = String.valueOf(req.getOrDefault("tpl", "cbam"));
         String standard = switch (tpl) {
@@ -91,22 +77,18 @@ public class PackageController {
             default -> "CBAM 过渡期报告条例 (EU) 2023/1773";
         };
 
-        List<EntActivityData> rows = List.of();
-        try {
-            rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
-                    .eq(EntActivityData::getOrgId, orgId)).stream()
-                    .filter(r -> matchPeriod(r.getPeriod(), period)).toList();
-        } catch (Exception ignored) {
-        }
+        List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
+                .eq(EntActivityData::getOrgId, orgId)).stream()
+                .filter(r -> matchPeriod(r.getPeriod(), period)).toList();
 
         String csv = buildCsv(orgName, period, standard, rows);
         String fileName = "CBAM-" + period + "-" + orgName + ".csv";
         byte[] bytes = FileService.utf8(csv);
-        var stored = files.store("PACKAGE", null, fileName, "csv", bytes, orgId, SecurityUtils.userId(1L));
+        var stored = files.store("PACKAGE", null, fileName, "csv", bytes, orgId, SecurityUtils.userId());
 
         var block = hashChain.append("PACKAGE", orgId, "CBAM-" + period, Map.of(
                 "fileName", fileName, "sha256", stored.sha256(), "size", stored.size(),
-                "rows", rows.size(), "standard", standard), SecurityUtils.userId(1L));
+                "rows", rows.size(), "standard", standard), SecurityUtils.userId());
 
         long pkgId = 0;
         try {
@@ -116,7 +98,7 @@ public class PackageController {
                             + "package_file_id,encrypt_flag,hash_value,status,submit_time,create_by) "
                             + "VALUES (?,?,?,?,'欧盟',?,?,?,1,?,'SUBMITTED',NOW(),?)",
                     no, orgId, fileName, tpl.toUpperCase(), standard, period,
-                    stored.id(), stored.sha256(), SecurityUtils.userId(1L));
+                    stored.id(), stored.sha256(), SecurityUtils.userId());
             Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             pkgId = id == null ? 0 : id;
         } catch (Exception e) {
