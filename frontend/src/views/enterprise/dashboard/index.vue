@@ -89,7 +89,7 @@ const todos = [
   { id: 3, text: '供应商「贵州中煤供应链」资质即将过期', action: '去处理', link: '/enterprise/supply', type: 'danger', time: '剩余 12 天', unread: false },
   { id: 4, text: '护照 QN-PP-2026-0008 已进入国际复核', link: '/enterprise/passport', type: 'success', time: '09-28', unread: false },
   { id: 5, text: '整改通知单 QN-ZG-2026-021 待提交整改证据', action: '去整改', link: '/enterprise/rectify', type: 'danger', time: '截止 11-25', unread: true },
-  { id: 6, text: '物流运单 YD-2026-1108 轨迹里程待确认', action: '去确认', link: '/enterprise/logistics', type: 'warning', time: '昨天 16:20', unread: true },
+  { id: 6, text: '暂无在途运单，可规划真实公路路线后新建运单', action: '去规划', link: '/enterprise/logistics', type: 'warning', time: '实时', unread: true },
   { id: 7, text: 'CBAM-2026Q2 数据包已签发，可下载正式版', action: '去下载', link: '/enterprise/export', type: 'success', time: '10-12', unread: false },
   { id: 8, text: '绿色信贷申请待补充三季度财务报表', action: '去补充', link: '/enterprise/finance', type: 'primary', time: '截止 11-28', unread: false }
 ]
