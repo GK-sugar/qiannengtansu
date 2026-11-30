@@ -1,5 +1,6 @@
 package com.qnct;
 
+import com.qnct.config.DatabaseExistenceInitializer;
 import com.qnct.config.DemoDatabasePreparer;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
@@ -32,6 +33,8 @@ public class QnctApplication {
             demoRequested = true;
             System.setProperty("spring.profiles.active", "demo");
             app.addInitializers(new DemoDatabasePreparer());
+        } else {
+            app.addInitializers(new DatabaseExistenceInitializer());
         }
         app.run(springArgs);
     }
