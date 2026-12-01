@@ -147,12 +147,15 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             throw invalidCredentials();
         }
 
-        SysOrg org = orgMapper.selectById(user.getOrgId());
-        if (org == null || Integer.valueOf(1).equals(org.getDeleted()) || !ENABLED.equals(org.getStatus())) {
+        // 平台级账号（org_id=0）不属于任何机构，不应因缺少 sys_org 记录而无法登录。
+        long orgId = user.getOrgId();
+        SysOrg org = orgId == 0L ? null : orgMapper.selectById(orgId);
+        if (orgId != 0L && (org == null || Integer.valueOf(1).equals(org.getDeleted()) || !ENABLED.equals(org.getStatus()))) {
             throw invalidCredentials();
         }
+        String orgName = org != null ? org.getName() : "黔能碳溯平台";
         return new LoginUser(user.getId(), user.getUsername(), user.getRealName(),
-                selected.roleKey(), user.getOrgId(), org.getName(), selected.authority(),
+                selected.roleKey(), user.getOrgId(), orgName, selected.authority(),
                 selectedRole.getDataScope());
     }
 

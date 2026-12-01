@@ -136,21 +136,53 @@ const pieRef = ref<HTMLElement>()
 let trendChart: echarts.ECharts | null = null
 let pieChart: echarts.ECharts | null = null
 
-const months = ['24-11', '24-12', '25-01', '25-02', '25-03', '25-04', '25-05', '25-06', '25-07', '25-08', '25-09', '25-10']
-const coalSeries = [7120, 6890, 7550, 7210, 7980, 8120, 7860, 8350, 7920, 7660, 7420, 7550]
-const powerSeries = [3860, 3750, 4020, 4150, 4360, 4480, 4310, 4590, 4620, 4510, 4580, 4730]
-const transSeries = [460, 520, 510, 580, 620, 660, 610, 680, 650, 640, 630, 584]
+const trendData = computed(() => report.value?.source === 'DB' ? report.value.trend || [] : [])
+const pieData = computed(() => report.value?.source === 'DB' ? report.value.pie || [] : [])
+const rankData = computed(() => report.value?.source === 'DB' ? report.value.rank || [] : [])
 
-const todos = [
-  { id: 1, text: '2026 年 10 月活动数据填报待提交', action: '去填报', link: '/enterprise/data-entry', type: 'primary', time: '截止 11-30', unread: true },
-  { id: 2, text: '化验单 BH-1029 微信小程序上传待确认', action: '去确认', link: '/enterprise/lab-report', type: 'warning', time: '今天 10:30', unread: true },
-  { id: 3, text: '供应商「贵州中煤供应链」资质即将过期', action: '去处理', link: '/enterprise/supply', type: 'danger', time: '剩余 12 天', unread: false },
-  { id: 4, text: '护照 QN-PP-2026-0008 已进入国际复核', link: '/enterprise/passport', type: 'success', time: '09-28', unread: false },
-  { id: 5, text: '整改通知单 QN-ZG-2026-021 待提交整改证据', action: '去整改', link: '/enterprise/rectify', type: 'danger', time: '截止 11-25', unread: true },
-  { id: 6, text: '暂无在途运单，可规划真实公路路线后新建运单', action: '去规划', link: '/enterprise/logistics', type: 'warning', time: '实时', unread: true },
-  { id: 7, text: 'CBAM-2026Q2 数据包已签发，可下载正式版', action: '去下载', link: '/enterprise/export', type: 'success', time: '10-12', unread: false },
-  { id: 8, text: '绿色信贷申请待补充三季度财务报表', action: '去补充', link: '/enterprise/finance', type: 'primary', time: '截止 11-28', unread: false }
-]
+const statCards = computed(() => [
+  {
+    label: '最近核算期碳排放（tCO₂e）', value: report.value?.total ?? null, suffix: ' t', icon: 'Odometer',
+    tint: '#00b581', decimals: 2, extra: reportPeriod.value || '暂无真实报告', emptyText: '暂无真实核算报告'
+  },
+  {
+    label: '产品碳强度', value: report.value?.intensity ?? null, suffix: ' kgCO₂e/t', icon: 'TrendCharts',
+    tint: '#00d1ff', decimals: 4, extra: reportPeriod.value || '暂无真实报告', emptyText: '暂无真实核算报告'
+  },
+  {
+    label: '护照申请', value: finance.value?.applyCount ?? null, suffix: ' 本', icon: 'Stamp',
+    tint: '#a06bff', decimals: 0, extra: '来自企业信誉档案', emptyText: '暂无真实企业档案'
+  },
+  {
+    label: '绿色金融信誉分', value: finance.value?.score ?? null, suffix: ' 分', icon: 'Money',
+    tint: '#ffb020', decimals: 0,
+    extra: finance.value?.level ? `${finance.value.level} 级 · 预授信 ${Number(finance.value.creditQuotaWan || 0).toLocaleString()} 万` : '',
+    emptyText: '暂无真实金融数据'
+  }
+])
+
+const todoLinks: Record<string, string> = {
+  REVIEW: '/enterprise/data-entry',
+  INSPECTION: '/enterprise/rectify',
+  PASSPORT: '/enterprise/footprint',
+  PACKAGE: '/enterprise/export',
+  FACTOR: '/enterprise/data-entry',
+  RECTIFY: '/enterprise/rectify',
+  FINANCE: '/enterprise/finance'
+}
+const todoTypes: Record<string, Todo['type']> = {
+  REVIEW: 'warning', INSPECTION: 'danger', PASSPORT: 'success', PACKAGE: 'primary',
+  FACTOR: 'info', RECTIFY: 'danger', FINANCE: 'primary'
+}
+
+const todos = computed<Todo[]>(() => notifications.value.map((item) => ({
+  id: Number(item.id),
+  text: item.title || item.content || '业务通知',
+  type: todoTypes[item.bizType || ''] || 'primary',
+  time: formatTime(item.createTime),
+  unread: item.readFlag === 0,
+  link: todoLinks[item.bizType || '']
+})))
 const todoFilter = ref<'all' | 'unread'>('all')
 const shownTodos = computed(() => todoFilter.value === 'unread' ? todos.value.filter((todo) => todo.unread) : todos.value)
 

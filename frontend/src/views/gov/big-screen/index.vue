@@ -115,7 +115,7 @@
         <div class="panel event-panel">
           <div class="panel-title"><span class="pt-bar"></span>平台动态<span class="pt-note">后端事件接口</span></div>
           <div v-if="events.length" class="event-list">
-            <div v-for="event in events" :key="event.time + event.text" class="event-row">
+            <div v-for="event in events" :key="(event.time || '') + (event.text || '')" class="event-row">
               <span class="er-time">{{ event.time || '—' }}</span>
               <span class="er-text">{{ event.text || '—' }}</span>
             </div>
@@ -251,7 +251,7 @@ const industryRank = computed(() => {
 })
 const warnings = computed(() => reviewTasks.value.filter((row) => row.flag).map((row) => ({
   no: row.no,
-  title: `${row.org} · ${row.period}`,
+  title: [row.org, row.period].filter(Boolean).join(' · '),
   reason: row.flag,
   status: row.status
 })))

@@ -49,7 +49,7 @@ public class LogisticsController {
     public Result<List<Map<String, Object>>> trips() {
         try {
             List<EntLogisticsTrip> rows = tripMapper.selectList(new LambdaQueryWrapper<EntLogisticsTrip>()
-                    .eq(EntLogisticsTrip::getOrgId, SecurityUtils.orgId(1001L))
+                    .eq(EntLogisticsTrip::getOrgId, SecurityUtils.orgId())
                     .orderByDesc(EntLogisticsTrip::getCreateTime)
                     .last("limit 30"));
             List<Map<String, Object>> out = new ArrayList<>();
@@ -60,7 +60,6 @@ public class LogisticsController {
         } catch (Exception e) {
             return Result.fail(500, "运输记录读取失败，请稍后重试");
         }
-        return Result.ok(out);
     }
 
     /**
