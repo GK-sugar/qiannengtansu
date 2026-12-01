@@ -8,6 +8,7 @@ import com.qnct.entity.GovAnomalyAlert;
 import com.qnct.mapper.EmissionFactorMapper;
 import com.qnct.mapper.EntActivityDataMapper;
 import com.qnct.mapper.GovAnomalyAlertMapper;
+import com.qnct.security.SecurityUtils;
 import com.qnct.service.LlmGateway;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -48,7 +49,8 @@ public class AiController {
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@Valid @RequestBody ChatRequest req) {
         SseEmitter emitter = new SseEmitter(120_000L);
-        String context = mergeContext(req.context(), buildDbContext());
+        Long orgId = SecurityUtils.orgId();
+        String context = buildDbContext(orgId);
         String answer = llm.chat(req.message(), req.history() == null ? null
                         : req.history().stream().map(h -> Map.of("role", h.role(), "content", h.content())).toList(),
                 context);
@@ -71,12 +73,13 @@ public class AiController {
         return emitter;
     }
 
-    /** 从数据库组装企业实况上下文；数据库不可用时返回空串，不影响问答主流程 */
-    private String buildDbContext() {
+    /** 从数据库组装当前企业实况上下文；数据库不可用时返回空串，不影响问答主流程 */
+    private String buildDbContext(Long orgId) {
         StringBuilder sb = new StringBuilder();
         try {
             List<EntActivityData> acts = activityMapper.selectList(
-                    new QueryWrapper<EntActivityData>().orderByDesc("period").last("LIMIT 120"));
+                    new QueryWrapper<EntActivityData>().eq("org_id", orgId)
+                            .orderByDesc("period").last("LIMIT 120"));
             if (!acts.isEmpty()) {
                 // 各期 × 各范围排放合计（kg → t）
                 Map<String, BigDecimal> sum = new TreeMap<>(Comparator.reverseOrder());
@@ -99,7 +102,9 @@ public class AiController {
         }
         try {
             List<EmissionFactor> factors = factorMapper.selectList(
-                    new QueryWrapper<EmissionFactor>().eq("status", "EFFECTIVE").last("LIMIT 8"));
+                    new QueryWrapper<EmissionFactor>().eq("status", "EFFECTIVE")
+                            .and(w -> w.isNull("owner_org_id").or().eq("owner_org_id", orgId))
+                            .last("LIMIT 8"));
             if (!factors.isEmpty()) {
                 sb.append("【现行排放因子】");
                 factors.forEach(f -> sb.append(f.getFactorName()).append('=').append(f.getFactorValue())
@@ -109,16 +114,10 @@ public class AiController {
         }
         try {
             Long pending = alertMapper.selectCount(
-                    new QueryWrapper<GovAnomalyAlert>().eq("status", "PENDING"));
+                    new QueryWrapper<GovAnomalyAlert>().eq("status", "PENDING").eq("org_id", orgId));
             sb.append("【待处理预警】").append(pending == null ? 0 : pending).append(" 条");
         } catch (Exception ignored) {
         }
         return sb.toString();
-    }
-
-    private String mergeContext(String fromClient, String fromDb) {
-        if (fromClient == null || fromClient.isBlank()) return fromDb;
-        if (fromDb.isBlank()) return fromClient;
-        return fromClient + "\n" + fromDb;
     }
 }
