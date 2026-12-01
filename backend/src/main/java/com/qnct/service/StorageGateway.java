@@ -14,7 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 文件存储网关：默认本地磁盘（./data），配置 STORAGE_TYPE=oss 时走 OSS。
@@ -79,10 +81,34 @@ public class StorageGateway {
         return QnctApplication.isDemoRequested() && environment.acceptsProfiles(Profiles.of("demo"));
     }
 
+    private static final Pattern DIR_PATTERN = Pattern.compile("[a-z0-9_-]{1,32}");
+    private static final Pattern EXT_PATTERN = Pattern.compile("[a-z0-9+_-]{1,16}");
+
+    /** 目录只允许单段安全字符，防止 bizType 等外部输入形成 ../ 穿越 */
+    private static String requireDir(String dir) {
+        String normalized = dir == null ? "" : dir.toLowerCase(Locale.ROOT);
+        if (!DIR_PATTERN.matcher(normalized).matches()) {
+            throw new BizException("非法存储目录");
+        }
+        return normalized;
+    }
+
+    /** 扩展名只保留安全字符，非法值降级为 bin，防止通过扩展名拼接路径 */
+    private static String normalizeExt(String ext) {
+        String normalized = ext == null ? "" : ext;
+        if (normalized.startsWith(".")) {
+            normalized = normalized.substring(1);
+        }
+        normalized = normalized.toLowerCase(Locale.ROOT);
+        return EXT_PATTERN.matcher(normalized).matches() ? normalized : "bin";
+    }
+
     /** 保存文件，返回访问相对路径（本地模式直接返回 /files/... 供前端预览） */
     public String save(String dir, String ext, byte[] content) {
+        String safeDir = requireDir(dir);
+        String safeExt = normalizeExt(ext);
         if ("oss".equalsIgnoreCase(type)) {
-            String key = dir + "/" + UUID.randomUUID() + (ext.startsWith(".") ? ext : "." + ext);
+            String key = safeDir + "/" + UUID.randomUUID() + "." + safeExt;
             com.aliyun.oss.OSS client = null;
             try {
                 client = new com.aliyun.oss.OSSClientBuilder().build(endpoint, ak, sk);
@@ -96,14 +122,18 @@ public class StorageGateway {
                 }
             }
         }
-        String file = localDir + "/" + dir + "/" + UUID.randomUUID() + (ext.startsWith(".") ? ext : "." + ext);
+        Path root = Paths.get(localDir).toAbsolutePath().normalize();
+        String fileName = UUID.randomUUID() + "." + safeExt;
+        Path target = root.resolve(safeDir).resolve(fileName).normalize();
+        if (!target.startsWith(root)) {
+            throw new BizException("非法存储路径");
+        }
         try {
-            Path p = Paths.get(file);
-            Files.createDirectories(p.getParent());
-            Files.write(p, content);
-            return "/files/" + dir + "/" + p.getFileName();
+            Files.createDirectories(target.getParent());
+            Files.write(target, content);
+            return "/files/" + safeDir + "/" + fileName;
         } catch (IOException e) {
-            throw new com.qnct.common.BizException("文件保存失败：" + e.getMessage());
+            throw new BizException("文件保存失败：" + e.getMessage());
         }
     }
 

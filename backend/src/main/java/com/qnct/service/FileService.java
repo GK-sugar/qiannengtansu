@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -30,7 +31,7 @@ public class FileService {
     /** 保存字节 + sys_file 落库，返回文件 id 与 SHA-256 */
     public Stored store(String bizType, Long bizId, String fileName, String ext,
                         byte[] content, Long orgId, Long userId) {
-        String path = storage.save(bizType.toLowerCase(), ext, content);
+        String path = storage.save(bizType.toLowerCase(Locale.ROOT), ext, content);
         String md5 = digest("MD5", content);
         String sha = sha256(content);
         jdbc.update("INSERT INTO sys_file (org_id,user_id,file_name,file_path,file_type,file_size,md5,storage_type,biz_type,biz_id) "
