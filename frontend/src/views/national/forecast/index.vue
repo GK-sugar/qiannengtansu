@@ -2,7 +2,7 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">宏观预测驾驶舱</div>
-      <div class="sub">全国碳排放历史、情景预测、行业结构与省域强度均从后端接口读取，不保留前端演示兜底</div>
+      <div class="sub">全国碳排放历史、情景预测、行业结构与省域总量均从后端接口读取，数据源为 CEADs（1997–2022）</div>
     </div>
 
     <el-alert v-if="macroError" class="error-alert" title="全国宏观预测加载失败" type="error" show-icon :closable="false" />
@@ -33,7 +33,7 @@
       />
       <StatCard
         v-if="annualDecline !== null"
-        label="基准情景年均降幅"
+        label="基准情景年均变化"
         :value="annualDecline ?? 0"
         icon="TrendCharts"
         tint="#00d1ff"
@@ -44,7 +44,7 @@
       />
       <StatCard
         v-if="cumulativeReduction !== null"
-        label="峰值后累计减排"
+        label="峰值后累计变化"
         :value="cumulativeReduction ?? 0"
         icon="Medal"
         tint="#ffb020"
@@ -73,17 +73,13 @@
 
     <div class="grid-2">
       <div class="page-card">
-        <div class="page-card-title"><h3>省域排放强度排行</h3><span v-if="regionalUpdatedAt" class="dim">{{ regionalUpdatedAt }}</span></div>
-        <el-table :data="regions" size="small" empty-text="暂无省域排放强度数据">
-          <el-table-column prop="name" label="省份" width="90" />
-          <el-table-column prop="total" label="总量（亿吨）" width="120" />
-          <el-table-column prop="intensity" label="强度（t/万元）" width="130">
-            <template #default="{ row }"><b class="green">{{ row.intensity }}</b></template>
-          </el-table-column>
-          <el-table-column label="同比" width="90">
+        <div class="page-card-title"><h3>省域排放总量排行（前 10）</h3><span v-if="regionalUpdatedAt" class="dim">{{ regionalUpdatedAt }}</span></div>
+        <el-table :data="regions" size="small" empty-text="暂无省域排放数据">
+          <el-table-column prop="name" label="省份" width="130" />
+          <el-table-column prop="total" label="总量（亿吨）" width="130" />
+          <el-table-column label="同比" width="110">
             <template #default="{ row }"><span :class="['trend-' + row.dir]">{{ row.trend }}</span></template>
           </el-table-column>
-          <el-table-column prop="note" label="监管重点" min-width="170" />
         </el-table>
       </div>
       <div class="page-card">
@@ -136,10 +132,8 @@ interface MacroResponse extends MacroData {
 interface Region {
   name: string
   total: string
-  intensity: string
   trend: string
   dir: string
-  note: string
 }
 
 const lineRef = ref<HTMLDivElement>()
@@ -177,7 +171,8 @@ const targetValue = computed(() => {
 const annualDecline = computed(() => {
   if (macro.baseline.length < 2 || macro.baseline[0] <= 0) return null
   const ratio = macro.baseline[macro.baseline.length - 1] / macro.baseline[0]
-  return Number(((1 - Math.pow(ratio, 1 / (macro.baseline.length - 1))) * 100).toFixed(1))
+  const change = (Math.pow(ratio, 1 / (macro.baseline.length - 1)) - 1) * 100
+  return Number(change.toFixed(1))
 })
 const cumulativeReduction = computed(() => {
   if (peakValue.value === null || !macro.history.length) return null
@@ -270,16 +265,12 @@ async function loadRegional() {
     const data = unwrapData<{ rows?: Region[]; updatedAt?: string }>(await request.get('/v1/national/forecast/regional'))
     if (!data || !Array.isArray(data.rows)) throw new Error('省域预测响应格式不正确')
     regions.value = data.rows
-    regionalUpdatedAt.value = data.updatedAt ? formatTime(data.updatedAt) : ''
+    regionalUpdatedAt.value = data.updatedAt ? String(data.updatedAt) : ''
   } catch {
     regions.value = []
     regionalUpdatedAt.value = ''
     regionalError.value = true
   }
-}
-
-function formatTime(value: string) {
-  return String(value).replace('T', ' ').slice(0, 19)
 }
 
 const resize = () => { lineChart?.resize(); pieChart?.resize() }
