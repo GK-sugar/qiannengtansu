@@ -1,6 +1,7 @@
 package com.qnct.controller.enterprise;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.FinCreditApply;
 import com.qnct.event.BizNotificationEvent;
@@ -55,8 +56,7 @@ public class FinanceController {
         try {
             applyMapper.insert(a);
         } catch (Exception e) {
-            return Result.ok(Map.of("applyNo", a.getApplyNo(), "status", "SUBMITTED",
-                    "note", "预授信申请已提交银行端（演示，未落库）"));
+            throw new BizException(500, "授信申请提交失败，请稍后重试");
         }
         events.publishEvent(new BizNotificationEvent("FINANCE", null, 1L,
                 "绿色金融授信申请", "企业 " + orgId + " 提交授信申请 " + a.getApplyNo()
@@ -73,7 +73,7 @@ public class FinanceController {
                     .eq(FinCreditApply::getOrgId, orgId)
                     .orderByDesc(FinCreditApply::getCreateTime)));
         } catch (Exception e) {
-            return Result.ok(List.of());
+            throw new BizException(500, "授信申请记录读取失败，请稍后重试");
         }
     }
 

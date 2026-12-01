@@ -74,7 +74,7 @@ public class SupplierController {
         try {
             supplierMapper.insert(s);
         } catch (Exception e) {
-            return Result.ok(Map.of("saved", true, "name", name, "note", "演示模式未落库"));
+            throw new BizException(500, "供应商保存失败，请稍后重试");
         }
         return Result.ok(Map.of("saved", true, "id", s.getId(), "name", name, "status", "ENABLED"));
     }
@@ -108,7 +108,7 @@ public class SupplierController {
             }
             return Result.ok(out);
         } catch (Exception e) {
-            return Result.ok(List.of());
+            throw new BizException(500, "物料流转读取失败，请稍后重试");
         }
     }
 
@@ -135,7 +135,7 @@ public class SupplierController {
         try {
             flowMapper.insert(f);
         } catch (Exception e) {
-            return Result.ok(Map.of("saved", true, "traceNo", IdGen.bizNo("SC"), "note", "演示模式未落库"));
+            throw new BizException(500, "物料流转保存失败，请稍后重试");
         }
         return Result.ok(Map.of("saved", true, "id", f.getId(), "traceNo", IdGen.bizNo("SC")));
     }
@@ -148,7 +148,7 @@ public class SupplierController {
                     .eq(ScCollabTask::getOrgId, orgId)
                     .orderByDesc(ScCollabTask::getCreateTime)));
         } catch (Exception e) {
-            return Result.ok(List.of());
+            throw new BizException(500, "协同任务读取失败，请稍后重试");
         }
     }
 
@@ -166,7 +166,7 @@ public class SupplierController {
         try {
             taskMapper.insert(t);
         } catch (Exception e) {
-            return Result.ok(Map.of("saved", true, "note", "演示模式未落库"));
+            throw new BizException(500, "协同任务保存失败，请稍后重试");
         }
         return Result.ok(Map.of("saved", true, "id", t.getId(), "status", "PENDING"));
     }

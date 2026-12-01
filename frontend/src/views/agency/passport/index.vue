@@ -25,7 +25,7 @@
         <el-table-column prop="org" label="企业" min-width="190" />
         <el-table-column prop="standard" label="复核标准" width="150" />
         <el-table-column label="复核结论" width="110">
-          <template #default="{ row }"><el-tag size="small" type="success" round>{{ statusText(row.status) }}</el-tag></template>
+          <template #default="{ row }"><el-tag size="small" :type="row.conclusion === 'PASS' ? 'success' : 'danger'" round>{{ conclusionText(row.conclusion) }}</el-tag></template>
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }"><el-button link type="primary" size="small" @click="openReview(row)">查看复核记录</el-button></template>
@@ -48,16 +48,19 @@ interface ReviewTask {
   standard: string
   checks: string[]
   status: string
+  conclusion: string
 }
 
 const router = useRouter()
 const loading = ref(false)
 const loadError = ref('')
 const tasks = ref<ReviewTask[]>([])
-const passedTasks = computed(() => tasks.value.filter((row) => row.status === 'PASSED'))
+const passedTasks = computed(() => tasks.value.filter((row) => row.status === 'DONE' && row.conclusion === 'PASS'))
 
-function statusText(status: string) {
-  return status === 'PASSED' ? '复核通过' : status
+function conclusionText(conclusion: string) {
+  if (conclusion === 'PASS') return '通过'
+  if (conclusion === 'FAIL') return '未通过'
+  return conclusion || '待复核'
 }
 
 async function loadTasks() {

@@ -44,7 +44,7 @@ public class LabVisionController {
         this.objectMapper = objectMapper;
     }
 
-    /** 化验单照片(Base64 dataUrl) → 结构化字段（演示模式返回内置样例） */
+    /** 化验单照片(Base64 dataUrl) → 结构化字段（调用视觉模型真实读图，不可用时明确报错） */
     @PostMapping("/recognize")
     public Result<Map<String, Object>> recognize(@RequestBody Map<String, String> body) {
         String image = body.getOrDefault("image", "");
@@ -62,8 +62,7 @@ public class LabVisionController {
         @SuppressWarnings("unchecked")
         Map<String, Object> fields = body.get("fields") instanceof Map<?, ?> m
                 ? (Map<String, Object>) m : body;
-        boolean demo = Boolean.parseBoolean(String.valueOf(fields.getOrDefault("demo", "false")));
-        BigDecimal confidence = demo ? null : num(fields.get("confidence"));
+        BigDecimal confidence = num(fields.get("confidence"));
         if (confidence != null && (confidence.compareTo(BigDecimal.ZERO) < 0
                 || confidence.compareTo(BigDecimal.ONE) > 0)) {
             confidence = null;

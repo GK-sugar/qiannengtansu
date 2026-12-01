@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.CarbonPassport;
 import com.qnct.mapper.CarbonPassportMapper;
@@ -114,7 +115,7 @@ public class PassportController {
         try {
             passportMapper.insert(p);
         } catch (Exception e) {
-            // 演示库不可用时降级为内存返回
+            throw new BizException(500, "护照申请保存失败，请稍后重试");
         }
 
         Map<String, Object> out = new LinkedHashMap<>();

@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.dto.RectifyGenerateRequest;
 import com.qnct.entity.EntRectifyIssue;
@@ -123,8 +124,10 @@ public class RectifyController {
             issue.setUpdateTime(LocalDateTime.now());
             issueMapper.insert(issue);
             issueId = issue.getId();
+        } catch (BizException e) {
+            throw e;
         } catch (Exception e) {
-            // 落库失败仅演示
+            throw new BizException(500, "整改计划保存失败，请稍后重试");
         }
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("issueNo", issueNo);
@@ -132,7 +135,7 @@ public class RectifyController {
         snap.put("plan", body.get("plan"));
         snap.put("budget", body.get("budget"));
         snap.put("status", "整改中");
-        var block = hashChain.append("RECTIFY", issueId == null ? 202611001L : issueId, issueNo, snap, operatorId);
+        var block = hashChain.append("RECTIFY", issueId, issueNo, snap, operatorId);
         events.publishEvent(new BizNotificationEvent("RECTIFY", null, 1L,
                 "企业提交整改计划", "企业 " + orgId + " 提交了整改事项 " + issueNo
                         + " 的措施与预算，已上链存证（区块 #" + block.getBlockSeq() + "），待审核。"));

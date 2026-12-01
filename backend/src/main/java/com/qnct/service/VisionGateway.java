@@ -2,6 +2,7 @@ package com.qnct.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qnct.common.BizException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -10,11 +11,10 @@ import org.springframework.web.client.RestClient;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 多模态视觉网关（API-2：化验单识别 qwen3-vl-plus）
- * 有 Key → 百炼 OpenAI 兼容协议携带图片真实读图；无 Key / 调用失败 → 内置样例字段（demo=true）。
+ * 有 Key → 百炼 OpenAI 兼容协议携带图片真实读图；无 Key / 调用失败 → 明确报错，不返回内置样例。
  */
 @Slf4j
 @Service
@@ -37,8 +37,11 @@ public class VisionGateway {
 
     /** 化验单字段：灰分/硫分/低位发热量等 */
     public Map<String, Object> extractLabFields(String base64Image) {
-        if (apiKey == null || apiKey.isBlank() || base64Image == null || base64Image.isBlank()) {
-            return demoFields();
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new BizException(503, "化验单识别服务未配置：缺少多模态视觉模型 Key，请手工录入或联系管理员配置");
+        }
+        if (base64Image == null || base64Image.isBlank()) {
+            throw new BizException(400, "请上传化验单照片后再识别");
         }
         try {
             String dataUrl = base64Image.startsWith("data:") ? base64Image
@@ -65,10 +68,9 @@ public class VisionGateway {
             String text = resp == null ? "" : resp.path("choices").path(0).path("message").path("content").asText("");
             JsonNode fields = objectMapper.readTree(extractJson(text));
             if (fields.isMissingNode() || fields.isEmpty()) {
-                return demoFields();
+                throw new BizException(503, "化验单识别未返回有效字段，请检查图片清晰度或手工录入");
             }
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("demo", false);
             m.put("reportNo", fields.path("reportNo").asText(null));
             m.put("coalName", fields.path("coalName").asText(null));
             m.put("ash", num(fields.path("ash")));
@@ -78,9 +80,11 @@ public class VisionGateway {
             m.put("volatile", num(fields.path("volatile")));
             m.put("confidence", fields.path("confidence").asDouble(0.95));
             return m;
+        } catch (BizException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("qwen3-vl-plus 读图失败，降级内置样例：{}", e.getMessage());
-            return demoFields();
+            log.warn("qwen3-vl-plus 读图失败：{}", e.getMessage());
+            throw new BizException(503, "化验单识别服务调用失败，请稍后重试或手工录入");
         }
     }
 
@@ -92,24 +96,5 @@ public class VisionGateway {
         int a = raw.indexOf('{');
         int b = raw.lastIndexOf('}');
         return (a >= 0 && b > a) ? raw.substring(a, b + 1) : "{}";
-    }
-
-    private Map<String, Object> demoFields() {
-        Map<String, Object> m = new LinkedHashMap<>();
-        ThreadLocalRandom r = ThreadLocalRandom.current();
-        m.put("demo", true);
-        m.put("reportNo", "HN-2026-" + String.format("%04d", r.nextInt(1, 9999)));
-        m.put("coalName", r.nextBoolean() ? "焦煤" : "无烟煤");
-        m.put("ash", round(r.nextDouble(8.5, 14.5)));
-        m.put("sulfur", round(r.nextDouble(0.35, 1.60)));
-        m.put("ncv", round(r.nextDouble(21.0, 28.2)));
-        m.put("moisture", round(r.nextDouble(4.0, 9.0)));
-        m.put("volatile", round(r.nextDouble(6.0, 14.0)));
-        m.put("confidence", round(r.nextDouble(0.91, 0.99)));
-        return m;
-    }
-
-    private double round(double v) {
-        return Math.round(v * 10000) / 10000.0;
     }
 }

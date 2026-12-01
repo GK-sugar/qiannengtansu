@@ -115,8 +115,8 @@ async function onRecognize() {
     const image = await file2dataUrl(file)
     const response: any = await request.post('/v1/enterprise/lab-report/recognize', { image })
     const data = response?.data ?? response
-    if (!data || data.demo !== false) {
-      throw new Error('后端未返回真实识别结果，请检查视觉模型配置或稍后重试')
+    if (!data) {
+      throw new Error('后端未返回识别结果，请稍后重试')
     }
 
     const confidence = data.confidence == null ? null : Number(data.confidence)
