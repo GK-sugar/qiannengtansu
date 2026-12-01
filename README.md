@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - 配套文档：《黔能碳溯_功能清单与需求分析.pdf》（全量功能 + 需求分析，v1.2）、《黔能碳溯_剩余问题与风险清单.pdf》（剩余问题与风险）
-- 数据库设计：`sql/init.sql`（59 张表全量 DDL + 基础演示数据），增量补丁见 `sql/patch_2026-11-29_*.sql` 与 `sql/patch_2026-11-30_register.sql`
+- 数据库设计：`sql/schema.sql`（59 张业务表 DDL）、`sql/base-data.sql`（生产基础数据）、`sql/demo-seed.sql`（仅 demo 库的演示数据）
 
 ## 功能概览
 
@@ -80,7 +80,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ sql/init.sql                     MySQL 8 全量 DDL（59 表）+ 基础演示数据
+├─ sql/                             schema.sql 结构 / base-data.sql 基础数据 / demo-seed.sql 演示数据
 ├─ 黔能碳溯_功能清单与需求分析.pdf   全量功能 + 需求分析（v1.2）
 ├─ 黔能碳溯_剩余问题与风险清单.pdf   剩余问题、风险与处理优先级
 ├─ deploy/                          docker-compose.yml + nginx.conf + .env.example
@@ -99,15 +99,19 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 ### 1. 初始化数据库
 
 ```powershell
-# 按顺序执行：全量结构 → 增量列/字典 → 6 张新表 → 演示数据 → 注册申请表补丁
-Get-Content -Raw -Encoding UTF8 sql\init.sql | mysql -uroot -p --default-character-set=utf8mb4
-Get-Content -Raw -Encoding UTF8 sql\patch_2026-11-29_quickwins.sql | mysql -uroot -p --default-character-set=utf8mb4
-Get-Content -Raw -Encoding UTF8 sql\patch_2026-11-29_phase23.sql | mysql -uroot -p --default-character-set=utf8mb4
-Get-Content -Raw -Encoding UTF8 sql\seed_demo_data_2026-11-29.sql | mysql -uroot -p --default-character-set=utf8mb4
-Get-Content -Raw -Encoding UTF8 sql\patch_2026-11-30_register.sql | mysql -uroot -p --default-character-set=utf8mb4
+# 生产库：结构 + 基础数据（角色/字典/配置/平台因子，不含组织、用户和业务记录）
+mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+Get-Content -Raw -Encoding UTF8 sql\schema.sql    | mysql -uroot -p --default-character-set=utf8mb4 qnct
+Get-Content -Raw -Encoding UTF8 sql\base-data.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct
+
+# 演示库：结构 + 基础数据 + 演示种子
+mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct_demo DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+Get-Content -Raw -Encoding UTF8 sql\schema.sql    | mysql -uroot -p --default-character-set=utf8mb4 qnct_demo
+Get-Content -Raw -Encoding UTF8 sql\base-data.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct_demo
+Get-Content -Raw -Encoding UTF8 sql\demo-seed.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct_demo
 ```
 
-`init.sql` 建 `qnct` 库、59 张表并写入基础演示数据；后四个脚本补齐增量字段、6 张新表、瓦斯/CBAM/碳账户/足迹/核查演示数据与注册申请表。**不建库也能启动**，旧模块走演示数据兜底；新模块缺少上述表时会返回空数据，需先执行补丁。
+`schema.sql` 仅建表（59 张业务表 + `qnct_schema_version` 版本元数据表），不含建库、删表和种子数据；`base-data.sql` 为生产共用基础数据；`demo-seed.sql` 仅用于 demo 库。以 `-demo` 启动后端时，会自动创建 `qnct_demo` 并依次执行这三个脚本。
 
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
@@ -159,11 +163,9 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `sql/init.sql` | 建库建表（59 张表）+ 基础演示数据 | 首次初始化或重置时执行 |
-| `sql/patch_2026-11-29_quickwins.sql` | 因子年度/地域、煤质/GB21522/CBAM 字典 | 已有库升级时执行 |
-| `sql/patch_2026-11-29_phase23.sql` | 瓦斯/CBAM/碳账户/足迹/核查 6 张新表 | 已有库升级时执行 |
-| `sql/seed_demo_data_2026-11-29.sql` | 补齐 2026 演示数据 | 演示环境可选执行 |
-| `sql/patch_2026-11-30_register.sql` | 注册申请表 `sys_register_apply` + 4 条演示申请 | 已有库升级时执行（幂等） |
+| `sql/schema.sql` | 59 张业务表 + `qnct_schema_version` 的最终 DDL | 生产 / demo 首次初始化，幂等 |
+| `sql/base-data.sql` | 角色、字典、配置、平台排放因子 | 接在 `schema.sql` 后执行，不含组织/用户/业务数据 |
+| `sql/demo-seed.sql` | 演示组织、用户、业务数据（含注册申请） | 仅 demo 库，禁止导入生产 |
 
 59 张表按域划分：系统域 `sys_*`（组织/用户/角色/权限/字典/配置/通知/文件/审计/哈希链/注册申请/服务器指标/接口调用/验真日志）、企业域 `ent_*`（产品/设施/活动数据/物流/整改事项/整改预算/瓦斯台账/CBAM 设施与申报/碳账户/产品足迹）、化验 `lab_report*`、供应链 `sc_*`、因子 `emission_factor`、核算 `carbon_*`、数据包 `data_package*`、护照 `passport_application` / `carbon_passport`、AI `ai_*` / `ocr_task`、省厅 `gov_*`（含核查发现项）、核查 `agency_review`、金融 `fin_*`、国家级 `nat_*`。
 
@@ -291,7 +293,7 @@ docker compose --env-file .env up -d --build
 
 - 访问 http://localhost/ （Nginx 托管 `frontend/dist` + `/api` 反代后端）。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
-- MySQL 首次启动按 `01-init.sql → 02-quickwins.sql → 03-phase23.sql → 04-seed.sql` 顺序执行，建齐 59 表并写入演示数据。
+- MySQL 首次启动由 `docker-entrypoint-initdb.d` 自动执行 `schema.sql → base-data.sql`（生产结构与基础数据，不含演示数据）。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须 `mysqldump` 备份。
 
 ## 测试
