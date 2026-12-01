@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 黔能碳溯 · 最终数据库结构快照
--- 来源：init.sql + patch_2026-11-29_phase23.sql + patch_2026-11-29_quickwins.sql
--- 仅包含 59 张表的最终 DDL；不建库、不删表、不灌入任何种子数据。
+-- 来源：init.sql + patch_2026-11-29_phase23.sql + patch_2026-11-29_quickwins.sql + patch_2026-11-30_register.sql
+-- 仅包含 59 张业务表 + qnct_schema_version 版本元数据表的最终 DDL；不建库、不删表、不灌入任何种子数据。
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS `qnct_schema_version` (
@@ -245,6 +245,49 @@ CREATE TABLE IF NOT EXISTS `sys_server_metric` (
   PRIMARY KEY (`id`),
   KEY `idx_metric_type_time` (`metric_type`,`collect_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统监控指标表';
+
+CREATE TABLE IF NOT EXISTS `sys_register_apply` (
+  `id`                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `apply_no`          VARCHAR(64)  NOT NULL COMMENT '受理编号(REG-yyyyMMdd-xxxxxx)',
+  `org_type`          VARCHAR(20)  NOT NULL COMMENT '申请类型: ENTERPRISE企业/AGENCY第三方核查机构',
+  `org_name`          VARCHAR(128) NOT NULL COMMENT '机构全称',
+  `short_name`        VARCHAR(64)  DEFAULT NULL COMMENT '机构简称',
+  `org_code`          VARCHAR(64)  DEFAULT NULL COMMENT '统一社会信用代码',
+  `legal_person`      VARCHAR(64)  DEFAULT NULL COMMENT '法定代表人',
+  `contact_name`      VARCHAR(64)  NOT NULL COMMENT '联系人',
+  `contact_phone`     VARCHAR(32)  NOT NULL COMMENT '联系电话（进度查询凭据）',
+  `email`             VARCHAR(128) DEFAULT NULL COMMENT '联系邮箱',
+  `province`          VARCHAR(32)  DEFAULT '贵州省' COMMENT '省',
+  `city`              VARCHAR(32)  DEFAULT NULL COMMENT '市/州',
+  `district`          VARCHAR(32)  DEFAULT NULL COMMENT '区/县',
+  `address`           VARCHAR(255) DEFAULT NULL COMMENT '详细地址',
+  `industry_type`     VARCHAR(64)  DEFAULT NULL COMMENT '行业分类',
+  `industry_code`     VARCHAR(32)  DEFAULT NULL COMMENT '国民经济行业代码',
+  `license_file_id`   BIGINT UNSIGNED DEFAULT NULL COMMENT '营业执照/资质文件id(sys_file)',
+  `username`          VARCHAR(64)  NOT NULL COMMENT '申请登录账号',
+  `password_hash`     VARCHAR(255) NOT NULL COMMENT 'BCrypt 密码哈希（不存明文）',
+  `real_name`         VARCHAR(64)  DEFAULT NULL COMMENT '账号使用人姓名',
+  `status`            VARCHAR(24)  NOT NULL DEFAULT 'PENDING_PROVINCE'
+                      COMMENT 'PENDING_PROVINCE待省级/PENDING_NATIONAL待国家/APPROVED已通过/REJECTED已驳回',
+  `province_opinion`  VARCHAR(500) DEFAULT NULL COMMENT '省级初审意见',
+  `province_by`       BIGINT UNSIGNED DEFAULT NULL COMMENT '省级审批人id',
+  `province_by_name`  VARCHAR(64)  DEFAULT NULL COMMENT '省级审批人姓名',
+  `province_time`     DATETIME     DEFAULT NULL COMMENT '省级审批时间',
+  `national_opinion`  VARCHAR(500) DEFAULT NULL COMMENT '国家终审意见',
+  `national_by`       BIGINT UNSIGNED DEFAULT NULL COMMENT '国家终审人id',
+  `national_by_name`  VARCHAR(64)  DEFAULT NULL COMMENT '国家终审人姓名',
+  `national_time`     DATETIME     DEFAULT NULL COMMENT '国家终审时间',
+  `org_id`            BIGINT UNSIGNED DEFAULT NULL COMMENT '通过后创建的机构id',
+  `user_id`           BIGINT UNSIGNED DEFAULT NULL COMMENT '通过后创建的用户id',
+  `hash_chain_seq`    BIGINT       DEFAULT NULL COMMENT '最近一次上链区块序号',
+  `create_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_reg_apply_no` (`apply_no`),
+  KEY `idx_reg_status` (`status`),
+  KEY `idx_reg_username` (`username`),
+  KEY `idx_reg_phone` (`contact_phone`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='企业/核查机构注册申请（省级初审→国家终审）';
 
 CREATE TABLE IF NOT EXISTS `ent_product` (
   `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -1003,12 +1046,15 @@ CREATE TABLE IF NOT EXISTS `ent_vam_record` (
   `org_id`              BIGINT UNSIGNED NOT NULL COMMENT '企业id',
   `period`              VARCHAR(16) NOT NULL COMMENT '核算期 YYYY-MM',
   `mine_name`           VARCHAR(128) DEFAULT NULL COMMENT '矿井名称',
+  `mine_type`           VARCHAR(16) NOT NULL DEFAULT 'EXISTING' COMMENT 'NEW新建/EXISTING现有',
   `drainage_volume`     DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '瓦斯抽采量(万m³)',
   `ch4_conc`            DECIMAL(6,2) NOT NULL DEFAULT 0 COMMENT '甲烷浓度(%)',
   `pure_flow`           DECIMAL(12,4) NOT NULL DEFAULT 0 COMMENT '抽采纯量(m³/min)',
   `utilization_volume`  DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '利用量(万m³)',
   `destroyed_volume`    DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '销毁量(万m³)',
   `vam_volume`          DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '通风瓦斯VAM量(万m³)',
+  `vam_conc`            DECIMAL(6,2) NOT NULL DEFAULT 0.75 COMMENT 'VAM 甲烷浓度(%)',
+  `gwp_ch4`             DECIMAL(6,2) NOT NULL DEFAULT 28 COMMENT '甲烷 GWP（AR5=28）',
   `emission_co2e`       DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '逃逸排放(tCO2e)',
   `compliance_status`   VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'COMPLIANT合规/WARNING预警/VIOLATION违规/PENDING待核',
   `violation_note`      VARCHAR(255) DEFAULT NULL COMMENT '违规说明',
