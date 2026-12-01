@@ -2,6 +2,7 @@ package com.qnct.controller;
 
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.dto.LoginRequest;
 import com.qnct.dto.LoginResponse;
 import com.qnct.dto.UserInfoDto;
@@ -30,6 +31,7 @@ public class AuthController {
         this.jwtUtil = jwtUtil;
     }
 
+    @RateLimit(requests = 10, seconds = 60, key = "login")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
         LoginUser user;

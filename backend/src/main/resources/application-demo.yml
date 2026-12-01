@@ -1,4 +1,8 @@
 spring:
+  # 演示库由 DemoDatabaseInitializer 按版本初始化，不走 Flyway；
+  # 且 application.yml 的 default-schema=qnct 会把迁移打到生产库，demo 下必须关闭
+  flyway:
+    enabled: false
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB_DEMO:qnct_demo}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false&connectTimeout=3000&socketTimeout=60000
     username: ${MYSQL_USER}

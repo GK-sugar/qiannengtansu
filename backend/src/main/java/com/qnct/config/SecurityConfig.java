@@ -14,8 +14,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 /**
  * Spring Security 配置：JWT 无状态 + 按四端角色做 URL 级隔离。
- * 数据隔离（省/市/企业三级）在业务层靠实体 data_scope / org_id 拦截器加固，
- * 详见 RbacInterceptor（演示模式由各 Controller 按 LoginUser.orgId 过滤）。
+ * 数据隔离（省/市/企业三级）由 {@link RbacInterceptor} 注入 DataScopeContext，
+ * 业务层通过 SecurityUtils.current() + DataScopeContext.get() 双重校验。
  */
 @Configuration
 @EnableWebSecurity

@@ -1,20 +1,42 @@
 # 生产环境：仅环境变量注入（Key 一律不进代码仓库）
+# Docker Compose 会注入所有必需的 MYSQL_*/REDIS_*/JWT_*/HASH_*/CORS_* 变量
 spring:
+  autoconfigure:
+    # 覆盖主配置里的 Redis exclude，生产 Docker 必有 Redis
+    exclude: []
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DB}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=true
+    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DB}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=true&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER}
     password: ${MYSQL_PASSWORD}
     hikari:
       maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
   data:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD:}
+      timeout: 5s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
 
+# 日志轮转（容器内用 logback 的滚动策略，默认控制台输出）
 logging:
   level:
     com.qnct: info
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
 app:
+  redis:
+    # 生产 Docker 环境必须启用，配合 Redis 缓存使用
+    enabled: true
   jwt:
     # 生产环境必须由环境变量提供，禁止回退到演示密钥
     secret: ${JWT_SECRET}

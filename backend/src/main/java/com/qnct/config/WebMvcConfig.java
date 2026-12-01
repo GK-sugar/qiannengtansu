@@ -1,0 +1,33 @@
+package com.qnct.config;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+/**
+ * Spring MVC 注册：数据范围拦截器 + 其他 Web 层定制。
+ */
+@Configuration
+public class WebMvcConfig implements WebMvcConfigurer {
+
+    private final RbacInterceptor rbacInterceptor;
+
+    public WebMvcConfig(RbacInterceptor rbacInterceptor) {
+        this.rbacInterceptor = rbacInterceptor;
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        // 数据范围拦截器：在 Security 过滤器之后（已拿到 LoginUser）、Handler 之前执行
+        registry.addInterceptor(rbacInterceptor)
+                .addPathPatterns("/api/**")
+                // 公开接口不需要（没有 LoginUser）
+                .excludePathPatterns(
+                        "/api/v1/auth/login",
+                        "/api/v1/auth/register/**",
+                        "/api/v1/public/**",
+                        "/error",
+                        "/actuator/**"
+                );
+    }
+}

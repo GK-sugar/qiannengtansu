@@ -2,6 +2,7 @@ package com.qnct.controller;
 
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.service.FileService;
 import com.qnct.service.RegisterService;
 import org.springframework.web.bind.annotation.*;
@@ -31,6 +32,7 @@ public class RegisterController {
         this.files = files;
     }
 
+    @RateLimit(requests = 5, seconds = 60, key = "register")
     @PostMapping("/apply")
     public Result<Map<String, Object>> apply(@RequestBody RegisterService.ApplyForm form) {
         return Result.ok(registerService.submit(form));

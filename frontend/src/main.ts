@@ -19,4 +19,42 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, component)
 }
 
+// ========== 全局错误处理 ==========
+// Vue 组件渲染 / 生命周期 / setup 中的未捕获异常
+app.config.errorHandler = (err: unknown, instance, info) => {
+  // 从 $options 获取组件名（兼容 Vue 3 defineComponent 与 <script setup>）
+  const comp = (instance as any)?.$options?.name
+    || (instance as any)?.type?.__name
+    || '<anonymous>'
+  console.error(`[Vue Error] ${comp} @ ${info}:`, err)
+  if (import.meta.env.PROD) {
+    // 预留：上报到后端监控接口
+  }
+}
+
+// 组件内 onErrorCaptured 兜底（可选，已在全局 handler 覆盖）
+app.config.warnHandler = (msg, _instance, trace) => {
+  console.warn(`[Vue Warn] ${msg as string}\n${trace}`)
+}
+
+// 路由守卫：未处理的路由异常（如 beforeEach 中 throw）
+router.onError((err) => {
+  console.error('[Router Error]', err)
+  // 避免用户卡死在空白页
+  router.push('/').catch(() => {})
+})
+
+// Promise 全局兜底：未 catch 的异步异常
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason
+    // 忽略被动的 AbortError（如 AI 对话超时）和用户主动取消
+    if (reason?.name === 'AbortError') return
+    console.error('[Unhandled Promise Rejection]', reason)
+    if (import.meta.env.PROD) {
+      // 预留：上报到后端监控接口
+    }
+  })
+}
+
 app.mount('#app')

@@ -1,7 +1,8 @@
 -- ============================================================================
 -- 黔能碳溯 · 最终数据库结构快照
--- 来源：init.sql + patch_2026-11-29_phase23.sql + patch_2026-11-29_quickwins.sql + patch_2026-11-30_register.sql
--- 仅包含 59 张业务表 + qnct_schema_version 版本元数据表的最终 DDL；不建库、不删表、不灌入任何种子数据。
+-- 来源：init.sql + patch_2026-11-29_phase23.sql + patch_2026-11-29_quickwins.sql
+--      + patch_2026-11-30_register.sql + seed_ceads_emission_data.sql
+-- 共 63 张表（62 业务表 + qnct_schema_version）的最终 DDL；不建库、不删表、不灌入种子数据。
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS `qnct_schema_version` (
@@ -1160,3 +1161,28 @@ CREATE TABLE IF NOT EXISTS `gov_verification_finding` (
   KEY `idx_finding_task` (`task_id`),
   KEY `idx_finding_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='核查工作台发现/整改/声明';
+
+-- ----------------------------------------------------------------------------
+-- CEADS 国家/省级排放数据（V5 新增，来自 seed_ceads_emission_data.sql）
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `nat_emission_year` (
+  `year`         INT NOT NULL COMMENT '年份',
+  `emission_mt`  DECIMAL(18,3) NOT NULL COMMENT '全国排放量(百万吨 CO2e)',
+  `source`       VARCHAR(64) NOT NULL DEFAULT 'CEADs apparent inventory (1997-2022)' COMMENT '数据来源',
+  `update_time`  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='全国年度排放总量（CEADS）';
+
+CREATE TABLE IF NOT EXISTS `prov_emission_year` (
+  `province`     VARCHAR(32) NOT NULL COMMENT '省份/直辖市',
+  `year`         INT NOT NULL COMMENT '年份',
+  `emission_mt`  DECIMAL(18,3) NOT NULL COMMENT '省级排放量(百万吨 CO2e)',
+  PRIMARY KEY (`province`,`year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='省级年度排放（CEADS）';
+
+CREATE TABLE IF NOT EXISTS `nat_sector_emission` (
+  `year`         INT NOT NULL COMMENT '年份',
+  `sector`       VARCHAR(160) NOT NULL COMMENT '行业（分类参照 CEADS）',
+  `emission_mt`  DECIMAL(18,3) NOT NULL COMMENT '行业排放量(百万吨 CO2e)',
+  PRIMARY KEY (`year`,`sector`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='全国分行业年度排放（CEADS）';

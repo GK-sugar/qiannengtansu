@@ -22,7 +22,7 @@ import static org.mockito.Mockito.when;
 class HashChainServiceImplTest {
 
     private final SysHashChainMapper mapper = mock(SysHashChainMapper.class);
-    private final HashChainServiceImpl service = new HashChainServiceImpl(mapper, new ObjectMapper());
+    private final HashChainServiceImpl service = new HashChainServiceImpl(mapper, new ObjectMapper(), null);
 
     @BeforeEach
     void setUp() {

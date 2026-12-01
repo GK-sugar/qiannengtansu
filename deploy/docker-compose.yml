@@ -3,6 +3,7 @@
 # 启动：  docker compose --env-file .env up -d --build
 # 访问：  http://localhost/   （前端，80 端口）
 #         http://localhost:8082/actuator/health （后端）
+# 安全：  Redis 需密码；MySQL 用专用账号而非 root；敏感配置全部来自 .env
 # ============================================================
 name: qnct
 
@@ -12,12 +13,16 @@ services:
     container_name: qnct-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in deploy/.env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set in deploy/.env}
       MYSQL_DATABASE: ${MYSQL_DB:-qnct}
+      MYSQL_USER: ${MYSQL_APP_USER:?MYSQL_APP_USER must be set in deploy/.env}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD must be set in deploy/.env}
       TZ: Asia/Shanghai
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+      - --local-infile=0
     volumes:
       - mysql-data:/var/lib/mysql
       - ../sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -34,12 +39,15 @@ services:
     image: redis:7-alpine
     container_name: qnct-redis
     restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in deploy/.env}",
+              "--rename-command", "FLUSHDB", "FLUSHDB_QNCT_SECRET",
+              "--rename-command", "FLUSHALL", "FLUSHALL_QNCT_SECRET"]
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -54,22 +62,24 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SERVER_PORT: "8082"
       TZ: Asia/Shanghai
+      # MySQL 连接：使用专用应用账号，非 root
       MYSQL_HOST: mysql
       MYSQL_PORT: "3306"
       MYSQL_DB: ${MYSQL_DB:-qnct}
       MYSQL_DB_DEMO: ${MYSQL_DB_DEMO:-qnct_demo}
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in deploy/.env}
-      MYSQL_ADMIN_USER: ${MYSQL_ADMIN_USER:-}
-      MYSQL_ADMIN_PASSWORD: ${MYSQL_ADMIN_PASSWORD:-}
+      MYSQL_USER: ${MYSQL_APP_USER:?MYSQL_APP_USER must be set in deploy/.env}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD must be set in deploy/.env}
+      # Redis 连接：带密码
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in deploy/.env}
       REDIS_DB_DEMO: ${REDIS_DB_DEMO:-1}
+      # JWT / 哈希盐 / CORS（必须显式）
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in deploy/.env}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
       HASH_SALT: ${HASH_SALT:?HASH_SALT must be set in deploy/.env}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS must be set in deploy/.env}
-      # ----------【此处需填入API Key】留空仅影响对应外部能力 ----------
+      # 外部服务
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen-plus}
@@ -84,6 +94,8 @@ services:
       OSS_ENDPOINT: ${OSS_ENDPOINT:-}
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     expose:
       - "8082"

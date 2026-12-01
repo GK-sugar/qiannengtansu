@@ -1,6 +1,7 @@
 package com.qnct.controller;
 
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
 import com.qnct.service.RuleEngineService;
@@ -30,6 +31,7 @@ public class PublicController {
         this.ruleEngine = ruleEngine;
     }
 
+    @RateLimit(requests = 20, seconds = 60, key = "public_verify")
     @GetMapping("/verify/{token}")
     public Result<Map<String, Object>> verify(@PathVariable String token) {
         return Result.ok(passportService.verify(token));

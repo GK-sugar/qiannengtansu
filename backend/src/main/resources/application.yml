@@ -31,6 +31,23 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
     default-property-inclusion: non_null
+  # Flyway 数据库迁移
+  # 已存在 qnct 库时首次启动用 baseline 标记 V3（V1~V3 已由手工 sql/ 脚本灌入），V4+ 走正常迁移
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 3
+    locations: classpath:db/migration
+    default-schema: qnct
+    schemas: qnct
+    validate-on-migrate: true
+    clean-disabled: true
+  # 默认排除 Redis 自动配置，避免 dev 环境无 Redis 时启动失败；
+  # application-prod.yml 显式 spring.data.redis.host + app.redis.enabled=true 启用
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
 
 # ---------- MyBatis-Plus ----------
 mybatis-plus:
