@@ -6,7 +6,9 @@ import pandas as pd
 DL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.expanduser('~'), 'Downloads')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, 'data', 'ceads')
+SQL_DIR = os.path.join(ROOT, 'sql')
 os.makedirs(OUT_DIR, exist_ok=True)
+os.makedirs(SQL_DIR, exist_ok=True)
 
 NATIONAL = os.path.join(DL, 'China_National_Apparent_CO2_Emission_Inventory_(1997-2022).xlsx')
 PROVINCIAL = os.path.join(DL, 'China_Provincial_Apparent_CO2_Emission_Inventory_(1997-2022).xlsx')
@@ -151,7 +153,7 @@ if not sector_rows:
 for year, name, v in sector_rows:
     lines.append(f"INSERT INTO nat_sector_emission(year, sector, emission_mt) VALUES({year},'{esc(name)}',{v});")
 
-sql_path = os.path.join(OUT_DIR, 'import_ceads.sql')
+sql_path = os.path.join(SQL_DIR, 'seed_ceads_emission_data.sql')
 with open(sql_path, 'w', encoding='utf-8', newline='\n') as f:
     f.write('\n'.join(lines) + '\n')
 
