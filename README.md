@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V17 连续迁移（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
+- 数据库设计：Flyway V1~V18 连续迁移（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -33,7 +33,7 @@
 | 后端控制器 | 48 个 | `backend/.../controller` 下 `*Controller.java` |
 | REST 接口 | 167 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
 | 数据库表 | 68 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6，V17 删除 4 张被取代的表 |
-| 排放因子 | 19 条生效 | 能源燃烧 6 / 材料隐含 4 / 工业过程 5 / 运输 4（`emission_factor`，版本化扩展） |
+| 排放因子 | 38 条生效 | 能源燃烧 20 / 材料隐含 4 / 工业过程 10 / 运输 4（`emission_factor`，版本化扩展；V18 新增 14 种燃料/煤气 + 5 种 F-gas） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
 | 测试 | 后端 11 个测试类（82 用例） + 前端 Vitest 5 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射；状态机全覆盖仍可继续补 |
 
@@ -67,7 +67,7 @@
 | 编号 | 需求 | 当前状态 |
 |------|------|----------|
 | FR-01 | 核算方法学库 | ✅ 24 条（GB/T 32150/32151、发电设施指南、ISO 14064/14067、IPCC、CCER 方法学等） |
-| FR-02 | 因子年度 / 地域 | 🟡 19 条现行因子 + `factor_year/geo_scope`；年度换版走脚本人工执行 |
+| FR-02 | 因子年度 / 地域 | 🟡 38 条现行因子 + `factor_year/geo_scope`；年度换版走脚本人工执行 |
 | FR-03 | 煤矿瓦斯逃逸 | ✅ 抽采/VAM/利用/销毁台账 + GWP |
 | FR-04 | GB 21522 合规 | ✅ 浓度/流量双阈值 + 新建/现有矿井执行日 |
 | FR-05 | CBAM 正式期 | 🟡 设施/申报/50t 豁免/因子/EUA 已做；第三方核查电子签不在范围 |
@@ -80,7 +80,7 @@
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | 🟡 菜单/框架可切换，正文中文 |
 | FR-14 | 自动化测试 | 🟡 后端 11 类 82 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V17 + Docker Compose + README |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V18 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -146,7 +146,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V17 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V18 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置 + 5 端演示账号
 │   ├─ V3__demo_seed.sql                     演示业务记录（活动/护照/化验/供应链/物流）
@@ -163,7 +163,8 @@
 │   ├─ V14__evidence_chain_demo.sql          证据链演示数据（V16 重挂真实业务对象）
 │   ├─ V15__coal_threshold_seed.sql          商品煤质量阈值字典（灰分/硫分/发热量/水分）
 │   ├─ V16__evidence_demo_relink.sql         证据链演示数据改挂真实报告/护照/足迹
-│   └─ V17__drop_unused_tables.sql           删除 4 张被取代的无引用表（快照/OCR 任务/核算批次）
+│   ├─ V17__drop_unused_tables.sql           删除 4 张被取代的无引用表（快照/OCR 任务/核算批次）
+│   └─ V18__emission_factor_expansion.sql    排放因子扩充（14 种燃料/煤气 + 5 种 F-gas，共 38 条）
 ├─ sql/                             初始化 / 数据脚本（CEADS、因子年度更新、演示数据清理等）
 ├─ README.md                        唯一文档入口（含文档汇总 / 需求状态 / 审计状态）
 ├─ deploy/                                   docker-compose.yml + nginx.conf + .env.example
@@ -188,9 +189,9 @@ mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf
 Get-Content -Raw -Encoding UTF8 sql\seed_ceads_emission_data.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct
 ```
 
-> **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V17 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 68 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、19 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V18 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 68 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
-> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V17 合并覆盖）。
+> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V18 合并覆盖）。
 
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
@@ -242,12 +243,12 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V17` | Flyway 迁移（17 个版本顺序执行） | 首次初始化，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V18` | Flyway 迁移（18 个版本顺序执行） | 首次初始化，自动创建 `flyway_schema_history` |
 | `sql/seed_ceads_emission_data.sql` | 国家 + 31 省年度 CO₂ 排放数据（1997-2022） | 来源中国碳核算数据库 CEADs（见下节） |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 
-Flyway V1~V17 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V18 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -268,6 +269,7 @@ Flyway V1~V17 迁移内容（按实际文件名，后端首次启动自动执行
 | V15 | `V15__coal_threshold_seed.sql` | 商品煤质量阈值字典（可配置，默认 灰分30%/硫分1.0%/发热量18MJ/kg/水分15%） |
 | V16 | `V16__evidence_demo_relink.sql` | 清理 V14 悬空重复行，改挂真实报告 5320/5314、护照 6004、足迹 4 |
 | V17 | `V17__drop_unused_tables.sql` | 删除已被取代且无读写的表：`gov_summary_snapshot` / `ocr_task` / `carbon_task` / `carbon_result_item` |
+| V18 | `V18__emission_factor_expansion.sql` | 排放因子扩充至 38 条：汽油/煤油/燃料油/LPG/原油/石脑油/石油焦、无烟煤/烟煤/次烟煤/褐煤、焦炉/高炉/转炉煤气、SF₆/HFC-134a/HFC-32/R410A/R404A（IPCC 2006 缺省值 × NCV、AR5 GWP100） |
 
 > **预留未接线表（保留）**：`ai_conversation` / `ai_message`（AI 会话历史）、`ent_facility`（设施档案）、`sc_supplier_contract`（供应链合同）、`sys_permission` / `sys_role_permission`（动态菜单权限底座）、`sys_verify_log`（验真日志）。这些表暂无代码读写，作为后续功能底座保留。
 
@@ -455,7 +457,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V17；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V18；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏**：Canvas 先绘保底，高德脚本加载 + 底图双重门控成功后升级真实底图，失败自动回退 Canvas。
 
@@ -475,17 +477,18 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 
 > **CEADs**（中国碳核算数据库，China Carbon Accounting Database）是国内最权威的碳核算与气候变化研究数据库，由国家发改委能源研究所和英国可持续发展研究所联合建设，覆盖国家 / 省 / 城市 / 行业 / 企业五个层级。系统宏观预测驾驶舱使用 CEADs 历史排放数据做内生外推到 2030 年。
 
-### 二、排放因子库（`emission_factor` 表，19 条平台因子）
+### 二、排放因子库（`emission_factor` 表，38 条平台因子）
 
 | 因子类别 | 数据来源 | 覆盖范围 |
 |----------|----------|----------|
-| 能源燃烧 | 生态环境部《省级温室气体清单编制指南》+ IPCC 2006 国家温室气体清单指南 | 原煤、柴油、天然气、焦炭 |
+| 能源燃烧 | 生态环境部《省级温室气体清单编制指南》+ IPCC 2006 清单指南（2019 修订）缺省值 | 原煤（及无烟煤/烟煤/次烟煤/褐煤）、焦炭、汽油、煤油、柴油、燃料油、LPG、原油、石脑油、石油焦、天然气、焦炉/高炉/转炉煤气 |
 | 电网 | 生态环境部年度电网因子公告 | 全国电网 0.5366 kgCO₂e/kWh、贵州电网 0.5703 kgCO₂e/kWh |
 | 材料隐含碳 | GB/T 24067 / ISO 14067 产品碳足迹方法 | 碳酸锂、磷酸、LFP 前驱体、三元前驱体 |
-| 工业过程 | GB/T 32150/32151 系列 | 石灰石分解、电解铝（含 PFC）、电弧炉炼钢、水泥熟料、煤制氢 |
+| 工业过程 | GB/T 32150/32151 系列 + IPCC 2006 Vol.3 | 石灰石分解、电解铝（含 PFC）、电弧炉炼钢、水泥熟料、煤制氢 |
+| 逸散 / F-gas | IPCC AR5 (2014) GWP100 | SF₆、HFC-134a、HFC-32、R410A、R404A |
 | 运输 | 交通运输部指南 + IPCC 2006 | 公路货运、铁路、水运、航空 |
 
-> 因子表按 `factor_code + version` 版本化，带 `factor_year / geo_scope / valid_from / status` 字段，旧版置 EXPIRED、新版 INSERT 即可回溯历史核算期；年度换版模板见 `sql/update_emission_factor_yearly.sql`。
+> 因子表按 `factor_code + version` 版本化，带 `factor_year / geo_scope / valid_from / status` 字段，旧版置 EXPIRED、新版 INSERT 即可回溯历史核算期；年度换版模板见 `sql/update_emission_factor_yearly.sql`。V18 扩充的燃料因子为 IPCC 缺省 EF × NCV 折算值（计算式见迁移注释），F-gas 为 AR5 GWP100；查不到权威公开值的区域电网/省级因子未添加。
 
 ### 三、能效对标基准（`energy_benchmark` 表，9 条高耗能行业）
 
