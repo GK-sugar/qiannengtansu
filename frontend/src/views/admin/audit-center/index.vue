@@ -48,19 +48,21 @@
           </el-table-column>
           <el-table-column prop="module" label="模块" width="100" />
           <el-table-column prop="action" label="操作行为" min-width="180" show-overflow-tooltip />
-          <el-table-column label="请求 / 结果" min-width="280">
+          <el-table-column label="请求参数" min-width="260">
             <template #default="{ row }">
-              <div class="req-cell">
-                <el-popover placement="top-start" :width="460" trigger="hover" :show-after="250">
-                  <template #reference>
-                    <span class="req-summary mono" :class="{ dim: row.before === '—' }">
-                      {{ formatRequest(row.before) }}
-                    </span>
-                  </template>
-                  <pre class="json-preview">{{ prettyJson(row.before) }}</pre>
-                </el-popover>
-                <el-tag size="small" :type="resultTagType(row.after)" round>{{ row.after }}</el-tag>
-              </div>
+              <el-popover placement="top-start" :width="460" trigger="hover" :show-after="250">
+                <template #reference>
+                  <span class="req-summary mono" :class="{ dim: row.before === '—' }">
+                    {{ formatRequest(row.before) }}
+                  </span>
+                </template>
+                <pre class="json-preview">{{ prettyJson(row.before) }}</pre>
+              </el-popover>
+            </template>
+          </el-table-column>
+          <el-table-column label="结果" width="96">
+            <template #default="{ row }">
+              <el-tag size="small" :type="resultTagType(row.after)" round>{{ row.after }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column prop="ip" label="IP" width="128"><template #default="{ row }"><span class="mono">{{ row.ip }}</span></template></el-table-column>
@@ -510,8 +512,7 @@ onMounted(() => {
 .diff-cell { display: flex; align-items: center; gap: 6px; font-size: 11.5px;
   .old { color: #f56c6c; background: #fff1f0; padding: 2px 6px; border-radius: 4px; }
   .new { color: #00a97e; background: #eefaf5; padding: 2px 6px; border-radius: 4px; } }
-.req-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.req-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #40566d; }
+.req-summary { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #40566d; }
 .json-preview { margin: 0; max-height: 320px; overflow: auto; font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; }
 .json-block { margin: 0; max-height: 220px; overflow: auto; font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; background: #f6f8fb; border-radius: 8px; padding: 8px 10px; flex: 1; }
 .req-block-row { align-items: flex-start !important; > .f-key { padding-top: 8px; } }
