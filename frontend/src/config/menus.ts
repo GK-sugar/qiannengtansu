@@ -66,38 +66,93 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
     }
   ],
   gov: [
-    { path: '/gov/dashboard', title: '监管工作台', titleEn: 'Supervision', icon: 'Monitor' },
-    { path: '/gov/big-screen', title: '态势感知大屏', titleEn: 'Big Screen', icon: 'DataBoard', fullscreen: true },
-    { path: '/gov/review', title: '智能初审台', titleEn: 'Smart Review', icon: 'Warning' },
-    { path: '/gov/register', title: '注册审批', titleEn: 'Registration Review', icon: 'UserFilled' },
-    { path: '/gov/dispatch', title: '核查派单', titleEn: 'Inspection Dispatch', icon: 'Position' },
-    { path: '/gov/verification', title: '核查工作台', titleEn: 'Verification Workbench', icon: 'DocumentChecked' },
-    { path: '/gov/factors', title: '因子库管理', titleEn: 'Factor Library', icon: 'Collection' },
-    { path: '/gov/seal', title: '意见书回传', titleEn: 'Opinion Letter', icon: 'Stamp' },
-    { path: '/gov/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
+    {
+      path: '#gov-overview', title: '态势与监控', titleEn: 'Overview', icon: 'Monitor',
+      children: [
+        { path: '/gov/dashboard', title: '监管工作台', titleEn: 'Supervision', icon: 'Monitor' },
+        { path: '/gov/big-screen', title: '态势感知大屏', titleEn: 'Big Screen', icon: 'DataBoard', fullscreen: true }
+      ]
+    },
+    {
+      path: '#gov-inspection', title: '核查与执法', titleEn: 'Inspection & Enforcement', icon: 'Position',
+      children: [
+        { path: '/gov/review', title: '智能初审台', titleEn: 'Smart Review', icon: 'Warning' },
+        { path: '/gov/dispatch', title: '核查派单', titleEn: 'Inspection Dispatch', icon: 'Position' },
+        { path: '/gov/verification', title: '核查工作台', titleEn: 'Verification Workbench', icon: 'DocumentChecked' },
+        { path: '/gov/seal', title: '意见书回传', titleEn: 'Opinion Letter', icon: 'Stamp' }
+      ]
+    },
+    {
+      path: '#gov-admin', title: '注册与工具', titleEn: 'Administration & Tools', icon: 'Collection',
+      children: [
+        { path: '/gov/register', title: '注册审批', titleEn: 'Registration Review', icon: 'UserFilled' },
+        { path: '/gov/factors', title: '因子库管理', titleEn: 'Factor Library', icon: 'Collection' },
+        { path: '/gov/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
+      ]
+    }
   ],
   agency: [
-    { path: '/agency/dashboard', title: '数据包接收', titleEn: 'Package Inbox', icon: 'Box' },
-    { path: '/agency/review', title: '国际标准复核', titleEn: 'International Review', icon: 'Checked' },
-    { path: '/agency/passport', title: '护照签发', titleEn: 'Passport Issuing', icon: 'Medal' },
-    { path: '/agency/benchmark', title: '能效对标', titleEn: 'Energy Benchmark', icon: 'DataLine' }
+    {
+      path: '#agency-business', title: '核查业务', titleEn: 'Verification', icon: 'Box',
+      children: [
+        { path: '/agency/dashboard', title: '数据包接收', titleEn: 'Package Inbox', icon: 'Box' },
+        { path: '/agency/review', title: '国际标准复核', titleEn: 'International Review', icon: 'Checked' },
+        { path: '/agency/passport', title: '护照签发', titleEn: 'Passport Issuing', icon: 'Medal' }
+      ]
+    },
+    {
+      path: '#agency-tools', title: '工具', titleEn: 'Tools', icon: 'DataLine',
+      children: [
+        { path: '/agency/benchmark', title: '能效对标', titleEn: 'Energy Benchmark', icon: 'DataLine' }
+      ]
+    }
   ],
   national: [
-    { path: '/national/issuance', title: '终审与发证中心', titleEn: 'Final Review & Issuing', icon: 'Medal' },
-    { path: '/national/register', title: '注册终审', titleEn: 'Registration Final Review', icon: 'UserFilled' },
-    { path: '/national/monitor', title: '跨国互认监控', titleEn: 'Mutual Recognition', icon: 'Connection' },
-    { path: '/national/forecast', title: '宏观预测驾驶舱', titleEn: 'Forecast Cockpit', icon: 'TrendCharts' },
-    { path: '/national/tariff', title: '国际关税预警', titleEn: 'Carbon Tariff Alert', icon: 'Warning' },
-    { path: '/national/blacklist', title: '黑名单通报系统', titleEn: 'Blacklist', icon: 'Lock' },
-    { path: '/national/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
+    {
+      path: '#nat-approval', title: '审批与注册', titleEn: 'Approval & Registration', icon: 'Medal',
+      children: [
+        { path: '/national/issuance', title: '终审与发证中心', titleEn: 'Final Review & Issuing', icon: 'Medal' },
+        { path: '/national/register', title: '注册终审', titleEn: 'Registration Final Review', icon: 'UserFilled' }
+      ]
+    },
+    {
+      path: '#nat-monitor', title: '监测与预警', titleEn: 'Monitoring & Alerts', icon: 'Connection',
+      children: [
+        { path: '/national/monitor', title: '跨国互认监控', titleEn: 'Mutual Recognition', icon: 'Connection' },
+        { path: '/national/forecast', title: '宏观预测驾驶舱', titleEn: 'Forecast Cockpit', icon: 'TrendCharts' },
+        { path: '/national/tariff', title: '国际关税预警', titleEn: 'Carbon Tariff Alert', icon: 'Warning' },
+        { path: '/national/blacklist', title: '黑名单通报系统', titleEn: 'Blacklist', icon: 'Lock' }
+      ]
+    },
+    {
+      path: '#nat-tools', title: '工具', titleEn: 'Tools', icon: 'Reading',
+      children: [
+        { path: '/national/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
+      ]
+    }
   ],
   admin: [
-    { path: '/admin/dashboard', title: '系统监控看板', titleEn: 'System Monitor', icon: 'Odometer' },
-    { path: '/admin/rbac', title: 'RBAC 权限控制中心', titleEn: 'RBAC Center', icon: 'Lock' },
-    { path: '/admin/audit-center', title: '全链路操作审计与可信存证中心', titleEn: 'Audit & Evidence Center', icon: 'Document' },
-    { path: '/admin/dict', title: '数据字典与基础配置', titleEn: 'Dictionary & Config', icon: 'Collection' },
-    { path: '/admin/api-key', title: '开放 API 管理', titleEn: 'Open API Keys', icon: 'Key' },
-    { path: '/admin/monitor', title: '系统运行与接口监控', titleEn: 'Runtime & API Monitor', icon: 'Cpu' }
+    {
+      path: '#adm-monitor', title: '系统监控', titleEn: 'Monitoring', icon: 'Odometer',
+      children: [
+        { path: '/admin/dashboard', title: '系统监控看板', titleEn: 'System Monitor', icon: 'Odometer' },
+        { path: '/admin/monitor', title: '系统运行与接口监控', titleEn: 'Runtime & API Monitor', icon: 'Cpu' }
+      ]
+    },
+    {
+      path: '#adm-security', title: '权限与安全', titleEn: 'Access & Security', icon: 'Lock',
+      children: [
+        { path: '/admin/rbac', title: 'RBAC 权限控制中心', titleEn: 'RBAC Center', icon: 'Lock' },
+        { path: '/admin/audit-center', title: '全链路操作审计与可信存证中心', titleEn: 'Audit & Evidence Center', icon: 'Document' },
+        { path: '/admin/api-key', title: '开放 API 管理', titleEn: 'Open API Keys', icon: 'Key' }
+      ]
+    },
+    {
+      path: '#adm-config', title: '基础配置', titleEn: 'Configuration', icon: 'Collection',
+      children: [
+        { path: '/admin/dict', title: '数据字典与基础配置', titleEn: 'Dictionary & Config', icon: 'Collection' }
+      ]
+    }
   ]
 }
 
