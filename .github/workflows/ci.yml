@@ -46,5 +46,7 @@ jobs:
         run: npm ci
       - name: Type check (vue-tsc)
         run: npm run type-check
+      - name: Unit tests (vitest)
+        run: npm run test
       - name: Build
         run: npm run build

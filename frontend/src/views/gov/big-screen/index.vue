@@ -495,7 +495,11 @@ function drawBg() {
 .big-screen {
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  overflow: auto;
+  /* 小屏/窄屏适配：低于设计宽度时保持布局并允许横向滚动，避免中间地图列被压成 0 宽 */
+  min-width: 1180px;
+  min-height: 620px;
+  overscroll-behavior: contain;
   color: #d7e6f7;
   background:
     radial-gradient(1000px 600px at 70% 20%, rgba(0, 80, 140, 0.25), transparent 60%),

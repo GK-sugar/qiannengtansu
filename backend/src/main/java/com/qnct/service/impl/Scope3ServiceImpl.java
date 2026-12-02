@@ -49,16 +49,20 @@ public class Scope3ServiceImpl implements Scope3Service {
 
         for (ScMaterialFlow flow : flows) {
             String category = guessCategory(flow.getMaterialName(), ruleByCategory.keySet());
-            Scope3Rule rule = ruleByCategory.get(category);
+            Scope3Rule rule = ruleByCategory.get(category.toLowerCase());
             BigDecimal allocated = BigDecimal.ZERO;
 
             if (rule != null) {
                 switch (rule.getMethod()) {
                     case "AVERAGE":
-                        // factor_value × quantity
+                        // factor_value × quantity（"万kWh" 统一换算成 kWh 后再乘因子）
                         if (rule.getFactorValue() != null && flow.getQuantity() != null) {
+                            BigDecimal qty = flow.getQuantity();
+                            if (flow.getUnit() != null && flow.getUnit().contains("万")) {
+                                qty = qty.multiply(BigDecimal.valueOf(10000));
+                            }
                             allocated = rule.getFactorValue()
-                                    .multiply(flow.getQuantity())
+                                    .multiply(qty)
                                     .setScale(6, RoundingMode.HALF_UP);
                         }
                         break;
@@ -128,7 +132,7 @@ public class Scope3ServiceImpl implements Scope3Service {
 
         for (ScMaterialFlow flow : flows) {
             String category = guessCategory(flow.getMaterialName(), ruleByCategory.keySet());
-            Scope3Rule rule = ruleByCategory.get(category);
+            Scope3Rule rule = ruleByCategory.get(category.toLowerCase());
             int scope = rule != null && rule.getScope() != null ? rule.getScope() : 1;
             BigDecimal emission = flow.getAllocatedEmission() != null
                     ? flow.getAllocatedEmission() : BigDecimal.ZERO;
