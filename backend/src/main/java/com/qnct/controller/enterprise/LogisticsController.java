@@ -31,8 +31,12 @@ import java.util.Map;
 @RequestMapping("/api/v1/enterprise/logistics")
 public class LogisticsController {
 
-    /** F4 范围三货运排放因子：0.062 kgCO2e/(t·km)，与前端展示口径一致。 */
-    private static final double F4_KG_CO2E_PER_T_KM = 0.062;
+    /** F4 范围三货运排放因子默认值：kgCO2e/(t·km)，来自 IPCC 2006 / 中国交通运输部指南。 */
+    private static final double F4_FACTOR_ROAD   = 0.062;
+    private static final double F4_FACTOR_RAIL   = 0.036;
+    private static final double F4_FACTOR_WATER  = 0.012;
+    private static final double F4_FACTOR_AIR    = 0.560;
+    private static final double F4_FACTOR_PIPE   = 0.002;
 
     private final GeoService geo;
     private final EntLogisticsTripMapper tripMapper;
@@ -134,7 +138,7 @@ public class LogisticsController {
             return Result.fail(503, "高德未返回有效道路轨迹，运输记录未保存");
         }
 
-        double emissionT = weightT * km * F4_KG_CO2E_PER_T_KM / 1000.0;
+        double emissionT = weightT * km * F4_FACTOR_ROAD / 1000.0;
         EntLogisticsTrip t = new EntLogisticsTrip();
         t.setTripNo(IdGen.bizNo("TR"));
         t.setOrgId(SecurityUtils.orgId());
@@ -211,6 +215,117 @@ public class LogisticsController {
         m.put("address", addr);
         m.put("needKey", addr == null);
         return Result.ok(m);
+    }
+
+    /**
+     * 手工航点入库（铁路 / 水运 / 航空 / 管道 / 公路通用）。
+     * 接受客户端直接提交的航点串 [{lng, lat, name}, ...]，后端用 Haversine 球面距离算总里程，
+     * 按运输方式 emission_factor 算 F4 排放。适用于高德不覆盖的跨境海运/国内铁路/管道等场景。
+     */
+    @PostMapping("/trips/manual")
+    public Result<Map<String, Object>> addManualTrip(@RequestBody Map<String, Object> body) {
+        String mode = str(body.get("transportMode"), "铁路");
+        String plateNo = str(body.get("plateNo"), str(body.get("carrier"), ""));
+        String startName = str(body.get("startName"), "");
+        String endName = str(body.get("endName"), "");
+        if (startName.isBlank() || endName.isBlank()) {
+            return Result.fail(400, "请填写起点和终点名称");
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> waypoints = (List<Map<String, Object>>) body.get("waypoints");
+        if (waypoints == null || waypoints.size() < 2) {
+            return Result.fail(400, "请至少录入 2 个航点");
+        }
+        double weightT = dbl(body.get("weightT"));
+        if (weightT <= 0 || weightT > 5000) {
+            return Result.fail(400, "请填写有效的货物载重（0-5000 吨）");
+        }
+
+        List<double[]> points = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (Map<String, Object> wp : waypoints) {
+            double lng = dbl(wp.get("lng"));
+            double lat = dbl(wp.get("lat"));
+            if (!GeoService.validLngLat(lng, lat)) {
+                return Result.fail(400, "存在无效航点经纬度：" + wp.get("name"));
+            }
+            points.add(new double[]{lng, lat});
+            names.add(str(wp.get("name"), ""));
+        }
+
+        double totalKm = 0;
+        for (int i = 1; i < points.size(); i++) {
+            totalKm += geo.distanceMeters(
+                    points.get(i - 1)[1], points.get(i - 1)[0],
+                    points.get(i)[1], points.get(i)[0]) / 1000.0;
+        }
+        if (totalKm <= 0) {
+            return Result.fail(400, "航点间距离过近，请检查坐标");
+        }
+
+        double factor = factorForMode(mode);
+        double emissionT = weightT * totalKm * factor / 1000.0;
+
+        EntLogisticsTrip t = new EntLogisticsTrip();
+        t.setTripNo(IdGen.bizNo("TR"));
+        t.setOrgId(SecurityUtils.orgId());
+        t.setScFlowId(lng(body.get("scFlowId"), null));
+        t.setPlateNo(plateNo.isBlank() ? mode + "-手工" : plateNo);
+        t.setTransportMode(mode);
+        t.setStartName(startName);
+        t.setEndName(endName);
+        t.setStatus("IN_TRANSIT");
+        t.setStartTime(LocalDateTime.now());
+        t.setCreateTime(LocalDateTime.now());
+        t.setUpdateTime(LocalDateTime.now());
+        t.setStartLng(BigDecimal.valueOf(points.get(0)[0]));
+        t.setStartLat(BigDecimal.valueOf(points.get(0)[1]));
+        t.setEndLng(BigDecimal.valueOf(points.get(points.size() - 1)[0]));
+        t.setEndLat(BigDecimal.valueOf(points.get(points.size() - 1)[1]));
+        t.setMileageKm(BigDecimal.valueOf(totalKm).setScale(3, RoundingMode.HALF_UP));
+
+        Map<String, Object> routeJson = new LinkedHashMap<>();
+        routeJson.put("points", points);
+        routeJson.put("names", names);
+        routeJson.put("source", "MANUAL_WAYPOINTS");
+        routeJson.put("transportMode", mode);
+        routeJson.put("distanceKm", Math.round(totalKm * 100.0) / 100.0);
+        routeJson.put("emissionFactor", factor);
+        routeJson.put("weightT", weightT);
+        routeJson.put("emissionT", round4(emissionT));
+        routeJson.put("pointCount", points.size());
+        try {
+            t.setRouteJson(objectMapper.writeValueAsString(routeJson));
+        } catch (Exception e) {
+            return Result.fail(500, "轨迹序列化失败，运输记录未保存");
+        }
+        try {
+            tripMapper.insert(t);
+        } catch (Exception e) {
+            return Result.fail(500, "运输记录落库失败，请稍后重试");
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("saved", true);
+        out.put("id", t.getId());
+        out.put("tripNo", t.getTripNo());
+        out.put("mode", mode);
+        out.put("mileageKm", t.getMileageKm());
+        out.put("factor", factor);
+        out.put("emissionT", round4(emissionT));
+        out.put("pointCount", points.size());
+        return Result.ok(out);
+    }
+
+    /** 按运输方式取 F4 默认排放因子 kgCO2e/(t·km)。 */
+    private double factorForMode(String mode) {
+        if (mode == null) return F4_FACTOR_ROAD;
+        if (mode.contains("铁路")) return F4_FACTOR_RAIL;
+        if (mode.contains("水运") || mode.contains("海运") || mode.contains("内河")) return F4_FACTOR_WATER;
+        if (mode.contains("航空") || mode.contains("空运")) return F4_FACTOR_AIR;
+        if (mode.contains("管道")) return F4_FACTOR_PIPE;
+        if (mode.contains("公路")) return F4_FACTOR_ROAD;
+        return F4_FACTOR_ROAD;
     }
 
     private Map<String, Object> tripView(EntLogisticsTrip t) {

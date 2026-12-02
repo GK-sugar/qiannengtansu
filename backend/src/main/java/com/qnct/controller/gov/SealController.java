@@ -2,6 +2,7 @@ package com.qnct.controller.gov;
 
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.security.DataScopeContext;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
 import com.qnct.service.HashChainService;
@@ -38,7 +39,8 @@ public class SealController {
     /** 意见书待回传/已回传清单（真实库表联查） */
     @GetMapping("/letters")
     public Result<List<Map<String, Object>>> letters() {
-        List<Map<String, Object>> raw = jdbc.queryForList("""
+        String city = DataScopeContext.regionCity();
+        String sql = """
                 SELECT l.id, l.letter_no AS no, o.name AS company,
                        COALESCE(p.period, DATE_FORMAT(l.create_time, '%Y-%m')) AS period,
                        COALESCE(u.real_name, '李处长') AS reviewer,
@@ -52,9 +54,11 @@ public class SealController {
                 LEFT JOIN sys_file f ON f.id = l.stamped_file_id AND f.deleted = 0
                 LEFT JOIN passport_application a ON a.id = l.application_id
                 LEFT JOIN data_package p ON p.id = a.data_package_id
+                """ + (city == null ? "" : " WHERE o.city = ?") + """
                 ORDER BY COALESCE(t.review_time, l.create_time) DESC
                 LIMIT 50
-                """);
+                """;
+        List<Map<String, Object>> raw = city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : raw) {
             Map<String, Object> m = new LinkedHashMap<>(r);
@@ -122,7 +126,8 @@ public class SealController {
     }
 
     private Map<String, Object> findLetter(long id) {
-        List<Map<String, Object>> rows = jdbc.queryForList("""
+        String city = DataScopeContext.regionCity();
+        String sql = """
                 SELECT l.id, l.letter_no AS no, o.name AS company, l.content,
                        COALESCE(p.period, DATE_FORMAT(l.create_time, '%Y-%m')) AS period,
                        COALESCE(u.real_name, '李处长') AS reviewer,
@@ -134,7 +139,10 @@ public class SealController {
                 LEFT JOIN passport_application a ON a.id = l.application_id
                 LEFT JOIN data_package p ON p.id = a.data_package_id
                 WHERE l.id = ?
-                """, id);
+                """ + (city == null ? "" : " AND o.city = ?");
+        List<Map<String, Object>> rows = city == null
+                ? jdbc.queryForList(sql, id)
+                : jdbc.queryForList(sql, id, city);
         if (rows.isEmpty()) {
             throw new BizException("意见书不存在");
         }

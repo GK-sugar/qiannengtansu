@@ -54,9 +54,16 @@ export default defineConfig({
     chunkSizeWarningLimit: 2500,
     rollupOptions: {
       output: {
-        manualChunks: {
-          echarts: ['echarts'],
-          'element-plus': ['element-plus', '@element-plus/icons-vue']
+        manualChunks(id) {
+          // 第三方库精细拆包，便于并行加载和缓存复用
+          if (id.includes('node_modules')) {
+            if (id.includes('echarts')) return 'vendor-echarts'
+            if (id.includes('element-plus') || id.includes('@element-plus')) return 'vendor-element'
+            if (id.includes('vue') || id.includes('vue-router') || id.includes('pinia')) return 'vendor-vue'
+            if (id.includes('axios')) return 'vendor-axios'
+            // 其他第三方包合并为 vendor-other，避免 chunk 爆炸
+            return 'vendor-other'
+          }
         }
       }
     }

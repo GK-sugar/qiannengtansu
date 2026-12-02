@@ -23,9 +23,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final APIKeyAuthFilter apiKeyAuthFilter;
 
-    public SecurityConfig(JwtAuthFilter jwtAuthFilter) {
+    public SecurityConfig(JwtAuthFilter jwtAuthFilter, APIKeyAuthFilter apiKeyAuthFilter) {
         this.jwtAuthFilter = jwtAuthFilter;
+        this.apiKeyAuthFilter = apiKeyAuthFilter;
     }
 
     @Bean
@@ -40,9 +42,12 @@ public class SecurityConfig {
                         "/api/v1/auth/login",      // 仅登录公开；/auth/me、/logout 必须鉴权
                         "/api/v1/auth/register/**", // 企业/核查机构注册申请与进度查询（免登录）
                         "/api/v1/public/**",        // 扫码验真（免登录）
+                        "/api/v1/admin/dict/allItems", // 系统字典（所有已登录角色只读拉取，支持前端动态加载）
                         "/actuator/health",
                         "/error"
                 ).permitAll()
+                // 开放 API 由 APIKeyAuthFilter 鉴权（不依赖 JWT，放行后 Filter 内部验证）
+                .requestMatchers("/api/v1/open/**").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_SUPER_ADMIN")
                 .requestMatchers("/api/v1/gov/**").hasAnyAuthority("ROLE_GOV", "ROLE_SUPER_ADMIN")
                 .requestMatchers("/api/v1/agency/**").hasAnyAuthority("ROLE_AGENCY", "ROLE_SUPER_ADMIN")
@@ -61,6 +66,16 @@ public class SecurityConfig {
                     res.setContentType("application/json;charset=UTF-8");
                     res.getWriter().write("{\"code\":403,\"msg\":\"无权访问\",\"data\":null}");
                 }))
+            // 安全响应头兜底（nginx 已配 HSTS/CSP，这里保留最关键几个防止绕过 nginx 直连）
+            .headers(h -> h
+                .contentSecurityPolicy(csp -> csp
+                    .policyDirectives("default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https: wss:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"))
+                .httpStrictTransportSecurity(hsts -> hsts.maxAgeInSeconds(31536000).includeSubDomains(true).preload(true))
+                .frameOptions(fo -> fo.sameOrigin())
+                .contentTypeOptions()
+            )
+            // Filter 顺序：APIKeyAuthFilter(仅 /open/**) → JwtAuthFilter(其余所有) → UsernamePasswordAuthenticationFilter
+            .addFilterBefore(apiKeyAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

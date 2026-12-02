@@ -62,7 +62,7 @@
         <el-table-column prop="username" label="拟开通账号" width="120" />
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag size="small" :type="statusType(row.status)" round>{{ row.statusText || statusText(row.status) }}</el-tag>
+            <el-tag size="small" :type="$tag('REGISTER_STATUS', row.status)" round>{{ row.statusText || $dict('REGISTER_STATUS', row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right">
@@ -175,21 +175,6 @@ const counts = computed(() => {
   return c
 })
 
-const statusMap: Record<string, string> = {
-  PENDING_PROVINCE: '待省级初审',
-  PENDING_NATIONAL: '待国家终审',
-  APPROVED: '已通过',
-  REJECTED: '已驳回'
-}
-function statusText(s: string) {
-  return statusMap[s] || s
-}
-function statusType(s: string) {
-  if (s === 'APPROVED') return 'success'
-  if (s === 'REJECTED') return 'danger'
-  if (s === 'PENDING_NATIONAL') return 'primary'
-  return 'warning'
-}
 function fmt(t?: string) {
   return t ? String(t).replace('T', ' ').slice(0, 16) : ''
 }

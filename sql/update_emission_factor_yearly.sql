@@ -1,0 +1,74 @@
+-- ============================================================================
+-- 排放因子年度更新脚本（手工执行，勿放入 Flyway）
+-- ============================================================================
+-- 用途：每年新版因子发布后，把旧版本置为 EXPIRED、插入新版本 EFFECTIVE。
+-- 执行方式：mysql qnct < update_emission_factor_yearly.sql（或客户端中手工执行）
+-- 约束：emission_factor 有唯一键 (factor_code, version)，重复执行会报 Duplicate，
+--       因此 version 必须逐年递增（V2026 → V2027）。
+--
+-- 每年更新数据源（人工核对后填入【待填】处）：
+--   1) 全国电网平均排放因子：生态环境部每年公告（近年口径 0.5366/0.5568 kgCO2e/kWh，
+--      以当年《关于发布……电力二氧化碳排放因子的公告》为准）
+--   2) 省级因子：《省级温室气体清单编制指南》与省生态环境厅年度数据
+--   3) 燃料缺省因子：IPCC 2006 及其 2019 修订版缺省值
+--   4) GWP 值：以当年国家清单指南指定版本为准（AR6 GWP100：CH4(非化石源)≈27.0、
+--      CH4(化石源)≈29.8、N2O≈273；AR5：CH4=28、N2O=265；两版本不可混用）
+--
+-- 注意：更新仅追加新版本行，不改历史数据；历史核算期引用旧版本属正常现象。
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- 模板 A：平台统一因子年度换版（示例：全国电网因子）
+-- 执行前把【待填】替换为当年公告值，version 换成目标年份。
+-- ----------------------------------------------------------------------------
+-- UPDATE emission_factor
+--    SET status='EXPIRED', valid_to='【生效日-1天】'
+--  WHERE factor_code='EF-ELEC-NATIONAL' AND status='EFFECTIVE';
+--
+-- INSERT INTO emission_factor
+--   (factor_code, factor_name, category, factor_value, unit, scope,
+--    factor_year, geo_scope, version, source_org, owner_org_id, data_scope,
+--    valid_from, status, audit_by, audit_time)
+-- VALUES
+--   ('EF-ELEC-NATIONAL','全国电网平均排放因子','ENERGY',【待填 kgCO2e/kWh】,'kgCO2e/kWh','2',
+--    【年份】,'NATIONAL','V【年份】','生态环境部',NULL,'PLATFORM',
+--    '【生效日】','EFFECTIVE',1,NOW());
+
+-- ----------------------------------------------------------------------------
+-- 模板 B：省级（贵州）因子年度换版
+-- ----------------------------------------------------------------------------
+-- UPDATE emission_factor
+--    SET status='EXPIRED', valid_to='【生效日-1天】'
+--  WHERE factor_code='EF-ELEC-GZ' AND status='EFFECTIVE';
+--
+-- INSERT INTO emission_factor
+--   (factor_code, factor_name, category, factor_value, unit, scope,
+--    factor_year, geo_scope, version, source_org, owner_org_id, data_scope,
+--    valid_from, status, audit_by, audit_time)
+-- VALUES
+--   ('EF-ELEC-GZ','贵州省电网平均排放因子','ENERGY',【待填】,'kgCO2e/kWh','2',
+--    【年份】,'PROVINCE_GZ','V【年份】','贵州省生态环境厅',NULL,'PLATFORM',
+--    '【生效日】','EFFECTIVE',1,NOW());
+
+-- ----------------------------------------------------------------------------
+-- 模板 C：燃料缺省因子批量核对（只改数值/年份，不换版本号的写法不推荐，
+--         统一走「旧版 EXPIRED + 新版 INSERT」保留年度轨迹）
+-- ----------------------------------------------------------------------------
+-- SELECT factor_code, factor_name, factor_value, unit, factor_year, version, status
+--   FROM emission_factor
+--  WHERE category IN ('ENERGY','TRANSPORT','PROCESS') AND status='EFFECTIVE'
+--  ORDER BY category, factor_code;
+-- → 逐一核对上表数值与新版指南差异，有变化的按模板 A 处理。
+
+-- ----------------------------------------------------------------------------
+-- 模板 D：企业自定义因子年度换版（owner_org_id 非空的按机构批量处理）
+-- ----------------------------------------------------------------------------
+-- UPDATE emission_factor
+--    SET status='EXPIRED', valid_to=CURDATE() - INTERVAL 1 DAY
+--  WHERE owner_org_id IS NOT NULL AND status='EFFECTIVE' AND factor_year < YEAR(CURDATE());
+-- （企业新版因子在「因子库管理」页面按审批流重新提交生效，不走本脚本。）
+
+-- 执行后校验：同 factor_code 只应有一条 EFFECTIVE。
+-- SELECT factor_code, COUNT(*) AS effective_cnt
+--   FROM emission_factor WHERE status='EFFECTIVE'
+--  GROUP BY factor_code HAVING effective_cnt > 1;

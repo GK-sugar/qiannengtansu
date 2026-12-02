@@ -23,6 +23,7 @@ public class FinCreditProfile {
     /** 预授信额度（万元） */
     private BigDecimal creditQuota;
     private Integer historyCount;
+    /** 历史碳足迹护照数量（曾命名为 applyCount 易歧义为"授信申请数"，语义已在业务层修正） */
     private Integer applyCount;
     private LocalDateTime calcTime;
     private LocalDateTime createTime;

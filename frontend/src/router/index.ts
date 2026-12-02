@@ -59,7 +59,9 @@ const routes: RouteRecordRaw[] = [
       { path: 'supply', name: 'EntSupply', component: () => import('@/views/enterprise/supply/index.vue'), meta: { title: '供应链协同' } },
       { path: 'logistics', name: 'EntLogistics', component: () => import('@/views/enterprise/logistics/index.vue'), meta: { title: '物流追踪' } },
       { path: 'finance', name: 'EntFinance', component: () => import('@/views/enterprise/finance/index.vue'), meta: { title: '绿色金融' } },
-      { path: 'export', name: 'EntExport', component: () => import('@/views/enterprise/export/index.vue'), meta: { title: '出海数据包' } }
+      { path: 'esg', name: 'EntEsg', component: () => import('@/views/enterprise/esg/index.vue'), meta: { title: 'ESG 披露' } },
+      { path: 'export', name: 'EntExport', component: () => import('@/views/enterprise/export/index.vue'), meta: { title: '出海数据包' } },
+      { path: 'standards', name: 'EntStandards', component: () => import('@/views/standards/index.vue'), meta: { title: '标准与政策库' } }
     ]
   },
   // ============ 省厅监管端 ============
@@ -75,6 +77,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'verification', name: 'GovVerification', component: () => import('@/views/gov/verification/index.vue'), meta: { title: '核查工作台' } },
       { path: 'factors', name: 'GovFactors', component: () => import('@/views/gov/factors/index.vue'), meta: { title: '因子库管理' } },
       { path: 'seal', name: 'GovSeal', component: () => import('@/views/gov/seal/index.vue'), meta: { title: '意见书回传' } },
+      { path: 'standards', name: 'GovStandards', component: () => import('@/views/standards/index.vue'), meta: { title: '标准与政策库' } },
       { path: 'city/:name', name: 'GovCityDetail', component: () => import('@/views/gov/city-detail/index.vue'), meta: { title: '市州碳排放详情' } }
     ]
   },
@@ -108,7 +111,8 @@ const routes: RouteRecordRaw[] = [
       { path: 'monitor', name: 'NatMonitor', component: () => import('@/views/national/monitor/index.vue'), meta: { title: '跨国互认监控' } },
       { path: 'forecast', name: 'NatForecast', component: () => import('@/views/national/forecast/index.vue'), meta: { title: '宏观预测驾驶舱' } },
       { path: 'tariff', name: 'NatTariff', component: () => import('@/views/national/tariff/index.vue'), meta: { title: '国际关税预警' } },
-      { path: 'blacklist', name: 'NatBlacklist', component: () => import('@/views/national/blacklist/index.vue'), meta: { title: '黑名单通报系统' } }
+      { path: 'blacklist', name: 'NatBlacklist', component: () => import('@/views/national/blacklist/index.vue'), meta: { title: '黑名单通报系统' } },
+      { path: 'standards', name: 'NatStandards', component: () => import('@/views/standards/index.vue'), meta: { title: '标准与政策库' } }
     ]
   },  {
     path: '/admin',

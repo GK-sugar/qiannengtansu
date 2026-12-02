@@ -1,6 +1,7 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.Result;
+import com.qnct.security.DataScopeContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,40 +25,55 @@ public class ScreenController {
 
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary() {
+        String city = DataScopeContext.regionCity();
+        boolean scoped = city != null;
+        Object[] cityArgs = scoped ? new Object[]{city} : new Object[0];
+        String andCity = scoped ? " AND o.city = ?" : "";
+        int year = LocalDate.now().getYear();
+
         Long enterprises = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM sys_org
-                WHERE org_type = 'ENTERPRISE' AND deleted = 0
-                """, Long.class);
+                SELECT COUNT(*) FROM sys_org o
+                WHERE o.org_type = 'ENTERPRISE' AND o.deleted = 0
+                """ + andCity, Long.class, cityArgs);
         Long coveredEnterprises = jdbc.queryForObject("""
                 SELECT COUNT(DISTINCT a.org_id)
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
                 WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
-                """, Long.class);
+                """ + andCity, Long.class, cityArgs);
+        // 总量与同比统一按当年口径（此前总量把历年数据全部相加，与"同比"口径不一致）
         BigDecimal totalEmission = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(a.emission_co2e), 0) / 1000.0
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
-                WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
-                """, BigDecimal.class);
+                WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0 AND LEFT(a.period, 4) = ?
+                """ + andCity, BigDecimal.class,
+                scoped ? new Object[]{String.valueOf(year), city} : new Object[]{String.valueOf(year)});
         Long pendingReviews = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM gov_review_task
-                WHERE status IN ('PENDING', 'ALERT')
-                """, Long.class);
+                SELECT COUNT(*) FROM gov_review_task t
+                JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0
+                WHERE t.status IN ('PENDING', 'ALERT')
+                """ + andCity, Long.class, cityArgs);
         Long highAlerts = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM gov_anomaly_alert
-                WHERE status = 'PENDING' AND alert_level = 'HIGH'
-                """, Long.class);
+                SELECT COUNT(*) FROM gov_anomaly_alert a
+                JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
+                WHERE a.status = 'PENDING' AND a.alert_level = 'HIGH'
+                """ + andCity, Long.class, cityArgs);
 
-        int year = LocalDate.now().getYear();
+        List<Object> yearlyArgs = new java.util.ArrayList<>();
+        yearlyArgs.add(String.valueOf(year));
+        yearlyArgs.add(String.valueOf(year - 1));
+        if (scoped) {
+            yearlyArgs.add(city);
+        }
         BigDecimal[] yearly = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(CASE WHEN LEFT(a.period, 4) = ? THEN a.emission_co2e ELSE 0 END), 0),
                        COALESCE(SUM(CASE WHEN LEFT(a.period, 4) = ? THEN a.emission_co2e ELSE 0 END), 0)
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
                 WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
-                """, (rs, rowNum) -> new BigDecimal[] {rs.getBigDecimal(1), rs.getBigDecimal(2)},
-                String.valueOf(year), String.valueOf(year - 1));
+                """ + andCity, (rs, rowNum) -> new BigDecimal[] {rs.getBigDecimal(1), rs.getBigDecimal(2)},
+                yearlyArgs.toArray());
         BigDecimal current = yearly[0];
         BigDecimal previous = yearly[1];
         Double yearOnYear = previous.signum() == 0 ? null
@@ -78,36 +94,46 @@ public class ScreenController {
 
     @GetMapping("/by-city")
     public Result<List<Map<String, Object>>> byCity() {
-        return Result.ok(jdbc.query("""
+        String city = DataScopeContext.regionCity();
+        int year = LocalDate.now().getYear();
+        String sql = """
                 SELECT o.city AS name, COALESCE(SUM(a.emission_co2e), 0) / 1000.0 AS value
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
                 WHERE o.org_type = 'ENTERPRISE' AND o.city IS NOT NULL AND a.deleted = 0
+                  AND LEFT(a.period, 4) = ?
+                """ + (city == null ? "" : " AND o.city = ?") + """
                 GROUP BY o.city
                 ORDER BY value DESC
-                """, (rs, rowNum) -> {
+                """;
+        Object[] args = city == null ? new Object[]{String.valueOf(year)}
+                : new Object[]{String.valueOf(year), city};
+        return Result.ok(jdbc.query(sql, (rs, rowNum) -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("name", rs.getString("name"));
             row.put("value", rs.getBigDecimal("value"));
             return row;
-        }));
+        }, args));
     }
 
     @GetMapping("/ranking")
     public Result<List<Map<String, Object>>> ranking() {
-        List<Map<String, Object>> rows = jdbc.query("""
+        String city = DataScopeContext.regionCity();
+        String sql = """
                 SELECT o.industry_type AS name, COALESCE(SUM(a.emission_co2e), 0) / 1000.0 AS value
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
                 WHERE o.org_type = 'ENTERPRISE' AND o.industry_type IS NOT NULL AND a.deleted = 0
+                """ + (city == null ? "" : " AND o.city = ?") + """
                 GROUP BY o.industry_type
                 ORDER BY value DESC
-                """, (rs, rowNum) -> {
+                """;
+        List<Map<String, Object>> rows = jdbc.query(sql, (rs, rowNum) -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("name", rs.getString("name"));
             row.put("value", rs.getBigDecimal("value"));
             return row;
-        });
+        }, city == null ? new Object[0] : new Object[]{city});
         BigDecimal total = rows.stream().map(row -> (BigDecimal) row.get("value"))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         for (Map<String, Object> row : rows) {
@@ -120,12 +146,15 @@ public class ScreenController {
 
     @GetMapping("/events")
     public Result<List<Map<String, Object>>> events() {
-        return Result.ok(jdbc.query("""
+        String city = DataScopeContext.regionCity();
+        String sql = """
                 SELECT real_name, username, module, action, operate_time
                 FROM sys_audit_log
                 WHERE action IS NOT NULL AND action <> ''
+                """ + (city == null ? "" : " AND org_id IN (SELECT id FROM sys_org WHERE city = ? AND deleted = 0)") + """
                 ORDER BY operate_time DESC LIMIT 20
-                """, (rs, rowNum) -> {
+                """;
+        return Result.ok(jdbc.query(sql, (rs, rowNum) -> {
             Map<String, Object> row = new LinkedHashMap<>();
             String realName = rs.getString("real_name");
             String username = rs.getString("username");
@@ -137,6 +166,6 @@ public class ScreenController {
             row.put("text", (operator == null ? "" : operator + " · ") + action
                     + (module == null || module.isBlank() ? "" : " · " + module));
             return row;
-        }));
+        }, city == null ? new Object[0] : new Object[]{city}));
     }
 }

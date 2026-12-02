@@ -37,7 +37,8 @@ class AiControllerIsolationTest {
     private final EntActivityDataMapper activityMapper = mock(EntActivityDataMapper.class);
     private final EmissionFactorMapper factorMapper = mock(EmissionFactorMapper.class);
     private final GovAnomalyAlertMapper alertMapper = mock(GovAnomalyAlertMapper.class);
-    private final AiController controller = new AiController(llm, activityMapper, factorMapper, alertMapper);
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+    private final AiController controller = new AiController(llm, activityMapper, factorMapper, alertMapper, jdbc);
 
     @AfterEach
     void clearContext() {

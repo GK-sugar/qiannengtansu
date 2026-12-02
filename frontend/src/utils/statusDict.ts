@@ -1,0 +1,221 @@
+/**
+ * 黔能碳溯 · 前端枚举统一字典（2026-12-02）
+ *
+ * 解决问题：
+ *   后端存英文枚举（PENDING/APPROVED/HIGH...），直接展示给用户不友好；
+ *   各 Vue 页面各自写映射，容易漏、容易写错、改一个要改 N 处。
+ *
+ * 使用方式（任一）：
+ *   1. <el-tag>{{ statusLabel(row.status) }}</el-tag>                 —— 传 code 自动识别组
+ *   2. {{ dict('REGISTER_STATUS', row.status) }}                      —— 指定组（更稳妥）
+ *   3. import { statusLabel, dict } from '@/utils/statusDict'
+ *
+ * 约束：
+ *   - 枚举 code 与后端保持一致（不要改值，只加映射）
+ *   - 新增枚举组/值时：改这里 + 通知后端加字典表 seed
+ */
+
+type DictMap = Record<string, Record<string, string>>
+
+/** ============== 各业务域字典 ============== */
+export const dict: DictMap = {
+  // 注册申请（sys_register_apply.status）
+  REGISTER_STATUS: {
+    PENDING_PROVINCE: '待省级初审',
+    PENDING_NATIONAL: '待国家终审',
+    APPROVED: '已通过',
+    REJECTED: '已驳回',
+  },
+  // 护照申请状态（passport_application.status / carbon_passport.status）
+  APPLY_STATUS: {
+    DRAFT: '草稿',
+    PENDING_GOV: '省审中',
+    PENDING_AGENCY: '复核中',
+    PENDING_NATIONAL: '终审中',
+    ISSUED: '已发证',
+    VALID: '已发证',
+    RETURNED: '已退回',
+    REJECTED: '已驳回',
+    EXPIRED: '已过期',
+    REVOKED: '已吊销',
+  },
+  // 整改任务状态（ent_rectify_issue.status）
+  RECTIFY_STATUS: {
+    PENDING: '待整改',
+    RECTIFYING: '整改中',
+    COMPLETED: '已完成',
+    CLOSED: '已关闭',
+  },
+  // 风控等级（gov_anomaly_alert.risk_level / fin_credit_profile）
+  RISK_LEVEL: {
+    HIGH: '高风险',
+    MEDIUM: '中风险',
+    LOW: '低风险',
+  },
+  // 黑名单严重程度
+  BLACKLIST_SEVERITY: {
+    HIGH: '重大违规',
+    MEDIUM: '一般违规',
+    LOW: '轻微违规',
+  },
+  // 核查/审核结论（agency_review / nat_final_issue.conclusion / passport_application.conclusion）
+  VERIFY_CONCLUSION: {
+    PASSED: '核查通过',
+    REJECTED: '核查退回',
+    REJECT: '核查退回',
+    PENDING: '待核查',
+    APPROVED: '已核准',
+  },
+  // 任务状态（gov_review_task / gov_inspection_task / sc_collab_task）
+  TASK_STATUS: {
+    PENDING: '待接收',
+    DOING: '进行中',
+    DONE: '已完成',
+    OVERDUE: '已逾期',
+    CANCELED: '已取消',
+  },
+  // 排放因子状态
+  FACTOR_STATUS: {
+    PENDING: '待审核',
+    EFFECTIVE: '生效中',
+    EXPIRED: '已过期',
+  },
+  // VAM 自愿减排状态
+  VAM_STATUS: {
+    COMPLIANT: '合规',
+    WARNING: '过渡期预警',
+    VIOLATION: '违规',
+    PENDING: '待核',
+  },
+  // CBAM 应购证书状态
+  CBAM_CERT_STATUS: {
+    PENDING: '待签发',
+    ISSUED: '已签发',
+    REVOKED: '已吊销',
+    EXPIRED: '已过期',
+  },
+  // API Key 状态
+  API_KEY_STATUS: {
+    ACTIVE: '有效',
+    DISABLED: '已禁用',
+    EXPIRED: '已过期',
+  },
+  // 企业/机构账号状态（sys_org.status / sys_user.status）
+  ORG_STATUS: {
+    ENABLED: '启用',
+    DISABLED: '禁用',
+    PENDING: '待审核',
+  },
+  // 运输方式
+  TRANSPORT_MODE: {
+    ROAD: '公路',
+    RAIL: '铁路',
+    SEA: '水运',
+    AIR: '航空',
+  },
+  // 活动数据类型
+  ACTIVITY_TYPE: {
+    ENERGY: '能源消耗',
+    MATERIAL: '原辅材料',
+    TRANSPORT: '运输',
+    PROCESS: '工艺排放',
+    WASTE: '废弃物',
+  },
+  // 合规包类型
+  PACKAGE_TYPE: {
+    CBAM: 'CBAM 碳边境调节',
+    EU_BATTERY: '欧盟新电池法案',
+    EPD: '产品环境声明',
+    GENERAL: '通用出海合规包',
+  },
+  // 护照申请类型
+  APPLY_TYPE: {
+    CBAM: 'CBAM 碳边境调节',
+    EU_BATTERY: '欧盟新电池法案',
+    CARBON_FOOTPRINT: '产品碳足迹',
+  },
+  // 运输单状态（ent_logistics_trip.status）
+  LOGISTICS_STATUS: {
+    PLANNED: '已排期',
+    IN_TRANSIT: '运输中',
+    DELIVERED: '已签收',
+    COMPLETED: '已完成',
+    CANCELED: '已取消',
+  },
+}
+
+/**
+ * 通用入口：指定字典组 + code → 返回中文 label；找不到回退到 code 本身
+ *  @example dict('REGISTER_STATUS', 'PENDING_PROVINCE') → '待省级初审'
+ */
+export function dictLabel(group: string, code: unknown): string {
+  if (code == null) return '—'
+  const map = dict[group]
+  if (!map) return String(code)
+  return map[String(code)] ?? String(code)
+}
+
+/**
+ * 自动识别组：按可能匹配顺序扫描所有字典组，返回第一个命中的中文 label
+ * 注意：存在"同一个 code 在多个组里含义不同"的情况（比如 PENDING 在 REGISTER_STATUS / VERIFY_CONCLUSION / FACTOR_STATUS 都有），
+ *       所以这个函数只给**通用状态列**用，精确场景请传 group 参数
+ */
+export function autoLabel(code: unknown): string {
+  if (code == null) return '—'
+  const s = String(code)
+  for (const key of Object.keys(dict)) {
+    if (dict[key][s]) return dict[key][s]
+  }
+  return s
+}
+
+/**
+ * 从后端 /api/v1/admin/dict/allItems 动态加载字典，覆盖硬编码的 dict 对象。
+ * 调用时机：登录成功后（有 token 时）；后端 SecurityConfig 已放行此接口（只读公开）。
+ * 用法：import { loadDictsFromBackend } from '@/utils/statusDict'; loadDictsFromBackend();
+ */
+export async function loadDictsFromBackend() {
+  try {
+    const { default: axios } = await import('axios')
+    const resp = await axios.get('/api/v1/admin/dict/allItems')
+    if (resp.data?.code === 0 && Array.isArray(resp.data.data)) {
+      const rows = resp.data.data as Array<{ dictCode: string; itemLabel: string; itemValue: string }>
+      let merged = 0
+      for (const row of rows) {
+        if (!row.dictCode || !row.itemValue || !row.itemLabel) continue
+        if (!dict[row.dictCode]) dict[row.dictCode] = {}
+        dict[row.dictCode][row.itemValue] = row.itemLabel
+        merged++
+      }
+      return merged
+    }
+    return 0
+  } catch {
+    return 0 // 静默失败，硬编码 dict 继续兜底
+  }
+}
+
+/**
+ * el-tag type 映射（辅助）：根据状态 code 返回 el-tag 的 type 值
+ */
+export function statusTagType(group: string, code: unknown): 'success' | 'warning' | 'danger' | 'info' | 'primary' {
+  const c = String(code)
+  // 按"积极 → success / 警示 → warning / 严重 → danger / 中性 → info"分类
+  const successCodes = new Set([
+    'APPROVED', 'ISSUED', 'VALID', 'COMPLETED', 'CLOSED', 'DONE',
+    'ENDED', 'DELIVERED', 'COMPLIANT', 'PASSED', 'EFFECTIVE', 'ACTIVE', 'ENABLED',
+    'SUCCESS', 'PASS',
+  ])
+  const warningCodes = new Set([
+    'PENDING', 'PENDING_PROVINCE', 'PENDING_NATIONAL', 'PENDING_GOV', 'PENDING_AGENCY',
+    'PASSED', 'DOING', 'WARNING', 'MEDIUM', 'RECTIFYING', 'PLANNED', 'IN_TRANSIT',
+  ])
+  const dangerCodes = new Set([
+    'REJECTED', 'REVOKED', 'DISABLED', 'EXPIRED', 'VIOLATION', 'HIGH',
+    'OVERDUE', 'CANCELED', 'BLACKLIST', 'FAIL', 'FAILED',
+  ])
+  if (successCodes.has(c)) return 'success'
+  if (warningCodes.has(c)) return 'warning'
+  if (dangerCodes.has(c)) return 'danger'
+  return 'info'
+}

@@ -18,7 +18,7 @@
           <el-table-column prop="org" label="企业" min-width="160" />
           <el-table-column prop="standard" label="复核标准" width="130" />
           <el-table-column label="状态" width="100">
-            <template #default="{ row }"><el-tag size="small" round :type="statusMeta[row.status]?.type ?? 'info'">{{ statusMeta[row.status]?.text ?? row.status ?? '—' }}</el-tag></template>
+            <template #default="{ row }"><el-tag size="small" round :type="$tag('VERIFY_CONCLUSION', row.status)">{{ $dict('VERIFY_CONCLUSION', row.status) }}</el-tag></template>
           </el-table-column>
           <template #empty><EmptyState title="暂无复核任务" desc="后端接口未返回国际标准复核任务" /></template>
         </el-table>
@@ -79,11 +79,6 @@ const queue = ref<ReviewTask[]>([])
 const current = ref<ReviewTask | null>(null)
 const opinion = ref('')
 
-const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'success' }> = {
-  PENDING: { text: '待复核', type: 'warning' },
-  PASSED: { text: '已通过', type: 'success' },
-  REJECTED: { text: '已退回', type: 'info' }
-}
 const checks = computed(() => current.value?.checks ?? [])
 
 function checkMeta(check: string): { type: 'info' | 'warning' | 'success'; text: string } {

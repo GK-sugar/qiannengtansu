@@ -7,6 +7,7 @@
 
     <el-alert v-if="pendingError" class="error-alert" title="待终审清单加载失败" type="error" show-icon :closable="false" />
     <el-alert v-if="issuedError" class="error-alert" title="已签发护照加载失败" type="error" show-icon :closable="false" />
+    <el-alert v-if="certError" class="error-alert" title="CBAM 证书加载失败" type="error" show-icon :closable="false" />
 
     <div class="stat-grid">
       <StatCard label="待终审申请" :value="pending.length" icon="DocumentChecked" tint="#ff5f56" suffix=" 件" :animated="false" />
@@ -65,6 +66,39 @@
             <el-table-column label="验真" width="110" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" :disabled="!row.verifyToken" @click="openVerify(row.verifyToken)">扫码验真</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <el-tab-pane label="CBAM 证书" name="cbamCert">
+          <div class="cert-toolbar">
+            <span class="note-row plain">签发时由后端渲染证书文件落库并写入哈希链；点击「下载证书文件」可取回 A4 可打印文件。</span>
+            <el-button size="small" :loading="certLoading" @click="loadCerts">刷新</el-button>
+          </div>
+          <el-table :data="certs" size="small" v-loading="certLoading" empty-text="暂无 CBAM 证书（核查报告经国家级审核后在签发页签发）">
+            <el-table-column prop="cert_no" label="证书编号" width="200">
+              <template #default="{ row }"><b class="mono">{{ row.cert_no }}</b></template>
+            </el-table-column>
+            <el-table-column prop="org_name" label="履约企业" min-width="170" />
+            <el-table-column prop="period_year" label="覆盖年度" width="90" />
+            <el-table-column label="产品 / CN 编码" min-width="150">
+              <template #default="{ row }">{{ row.product_name || '—' }}<span class="dim mono">{{ row.cn_code ? ' · ' + row.cn_code : '' }}</span></template>
+            </el-table-column>
+            <el-table-column label="可抵销量" width="110">
+              <template #default="{ row }"><b class="green">{{ fmtVolume(row.volume_co2e) }}</b><span class="dim"> tCO₂e</span></template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'ISSUED' ? 'success' : row.status === 'REVOKED' ? 'danger' : 'info'" size="small" round>
+                  {{ certStatusText(row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="签发时间" width="160"><template #default="{ row }">{{ fmt(row.issue_time) }}</template></el-table-column>
+            <el-table-column label="证书文件" width="130" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" :loading="downloadingId === row.id" @click="downloadCert(row)">下载证书文件</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -152,6 +186,7 @@ import { InfoFilled, Medal } from '@element-plus/icons-vue'
 import QrcodeVue from 'qrcode.vue'
 import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
+import { downloadFileById } from '@/utils/file'
 import { isLocalOrigin, publicOrigin } from '@/utils/publicUrl'
 
 interface Row {
@@ -196,6 +231,22 @@ const pending = ref<Row[]>([])
 const issuedList = ref<Row[]>([])
 const pendingError = ref(false)
 const issuedError = ref(false)
+
+interface CertRow {
+  id: number
+  cert_no: string
+  org_name: string
+  period_year: number
+  cn_code?: string
+  product_name?: string
+  volume_co2e: number
+  status: string
+  issue_time?: string
+}
+const certs = ref<CertRow[]>([])
+const certLoading = ref(false)
+const certError = ref(false)
+const downloadingId = ref<number | null>(null)
 
 const decideVisible = ref(false)
 const deciding = ref(false)
@@ -368,6 +419,45 @@ function openVerify(token?: string | null) {
   verifyVisible.value = true
 }
 
+function certStatusText(status?: string) {
+  return ({ ISSUED: '已签发', REVOKED: '已吊销', PENDING: '待签发', EXPIRED: '已过期' } as Record<string, string>)[status || ''] || status || '—'
+}
+
+function fmtVolume(kg?: number | string) {
+  const n = Number(kg || 0) / 1000
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 })
+}
+
+async function loadCerts() {
+  certLoading.value = true
+  certError.value = false
+  try {
+    const data = unwrapData<CertRow[]>(await request.get('/v1/national/cbam/cert/list'))
+    if (!Array.isArray(data)) throw new Error('证书响应格式不正确')
+    certs.value = data
+  } catch {
+    certs.value = []
+    certError.value = true
+  } finally {
+    certLoading.value = false
+  }
+}
+
+async function downloadCert(row: CertRow) {
+  downloadingId.value = row.id
+  try {
+    const res: any = await request.post(`/v1/national/cbam/cert/${row.id}/document`)
+    if (res?.code !== 0 || !res.data?.fileId) throw new Error(res?.message || '后端未返回证书文件')
+    await downloadFileById(res.data.fileId, res.data.fileName || row.cert_no + '_CBAM应购证书.html')
+    ElMessage.success('证书文件已下载，可用浏览器「打印 → 另存为 PDF」归档')
+    await loadCerts()
+  } catch (e: any) {
+    ElMessage.error('证书文件获取失败：' + (e?.message || '请稍后重试'))
+  } finally {
+    downloadingId.value = null
+  }
+}
+
 function goPublicVerify() {
   if (!verifyToken.value) return
   window.open(verifyUrlFor.value, '_blank')
@@ -376,7 +466,7 @@ function goPublicVerify() {
 
 onMounted(async () => {
   publicBase.value = await publicOrigin()
-  await Promise.all([loadPending(), loadIssued()])
+  await Promise.all([loadPending(), loadIssued(), loadCerts()])
 })
 </script>
 
@@ -385,6 +475,8 @@ onMounted(async () => {
 .green { color: var(--qn-primary); }
 .dim { color: var(--qn-text-3); font-size: 12px; }
 .note-row { margin-top: 14px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--qn-text-3); }
+.note-row.plain { margin: 0; }
+.cert-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .reject-box { margin-top: 6px; }
 .issue-tip { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 10px; font-size: 13px; color: #0d7a5f; background: rgba(0, 181, 129, 0.08); border: 1px solid rgba(0, 181, 129, 0.2); }
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }

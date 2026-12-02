@@ -5,10 +5,13 @@ import com.qnct.security.DataScopeContext.Scope;
 import com.qnct.security.LoginUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.util.List;
 
 /**
  * 数据范围拦截器：
@@ -21,14 +24,34 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class RbacInterceptor implements HandlerInterceptor {
 
+    private final JdbcTemplate jdbc;
+
+    public RbacInterceptor(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof LoginUser user) {
             Scope scope = parseScope(user.getDataScope());
-            DataScopeContext.set(scope, user.getOrgId(), user.getId(), user.getRoleKey());
+            DataScopeContext.set(scope, user.getOrgId(), user.getId(), user.getRoleKey(), cityOf(user.getOrgId()));
         }
         return true;
+    }
+
+    /** REGION 账号按机构所在城市过滤，需在请求入口解析一次，避免业务层重复查库。 */
+    private String cityOf(Long orgId) {
+        if (orgId == null || orgId == 0L) {
+            return null;
+        }
+        try {
+            List<String> cities = jdbc.queryForList(
+                    "SELECT city FROM sys_org WHERE id = ? AND deleted = 0", String.class, orgId);
+            return cities.isEmpty() ? null : cities.get(0);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Override

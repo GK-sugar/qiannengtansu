@@ -64,6 +64,19 @@ public class NotificationService {
         }
     }
 
+    /** 全站广播（仅 ENABLED 账号，最多 200 人），用于合规日历等定时提醒 */
+    public void sendGlobal(String bizType, String title, String content) {
+        try {
+            List<SysUser> users = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                    .eq(SysUser::getStatus, "ENABLED").last("limit 200"));
+            for (SysUser u : users) {
+                send(u.getId(), bizType, title, content);
+            }
+        } catch (Exception e) {
+            log.warn("站内通知全站广播失败（{}）：{}", bizType, e.getMessage());
+        }
+    }
+
     public PageResult<SysNotification> list(Long userId, long page, long size, boolean unreadOnly) {
         try {
             Page<SysNotification> p = mapper.selectPage(new Page<>(page, size),

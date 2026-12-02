@@ -3,6 +3,8 @@ package com.qnct.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qnct.alert.AlertLevel;
+import com.qnct.alert.AlertService;
 import com.qnct.common.Constants;
 import com.qnct.entity.SysHashChain;
 import com.qnct.mapper.SysHashChainMapper;
@@ -47,20 +49,25 @@ public class HashChainServiceImpl implements HashChainService {
 
     private static final int MAX_RETRY = 3;
     private static final String CACHE_KEY_MAX_SEQ = "qnct:chain:maxSeq";
+    private static final String LOCK_KEY_APPEND = "qnct:chain:append:lock";
+    private static final long LOCK_TTL_MS = 3_000L;  // 锁 3s 自动过期，防死锁
 
     @Value("${app.hash.salt:QNCT-SITE-SALT-2026}")
     private String salt;
 
     private final SysHashChainMapper mapper;
     private final ObjectMapper objectMapper;
-    /** Redis 缓存可选注入：dev 环境未启 Redis 时为 null，生产 Docker 必有 */
+    /** Redis 缓存 + 分布式锁：dev 环境未启 Redis 时为 null，自动回退到 JVM 锁 */
     private final StringRedisTemplate redis;
+    private final AlertService alertService;
 
     public HashChainServiceImpl(SysHashChainMapper mapper, ObjectMapper objectMapper,
-                                @Autowired(required = false) StringRedisTemplate redis) {
+                                @Autowired(required = false) StringRedisTemplate redis,
+                                @Autowired(required = false) AlertService alertService) {
         this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.redis = redis;
+        this.alertService = alertService;
     }
 
     @PostConstruct
@@ -70,7 +77,12 @@ public class HashChainServiceImpl implements HashChainService {
             long ok = results.stream().filter(HashVerifyResult::ok).count();
             long fail = results.size() - ok;
             if (fail > 0) {
-                log.error("[HashChain] 启动验链发现 {} 块异常！总数={}，请立即排查！", fail, results.size());
+                String msg = "[HashChain] 启动验链发现 " + fail + " 块异常！总数=" + results.size() + "，请立即排查！";
+                log.error(msg);
+                if (alertService != null) {
+                    alertService.send(AlertLevel.P0_CRITICAL, "HASHCHAIN_BREAK",
+                            "启动验链发现断链！", msg);
+                }
             } else {
                 log.info("[HashChain] 启动验链通过，共 {} 块，全部 OK", results.size());
             }
@@ -93,7 +105,12 @@ public class HashChainServiceImpl implements HashChainService {
             List<HashVerifyResult> results = verifyAll();
             long fail = results.stream().filter(r -> !r.ok()).count();
             if (fail > 0) {
-                log.error("[HashChain] 定时巡检发现 {} 块异常！", fail);
+                String msg = "定时巡检发现 " + fail + " 块异常";
+                log.error("[HashChain] {}", msg);
+                if (alertService != null) {
+                    alertService.send(AlertLevel.P0_CRITICAL, "HASHCHAIN_BREAK",
+                            "定时巡检断链！", msg);
+                }
             }
         } catch (Exception e) {
             log.warn("[HashChain] 定时巡检异常：{}", e.getMessage());
@@ -116,23 +133,64 @@ public class HashChainServiceImpl implements HashChainService {
         return Sha256Util.hex(salt + prevHash + ph);
     }
 
+    /**
+     * 写入策略（多层并发安全）：
+     *   1. Redis SETNX 分布式锁（3s TTL）— 多实例主方案；
+     *   2. Redis 不可用时回退 JVM synchronized — 单实例兼容；
+     *   3. DB uk_chain_seq(block_seq) 唯一约束兜底 — 极端并发重试最多 3 次。
+     */
     @Override
     @Transactional
-    public synchronized SysHashChain append(String bizType, Long bizId, String bizNo,
-                                            Map<String, Object> payload, Long operatorId) {
+    public SysHashChain append(String bizType, Long bizId, String bizNo,
+                                Map<String, Object> payload, Long operatorId) {
+        boolean lockedByRedis = tryRedisLock();
+        try {
+            if (!lockedByRedis) {
+                // Redis 不可用 → JVM 锁兜底
+                synchronized (this) {
+                    return doAppendWithRetry(bizType, bizId, bizNo, payload, operatorId);
+                }
+            }
+            // 拿到 Redis 分布式锁 → 直接重试（最多 3 次）
+            return doAppendWithRetry(bizType, bizId, bizNo, payload, operatorId);
+        } finally {
+            if (lockedByRedis) releaseRedisLock();
+        }
+    }
+
+    private SysHashChain doAppendWithRetry(String bizType, Long bizId, String bizNo,
+                                           Map<String, Object> payload, Long operatorId) {
         for (int attempt = 1; attempt <= MAX_RETRY; attempt++) {
             try {
                 return doAppend(bizType, bizId, bizNo, payload, operatorId);
             } catch (DuplicateKeyException dke) {
-                // 多实例并发导致 block_seq 冲突 → 重读最新 prev 并重试
                 log.warn("[HashChain] append 唯一约束冲突，第 {}/{} 次重试 bizType={} bizNo={}",
                         attempt, MAX_RETRY, bizType, bizNo);
                 if (attempt == MAX_RETRY) {
                     throw new IllegalStateException("哈希链写入冲突，已达最大重试次数", dke);
                 }
+                // 短暂退避
+                try { Thread.sleep(10 + attempt * 15L); } catch (InterruptedException ignore) { Thread.currentThread().interrupt(); }
             }
         }
         throw new IllegalStateException("哈希链写入失败");
+    }
+
+    /** Redis SETNX 获取锁；拿不到或 Redis 挂了 → 返回 false 走 JVM 兜底 */
+    private boolean tryRedisLock() {
+        if (redis == null) return false;
+        try {
+            Boolean ok = redis.opsForValue().setIfAbsent(LOCK_KEY_APPEND, "1", LOCK_TTL_MS, TimeUnit.MILLISECONDS);
+            return Boolean.TRUE.equals(ok);
+        } catch (Exception e) {
+            log.warn("[HashChain] Redis 锁获取失败，回退 JVM synchronized: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private void releaseRedisLock() {
+        if (redis == null) return;
+        try { redis.delete(LOCK_KEY_APPEND); } catch (Exception ignore) {}
     }
 
     private SysHashChain doAppend(String bizType, Long bizId, String bizNo,

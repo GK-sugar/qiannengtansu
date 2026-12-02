@@ -40,7 +40,7 @@
           <template #default="{ row }"><span :class="{ warning: row.flag }">{{ row.flag || '—' }}</span></template>
         </el-table-column>
         <el-table-column label="状态" width="100">
-          <template #default="{ row }"><el-tag size="small" round :type="statusMeta[row.status]?.type ?? 'info'">{{ statusMeta[row.status]?.text ?? row.status ?? '—' }}</el-tag></template>
+          <template #default="{ row }"><el-tag size="small" round :type="$tag('VERIFY_CONCLUSION', row.status)">{{ $dict('VERIFY_CONCLUSION', row.status) }}</el-tag></template>
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
@@ -61,7 +61,7 @@
           <el-descriptions-item label="所属市州">{{ current.city ? cityShort(current.city) : '—' }}</el-descriptions-item>
           <el-descriptions-item label="核算期">{{ current.period }}</el-descriptions-item>
           <el-descriptions-item label="评分">{{ formatScore(current.score) }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ statusMeta[current.status]?.text ?? current.status }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ $dict('VERIFY_CONCLUSION', current.status) }}</el-descriptions-item>
           <el-descriptions-item label="预警说明" :span="2">{{ current.flag || '后端未返回预警说明' }}</el-descriptions-item>
         </el-descriptions>
         <div class="formula-box">
@@ -134,12 +134,6 @@ const GEO_CITIES = [
   { name: '黔东南苗族侗族自治州', short: '黔东南', aliases: ['黔东南', '黔东南州'] },
   { name: '黔南布依族苗族自治州', short: '黔南', aliases: ['黔南', '黔南州'] }
 ]
-
-const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'success' }> = {
-  PENDING: { text: '待初审', type: 'warning' },
-  PASSED: { text: '已通过', type: 'success' },
-  REJECTED: { text: '已退回', type: 'info' }
-}
 
 function canonicalCity(name: string) {
   return GEO_CITIES.find((city) => city.name === name || city.aliases.includes(name))?.name ?? name

@@ -41,7 +41,7 @@
           <template #default="{ row }">{{ formatDate(row.deadline || row.planEnd) }}</template>
         </el-table-column>
         <el-table-column label="状态" width="100">
-          <template #default="{ row }"><el-tag :type="statusMeta[row.status]?.type ?? 'info'" size="small" round>{{ statusMeta[row.status]?.text ?? row.status ?? '—' }}</el-tag></template>
+          <template #default="{ row }"><el-tag :type="$tag('TASK_STATUS', row.status)" size="small" round>{{ $dict('TASK_STATUS', row.status) }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="checkinCount" label="打卡次数" width="90" align="right" />
         <el-table-column label="H5 打卡" width="170" fixed="right">
@@ -133,13 +133,6 @@ const newTask = reactive({
   desc: ''
 })
 
-const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'primary' | 'success' | 'danger' }> = {
-  PENDING: { text: '待接收', type: 'info' },
-  DOING: { text: '执行中', type: 'warning' },
-  DONE: { text: '已完成', type: 'success' },
-  OVERDUE: { text: '已逾期', type: 'danger' },
-  CANCELED: { text: '已取消', type: 'info' }
-}
 const pendingCount = computed(() => tasks.value.filter((row) => row.status === 'PENDING').length)
 const doingCount = computed(() => tasks.value.filter((row) => row.status === 'DOING').length)
 const doneCount = computed(() => tasks.value.filter((row) => row.status === 'DONE').length)

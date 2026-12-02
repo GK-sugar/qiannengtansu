@@ -43,7 +43,7 @@
       <div v-if="current" class="page-card flow-card">
         <div class="page-card-title">
           <h3>当前申请进度</h3>
-          <el-tag round size="small" :type="statusType(current.status)">{{ statusLabel(current.status) }}</el-tag>
+          <el-tag round size="small" :type="$tag('APPLY_STATUS', current.status)">{{ $dict('APPLY_STATUS', current.status) }}</el-tag>
         </div>
         <div class="fc-meta">
           <span class="fc-no mono">{{ current.no }}</span>
@@ -84,7 +84,7 @@
           <el-table-column label="流程状态" min-width="180">
             <template #default="{ row }">
               <div class="status-cell">
-                <el-tag size="small" round :type="statusType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+                <el-tag size="small" round :type="$tag('APPLY_STATUS', row.status)">{{ $dict('APPLY_STATUS', row.status) }}</el-tag>
                 <el-progress :percentage="row.percent" :show-text="false" :stroke-width="4" :color="row.percent === 100 ? '#00b581' : '#00d1ff'" class="status-bar" />
                 <span class="status-pct">{{ row.percent }}%</span>
               </div>
@@ -137,7 +137,7 @@
           <el-descriptions-item label="核算期">{{ detailRow.period || '—' }}</el-descriptions-item>
           <el-descriptions-item label="产品">{{ detailRow.product }}</el-descriptions-item>
           <el-descriptions-item label="适用标准">{{ detailRow.standard || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="当前状态"><el-tag size="small" round :type="statusType(detailRow.status)">{{ statusLabel(detailRow.status) }}</el-tag></el-descriptions-item>
+          <el-descriptions-item label="当前状态"><el-tag size="small" round :type="$tag('APPLY_STATUS', detailRow.status)">{{ $dict('APPLY_STATUS', detailRow.status) }}</el-tag></el-descriptions-item>
           <el-descriptions-item label="流程进度">{{ detailRow.percent }}%</el-descriptions-item>
           <el-descriptions-item label="更新时间">{{ detailRow.time || '—' }}</el-descriptions-item>
         </el-descriptions>
@@ -196,25 +196,13 @@ const returnedCount = computed(() => apps.value.filter(row => ['RETURNED', 'REJE
 const inProgressCount = computed(() => apps.value.length - issuedCount.value - returnedCount.value)
 const activeStep = computed(() => current.value ? stepFor(current.value.status) : 0)
 
-const STATUS_LABELS: Record<string, string> = {
-  DRAFT: '草稿', PENDING_GOV: '省审中', PENDING_AGENCY: '复核中', PENDING_NATIONAL: '终审中',
-  ISSUED: '已发证', VALID: '已发证', RETURNED: '已退回', REJECTED: '已退回'
-}
 const STATUS_STEPS: Record<string, number> = {
   DRAFT: 1, PENDING_GOV: 2, PENDING_AGENCY: 3, PENDING_NATIONAL: 4,
   ISSUED: 5, VALID: 5, RETURNED: 2, REJECTED: 2
 }
 
-function statusLabel(status: string) { return STATUS_LABELS[status] ?? status }
 function stepFor(status: string) { return STATUS_STEPS[status] ?? 1 }
 function progressFor(status: string) { return [0, 10, 30, 60, 85, 100][stepFor(status)] }
-function statusType(status: string): 'success' | 'primary' | 'warning' | 'danger' | 'info' {
-  if (['ISSUED', 'VALID', '已发证'].includes(status)) return 'success'
-  if (status.includes('NATIONAL') || status.includes('终审')) return 'primary'
-  if (['PENDING_GOV', 'PENDING_AGENCY', '省审中', '复核中'].includes(status)) return 'warning'
-  if (['RETURNED', 'REJECTED', '已退回'].includes(status)) return 'danger'
-  return 'info'
-}
 const stageTip = computed(() => {
   const status = current.value?.status ?? ''
   if (['ISSUED', 'VALID', '已发证'].includes(status)) return '护照已签发；后端提供验真令牌后可打开公开验真页。'

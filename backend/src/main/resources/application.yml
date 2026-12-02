@@ -100,15 +100,32 @@ app:
       bucket: ${OSS_BUCKET:}
       access-key-id: ${OSS_ACCESS_KEY_ID:}
       access-key-secret: ${OSS_ACCESS_KEY_SECRET:}
+  alert:
+    # ---------- 外部告警通道（2026-12-02 新增）----------
+    # 总开关：生产设为 true 并配置 webhook-url
+    enabled: ${ALERT_ENABLED:false}
+    # 钉钉/飞书/企业微信 Webhook URL（任选其一）
+    # 钉钉：https://oapi.dingtalk.com/robot/send?access_token=xxx
+    # 飞书：https://open.feishu.cn/open-apis/bot/v2/hook/xxx
+    # 企微：https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
+    webhook-url: ${ALERT_WEBHOOK_URL:}
+    # 触发推送的最低级别：INFO / P2_WARN / P1_HIGH / P0_CRITICAL
+    level-min: ${ALERT_LEVEL_MIN:P2_WARN}
+    # 可选自定义 header，格式 k1=v1,k2=v2（钉钉需要加 access_token=xxx 在 URL 中，企微不需要 header）
+    webhook-headers: ${ALERT_WEBHOOK_HEADERS:}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: never
+  metrics:
+    tags:
+      application: qnct-backend
+      env: ${SPRING_PROFILES_ACTIVE:dev}
   health:
     redis:
       # Redis 目前无业务使用（Token 为无状态 JWT），健康检查不检测它；

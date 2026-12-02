@@ -1,6 +1,7 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.Result;
+import com.qnct.security.DataScopeContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,11 +28,14 @@ public class GovVerificationController {
     @GetMapping("/tasks")
     public Result<List<Map<String, Object>>> tasks() {
         try {
-            return Result.ok(jdbc.queryForList(
-                    "SELECT t.id, t.task_no, t.title, t.org_id, t.type, t.status, t.plan_start, t.plan_end, t.address, t.`desc`, "
-                            + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0) AS finding_count, "
-                            + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0 AND f.status='OPEN') AS open_count "
-                            + "FROM gov_inspection_task t WHERE t.deleted=0 ORDER BY t.id DESC LIMIT 50"));
+            String city = DataScopeContext.regionCity();
+            String sql = "SELECT t.id, t.task_no, t.title, t.org_id, t.type, t.status, t.plan_start, t.plan_end, t.address, t.`desc`, "
+                    + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0) AS finding_count, "
+                    + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0 AND f.status='OPEN') AS open_count "
+                    + "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                    + "WHERE t.deleted=0" + (city == null ? "" : " AND o.city=?")
+                    + " ORDER BY t.id DESC LIMIT 50";
+            return Result.ok(city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city));
         } catch (Exception e) {
             return Result.ok(List.of());
         }
@@ -41,12 +45,21 @@ public class GovVerificationController {
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary() {
         Map<String, Object> m = new LinkedHashMap<>();
+        String city = DataScopeContext.regionCity();
         try {
-            Map<String, Object> t = jdbc.queryForMap(
-                    "SELECT COUNT(*) task_total, SUM(status='DONE') task_done, SUM(status='DOING') task_doing, SUM(status='PENDING') task_pending FROM gov_inspection_task WHERE deleted=0");
+            String taskSql = "SELECT COUNT(*) task_total, SUM(t.status='DONE') task_done, "
+                    + "SUM(t.status='DOING') task_doing, SUM(t.status='PENDING') task_pending "
+                    + "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                    + "WHERE t.deleted=0" + (city == null ? "" : " AND o.city=?");
+            Map<String, Object> t = city == null ? jdbc.queryForMap(taskSql) : jdbc.queryForMap(taskSql, city);
             m.putAll(t);
-            Map<String, Object> f = jdbc.queryForMap(
-                    "SELECT COUNT(*) finding_total, SUM(status='OPEN') open_count, SUM(status='CLOSED') closed_count FROM gov_verification_finding WHERE deleted=0");
+            String findingScope = "f.task_id IN (SELECT t.id FROM gov_inspection_task t "
+                    + "JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 WHERE t.deleted=0"
+                    + (city == null ? "" : " AND o.city=?") + ")";
+            String findingSql = "SELECT COUNT(*) finding_total, SUM(f.status='OPEN') open_count, "
+                    + "SUM(f.status='CLOSED') closed_count FROM gov_verification_finding f "
+                    + "WHERE f.deleted=0 AND " + findingScope;
+            Map<String, Object> f = city == null ? jdbc.queryForMap(findingSql) : jdbc.queryForMap(findingSql, city);
             m.putAll(f);
         } catch (Exception e) {
             m.put("task_total", 0);
@@ -60,16 +73,21 @@ public class GovVerificationController {
     public Result<List<Map<String, Object>>> findings(@RequestParam(required = false) Long taskId,
                                                       @RequestParam(required = false) String status) {
         try {
+            String city = DataScopeContext.regionCity();
+            String scope = city == null ? "" : " AND task_id IN (SELECT t.id FROM gov_inspection_task t "
+                    + "JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 WHERE t.deleted=0 AND o.city=?)";
             if (taskId != null) {
-                return Result.ok(jdbc.queryForList(
-                        "SELECT * FROM gov_verification_finding WHERE task_id=? AND deleted=0 ORDER BY id DESC", taskId));
+                String sql = "SELECT * FROM gov_verification_finding WHERE task_id=? AND deleted=0" + scope
+                        + " ORDER BY id DESC";
+                return Result.ok(city == null ? jdbc.queryForList(sql, taskId) : jdbc.queryForList(sql, taskId, city));
             }
             if (status != null && !status.isBlank()) {
-                return Result.ok(jdbc.queryForList(
-                        "SELECT * FROM gov_verification_finding WHERE status=? AND deleted=0 ORDER BY id DESC LIMIT 100", status));
+                String sql = "SELECT * FROM gov_verification_finding WHERE status=? AND deleted=0" + scope
+                        + " ORDER BY id DESC LIMIT 100";
+                return Result.ok(city == null ? jdbc.queryForList(sql, status) : jdbc.queryForList(sql, status, city));
             }
-            return Result.ok(jdbc.queryForList(
-                    "SELECT * FROM gov_verification_finding WHERE deleted=0 ORDER BY id DESC LIMIT 100"));
+            String sql = "SELECT * FROM gov_verification_finding WHERE deleted=0" + scope + " ORDER BY id DESC LIMIT 100";
+            return Result.ok(city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city));
         } catch (Exception e) {
             return Result.ok(List.of());
         }

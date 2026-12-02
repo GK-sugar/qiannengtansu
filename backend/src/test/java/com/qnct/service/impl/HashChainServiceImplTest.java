@@ -22,7 +22,8 @@ import static org.mockito.Mockito.when;
 class HashChainServiceImplTest {
 
     private final SysHashChainMapper mapper = mock(SysHashChainMapper.class);
-    private final HashChainServiceImpl service = new HashChainServiceImpl(mapper, new ObjectMapper(), null);
+    private final com.qnct.alert.AlertService alertService = mock(com.qnct.alert.AlertService.class);
+    private final HashChainServiceImpl service = new HashChainServiceImpl(mapper, new ObjectMapper(), null, alertService);
 
     @BeforeEach
     void setUp() {

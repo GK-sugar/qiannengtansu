@@ -173,11 +173,11 @@ public class CreditScoreService {
         radar.put("减排绩效", stability);
         radar.put("履约", fulfillment);
 
-        Long passportCount = passportMapper.selectCount(new LambdaQueryWrapper<com.qnct.entity.CarbonPassport>()
+        Long passportRowCount = passportMapper.selectCount(new LambdaQueryWrapper<com.qnct.entity.CarbonPassport>()
                 .eq(com.qnct.entity.CarbonPassport::getOrgId, orgId));
-        int applyCount = passportCount == null ? 0 : passportCount.intValue();
+        int passportCount = passportRowCount == null ? 0 : passportRowCount.intValue();
 
-        saveProfile(orgId, s, level, detail, baseQuota, creditQuota, rows.size(), applyCount);
+        saveProfile(orgId, s, level, detail, baseQuota, creditQuota, rows.size(), passportCount);
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("orgId", orgId);
@@ -187,7 +187,8 @@ public class CreditScoreService {
         m.put("baseQuotaWan", baseQuota);
         m.put("creditQuotaWan", creditQuota);
         m.put("historyCount", rows.size());
-        m.put("applyCount", applyCount);
+        // 注意：后端返回给前端仍用 applyCount（保持旧字段兼容），实际含义 = 历史护照数量
+        m.put("applyCount", passportCount);
         m.put("calcTime", LocalDateTime.now());
         m.put("radar", radar);
         m.put("detail", detail);

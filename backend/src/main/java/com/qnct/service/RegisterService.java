@@ -1,6 +1,7 @@
 package com.qnct.service;
 
 import com.qnct.common.BizException;
+import com.qnct.security.DataScopeContext;
 import com.qnct.security.LoginUser;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -180,23 +182,41 @@ public class RegisterService {
         return row;
     }
 
-    /** 审批列表：status 为空时返回全部（最多 200 条） */
+    /** 审批列表：status 为空时返回全部（最多 200 条）；REGION 账号仅限本市申请 */
     public List<Map<String, Object>> list(String status) {
         String s = trim(status);
-        List<Map<String, Object>> rows;
-        if (s == null) {
-            rows = jdbc.queryForList("SELECT " + COLUMNS + " FROM sys_register_apply ORDER BY create_time DESC LIMIT 200");
-        } else {
-            rows = jdbc.queryForList("SELECT " + COLUMNS + " FROM sys_register_apply WHERE status = ? "
-                    + "ORDER BY create_time DESC LIMIT 200", s);
+        String city = DataScopeContext.regionCity();
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT ").append(COLUMNS).append(" FROM sys_register_apply WHERE 1=1");
+        if (s != null) {
+            sql.append(" AND status = ?");
+            args.add(s);
         }
+        if (city != null) {
+            sql.append(" AND city = ?");
+            args.add(city);
+        }
+        sql.append(" ORDER BY create_time DESC LIMIT 200");
+        List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
         rows.forEach(r -> r.put("statusText", statusText(String.valueOf(r.get("status")))));
         return rows;
+    }
+
+    private void requireSameCity(Map<String, Object> row) {
+        String city = DataScopeContext.regionCity();
+        if (city == null) {
+            return;
+        }
+        Object applyCity = row.get("city");
+        if (applyCity == null || !city.equals(String.valueOf(applyCity))) {
+            throw new BizException(403, "无权处理其他市州的注册申请");
+        }
     }
 
     /** 省级初审通过：转入国家终审队列 */
     public Map<String, Object> provinceApprove(long id, String opinion, LoginUser operator) {
         Map<String, Object> row = load(id);
+        requireSameCity(row);
         requireStatus(row, PENDING_PROVINCE, "该申请不在待省级审批状态");
         String op = defaultIfBlank(opinion, "材料齐全，同意报国家终审");
         jdbc.update("""
@@ -211,6 +231,7 @@ public class RegisterService {
     /** 省级驳回：流程终止，可修改后重新申请 */
     public Map<String, Object> rejectByProvince(long id, String opinion, LoginUser operator) {
         Map<String, Object> row = load(id);
+        requireSameCity(row);
         requireStatus(row, PENDING_PROVINCE, "该申请不在待省级审批状态");
         String op = required(opinion, "驳回原因不能为空");
         jdbc.update("""

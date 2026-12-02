@@ -37,16 +37,23 @@ public class PublicController {
         return Result.ok(passportService.verify(token));
     }
 
-    /** 公开公式示例（供移动端展示 F1~F6） */
+    /** 公开公式示例（编号与前端 formulas.ts 的 F1–F13 完全一致） */
     @GetMapping("/formulas")
     public Result<List<Map<String, String>>> formulas() {
         return Result.ok(List.of(
-                Map.of("no", "F1", "name", "范围一直排", "formula", "E = AD × NCV × EF × OF"),
-                Map.of("no", "F2", "name", "范围二购电", "formula", "E = AD × EF电网"),
-                Map.of("no", "F3", "name", "范围三运输", "formula", "E = Σ(货重 × 里程 × EF)"),
-                Map.of("no", "F6", "name", "波动预警", "formula", "ρ = |本期 − 基期| / 基期 ≥ 20%"),
-                Map.of("no", "F9", "name", "Haversine 判距", "formula", "d = 2R·asin(√(sin²Δφ/2 + cosφ1cosφ2sin²Δλ/2))"),
-                Map.of("no", "F10", "name", "哈希链存证", "formula", "h(i) = SHA256(salt ‖ h(i−1) ‖ SHA256(datai ‖ salt))")));
+                Map.of("no", "F1", "name", "碳排放基本公式", "formula", "E = AD × EF × GWP"),
+                Map.of("no", "F2", "name", "化石燃料燃烧排放", "formula", "E = FC × NCV × CC × OF × 44/12"),
+                Map.of("no", "F3", "name", "外购电力隐含排放", "formula", "E = 用电量 × 电网因子 ÷ 1000"),
+                Map.of("no", "F4", "name", "运输环节排放", "formula", "E = Σ(载重 × 里程) × 运输因子"),
+                Map.of("no", "F5", "name", "总量与碳强度", "formula", "E总 = Σ范围1 + Σ范围2 + Σ范围3；I = E总 ÷ Q产品"),
+                Map.of("no", "F6", "name", "智能初审异常波动", "formula", "r = |X本期 − X基准| ÷ max(X基准, ε)"),
+                Map.of("no", "F7", "name", "绿色金融信誉分", "formula", "S = 40×完整度 + 25×及时性 + 20×稳定性 + 15×合规"),
+                Map.of("no", "F8", "name", "预授信额度", "formula", "Q = Q基准 × k等级"),
+                Map.of("no", "F9", "name", "打卡离场判定", "formula", "d = 2R·asin(√(sin²Δφ/2 + cosφ1cosφ2sin²Δλ/2))"),
+                Map.of("no", "F10", "name", "哈希链防篡改", "formula", "hᵢ = SHA256(hᵢ₋₁ ‖ dataᵢ ‖ salt)"),
+                Map.of("no", "F11", "name", "护照验真签名", "formula", "token = SHA256(passport_no + \":\" + site_salt) 取前 16 位"),
+                Map.of("no", "F12", "name", "大屏热力分级", "formula", "等级 = f(市州排放 ÷ 全省总量)，五级分位着色"),
+                Map.of("no", "F13", "name", "CBAM 关税影响测算", "formula", "影响额 ≈ Q出口 × I产品 × (1 − f免费配额) × R税率")));
     }
 
     /** 演示：F6 波动判定在线计算器（公开页辅助） */

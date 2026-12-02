@@ -7,12 +7,28 @@ import 'element-plus/dist/index.css'
 import App from './App.vue'
 import router from './router'
 import './styles/index.scss'
+import { dictLabel, autoLabel, statusTagType } from './utils/statusDict'
 
 const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
 app.use(ElementPlus, { locale: zhCn })
+
+// ========== 全局字典工具（2026-12-02：统一前端英文枚举→中文 label）==========
+// 模板里直接用：{{ $dict('REGISTER_STATUS', row.status) }}  或  {{ $auto(row.status) }}
+// script setup 里用：import { dictLabel } from '@/utils/statusDict'
+app.config.globalProperties.$dict = dictLabel
+app.config.globalProperties.$auto = autoLabel
+app.config.globalProperties.$tag = statusTagType
+type DictInject = {
+  $dict: typeof dictLabel
+  $auto: typeof autoLabel
+  $tag: typeof statusTagType
+}
+declare module 'vue' {
+  interface ComponentCustomProperties extends DictInject {}
+}
 
 // 全局注册 Element Plus 图标（模板中直接 <el-icon><HomeFilled/></el-icon> 使用）
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {

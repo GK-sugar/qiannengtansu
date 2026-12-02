@@ -1,6 +1,9 @@
 package com.qnct.common;
 
+import com.qnct.alert.AlertLevel;
+import com.qnct.alert.AlertService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -16,11 +19,15 @@ import java.util.Map;
 /**
  * 全局异常处理器：
  * - 业务异常按 code 映射到正确的 HTTP 状态码（避免前端把 {code:401} 当成功）；
- * - 兜底异常只记录日志、返回通用提示，不向客户端泄露 Java 异常原文。
+ * - 5xx 兜底异常触发 P1_HIGH 告警，避免静默丢失；
+ * - 告警通道关闭时自动降级为 ERROR 日志。
  */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @Autowired(required = false)
+    private AlertService alertService;
 
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Result<Void>> onBiz(BizException e) {
@@ -58,9 +65,18 @@ public class GlobalExceptionHandler {
                 .body(body);
     }
 
+    /**
+     * 未捕获异常（5xx）：除 ERROR 日志外，额外发 P1_HIGH 告警。
+     * 避免每次请求一个告警风暴 — 由 AlertService 做 60s 去重。
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> onError(Exception e) {
         log.error("未捕获异常", e);
+        if (alertService != null) {
+            alertService.send(AlertLevel.P1_HIGH, "SERVER_5XX",
+                    "后端未捕获异常（5xx）",
+                    e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
         // 不把 e.getMessage()（可能含 SQL/类名/NPE 原文）返回给客户端
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Result.fail(500, "服务异常，请稍后重试"));

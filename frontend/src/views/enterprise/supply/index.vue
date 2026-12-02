@@ -105,7 +105,9 @@
           <el-table-column label="数量" width="110" align="right">
             <template #default="{ row }">{{ row.quantity }} {{ row.unit }}</template>
           </el-table-column>
-          <el-table-column prop="transportMode" label="运输" width="80" />
+          <el-table-column prop="transportMode" label="运输" width="80">
+            <template #default="{ row }">{{ $dict('TRANSPORT_MODE', row.transportMode) }}</template>
+          </el-table-column>
           <el-table-column label="分配排放(tCO₂e)" min-width="120" align="right">
             <template #default="{ row }">{{ row.allocatedEmission ?? '—' }}</template>
           </el-table-column>

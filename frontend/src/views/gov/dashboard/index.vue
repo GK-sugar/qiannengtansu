@@ -34,7 +34,7 @@
             <template #default="{ row }"><span :class="{ warning: row.flag }">{{ row.flag || '—' }}</span></template>
           </el-table-column>
           <el-table-column label="状态" width="100">
-            <template #default="{ row }"><el-tag size="small" round :type="statusMeta[row.status]?.type ?? 'info'">{{ statusMeta[row.status]?.text ?? row.status ?? '—' }}</el-tag></template>
+            <template #default="{ row }"><el-tag size="small" round :type="$tag('VERIFY_CONCLUSION', row.status)">{{ $dict('VERIFY_CONCLUSION', row.status) }}</el-tag></template>
           </el-table-column>
           <template #empty><EmptyState title="暂无初审任务" desc="后端接口未返回核算初审任务" /></template>
         </el-table>
@@ -134,11 +134,6 @@ const zoomRef = ref<HTMLElement>()
 let bar: echarts.ECharts | null = null
 let zoom: echarts.ECharts | null = null
 
-const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'success' }> = {
-  PENDING: { text: '待初审', type: 'warning' },
-  PASSED: { text: '已通过', type: 'success' },
-  REJECTED: { text: '已退回', type: 'info' }
-}
 const quicks = [
   { name: '态势感知大屏', desc: '全省热力与动态数据', path: '/gov/big-screen', icon: 'DataBoard', color: '#00b581' },
   { name: '智能初审台', desc: '异常比对与预警', path: '/gov/review', icon: 'Warning', color: '#ffb020' },

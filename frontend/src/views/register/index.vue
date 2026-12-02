@@ -152,8 +152,8 @@
                   <div class="qr-no">{{ queryResult.applyNo }}</div>
                   <div class="qr-org">{{ queryResult.orgName }}</div>
                 </div>
-                <el-tag :type="statusType(queryResult.status)" effect="dark" round>
-                  {{ queryResult.statusText || statusText(queryResult.status) }}
+                <el-tag :type="$tag('REGISTER_STATUS', queryResult.status)" effect="dark" round>
+                  {{ queryResult.statusText || $dict('REGISTER_STATUS', queryResult.status) }}
                 </el-tag>
               </div>
 
@@ -242,21 +242,6 @@ const query = reactive({ applyNo: '', phone: '' })
 const querying = ref(false)
 const queryResult = ref<any>(null)
 
-const statusMap: Record<string, string> = {
-  PENDING_PROVINCE: '待省级初审',
-  PENDING_NATIONAL: '待国家终审',
-  APPROVED: '已通过',
-  REJECTED: '已驳回'
-}
-function statusText(s: string) {
-  return statusMap[s] || s
-}
-function statusType(s: string) {
-  if (s === 'APPROVED') return 'success'
-  if (s === 'REJECTED') return 'danger'
-  if (s === 'PENDING_NATIONAL') return 'primary'
-  return 'warning'
-}
 function stepActive(s: string) {
   if (s === 'APPROVED') return 4
   if (s === 'PENDING_NATIONAL') return 2

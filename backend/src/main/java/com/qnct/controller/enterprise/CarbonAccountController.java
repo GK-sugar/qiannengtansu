@@ -90,6 +90,107 @@ public class CarbonAccountController {
         return Result.ok(out);
     }
 
+    /** 履约对账：缺口 = 实际排放 − 配额，CCER 按 5% 上限抵扣后计算需购买量与参考成本，并给出履约建议 */
+    @GetMapping("/reconcile")
+    public Result<Map<String, Object>> reconcile(@RequestParam(required = false) Integer year,
+                                                 @RequestParam(required = false) BigDecimal price) {
+        Long orgId = SecurityUtils.orgId();
+        int y = year == null ? LocalDate.now().getYear() : year;
+        BigDecimal actual = actualEmission(orgId, y);
+
+        BigDecimal quota = BigDecimal.ZERO;
+        BigDecimal ccer = BigDecimal.ZERO;
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT quota, ccer_offset FROM ent_carbon_account WHERE org_id=? AND period_year=? AND deleted=0", orgId, y);
+        if (!rows.isEmpty()) {
+            quota = toBig(rows.get(0).get("quota"));
+            ccer = toBig(rows.get(0).get("ccer_offset"));
+        }
+
+        BigDecimal ccerCap = actual.multiply(new BigDecimal("0.05")).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal usableCcer = ccer.min(ccerCap);
+        BigDecimal rawGap = actual.subtract(quota).setScale(4, RoundingMode.HALF_UP);
+        BigDecimal netGap = actual.subtract(quota).subtract(usableCcer).setScale(4, RoundingMode.HALF_UP);
+
+        BigDecimal unitPrice = price != null && price.compareTo(BigDecimal.ZERO) > 0
+                ? price : configPrice();
+        BigDecimal cost = netGap.max(BigDecimal.ZERO).multiply(unitPrice).setScale(2, RoundingMode.HALF_UP);
+
+        Map<String, Object> deadline = deadlineInfo();
+
+        List<String> suggestions = new ArrayList<>();
+        if (netGap.compareTo(BigDecimal.ZERO) > 0) {
+            suggestions.add("本年度存在履约缺口 " + netGap.stripTrailingZeros().toPlainString() + " tCO₂e，按参考价 "
+                    + unitPrice.stripTrailingZeros().toPlainString() + " 元/t 需购入配额约 "
+                    + cost.divide(new BigDecimal("10000"), 2, RoundingMode.HALF_UP) + " 万元");
+            suggestions.add("CCER 抵消已用 " + usableCcer.stripTrailingZeros().toPlainString() + " / 上限 "
+                    + ccerCap.stripTrailingZeros().toPlainString() + " tCO₂e（实际排放的 5%）"
+                    + (ccer.compareTo(ccerCap) < 0 ? "，剩余抵消空间可继续登记 CCER" : "，抵消空间已用满，缺口需以配额清缴"));
+            suggestions.add("建议参考「能效对标」模块的单位产品能耗限额启动节能技改，从源头压降排放后再评估缺口");
+        } else if (rawGap.compareTo(BigDecimal.ZERO) > 0) {
+            suggestions.add("排放超出配额 " + rawGap.stripTrailingZeros().toPlainString()
+                    + " tCO₂e，但已登记 CCER " + usableCcer.stripTrailingZeros().toPlainString()
+                    + " tCO₂e 可覆盖缺口，暂无需购入配额");
+        } else {
+            suggestions.add("账户盈余 " + netGap.abs().stripTrailingZeros().toPlainString()
+                    + " tCO₂e，可结转下一年度使用，暂无清缴压力");
+        }
+        if (deadline.get("daysLeft") instanceof Integer d && d >= 0 && d <= 90) {
+            suggestions.add("距配额清缴截止（" + deadline.get("deadline") + "）还有 " + d + " 天，请提前安排购入与清缴");
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("year", y);
+        out.put("quota", quota);
+        out.put("actualEmission", actual);
+        out.put("ccerOffset", ccer);
+        out.put("ccerCap", ccerCap);
+        out.put("usableCcer", usableCcer);
+        out.put("rawGap", rawGap);
+        out.put("netGap", netGap);
+        out.put("unitPrice", unitPrice);
+        out.put("estimatedCost", cost);
+        out.put("complianceStatus", netGap.compareTo(BigDecimal.ZERO) > 0 ? "DEFICIT"
+                : netGap.compareTo(BigDecimal.ZERO) < 0 ? "SURPLUS" : "BALANCED");
+        out.put("deadline", deadline);
+        out.put("suggestions", suggestions);
+        out.put("note", "对账口径：缺口 = 实际排放 − 年度配额 − 可用 CCER（≤ 实际排放 5%）；参考价取 sys_config carbonaccount.cea_price_yuan（默认 90 元/t），可在页面手动覆盖");
+        return Result.ok(out);
+    }
+
+    /** 参考 CEA 价（元/tCO2e）：sys_config 可配，缺省 90 */
+    private BigDecimal configPrice() {
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT config_value FROM sys_config WHERE config_key='carbonaccount.cea_price_yuan' LIMIT 1");
+            if (!rows.isEmpty() && rows.get(0).get("config_value") != null) {
+                return new BigDecimal(rows.get(0).get("config_value").toString());
+            }
+        } catch (Exception ignored) {
+        }
+        return new BigDecimal("90");
+    }
+
+    /** 清缴截止节点：从 compliance_calendar 取「配额清缴履约」行 */
+    private Map<String, Object> deadlineInfo() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT title, deadline_md FROM compliance_calendar WHERE title LIKE '%清缴%' LIMIT 1");
+            if (!rows.isEmpty()) {
+                String md = String.valueOf(rows.get(0).get("deadline_md"));
+                LocalDate deadline = LocalDate.of(LocalDate.now().getYear(),
+                        Integer.parseInt(md.substring(0, 2)), Integer.parseInt(md.substring(3, 5)));
+                int daysLeft = (int) java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), deadline);
+                out.put("title", rows.get(0).get("title"));
+                out.put("deadline", deadline.toString());
+                out.put("daysLeft", daysLeft);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     /** 年度实际排放（tCO2e） */
     private BigDecimal actualEmission(Long orgId, int year) {
         BigDecimal kg = jdbc.queryForObject(

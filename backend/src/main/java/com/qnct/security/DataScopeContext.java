@@ -21,14 +21,18 @@ public final class DataScopeContext {
     private DataScopeContext() {}
 
     public static void set(Scope scope, Long orgId, Long userId, String roleKey) {
-        TL.set(new Holder(scope, orgId, userId, roleKey));
+        set(scope, orgId, userId, roleKey, null);
+    }
+
+    public static void set(Scope scope, Long orgId, Long userId, String roleKey, String city) {
+        TL.set(new Holder(scope, orgId, userId, roleKey, city));
     }
 
     public static Holder get() {
         Holder h = TL.get();
         if (h == null) {
             // 未登录或公开接口 → 默认最严格 SELF，业务层按需处理
-            return new Holder(Scope.SELF, null, null, null);
+            return new Holder(Scope.SELF, null, null, null, null);
         }
         return h;
     }
@@ -49,8 +53,24 @@ public final class DataScopeContext {
         return h != null && h.scope == Scope.ORG;
     }
 
-    public record Holder(Scope scope, Long orgId, Long userId, String roleKey) {
+    /** REGION 账号按其机构所在城市过滤；其他范围返回 null（不过滤或由调用方另行处理）。 */
+    public static String regionCity() {
+        Holder h = TL.get();
+        if (h == null || h.scope != Scope.REGION || h.city == null || h.city.isBlank()) {
+            return null;
+        }
+        return h.city;
+    }
+
+    /** SELF 账号应只看到本人记录 */
+    public static boolean isSelfScope() {
+        Holder h = TL.get();
+        return h != null && h.scope == Scope.SELF;
+    }
+
+    public record Holder(Scope scope, Long orgId, Long userId, String roleKey, String city) {
         public boolean hasOrg() { return orgId != null; }
         public boolean hasUser() { return userId != null; }
+        public boolean hasCity() { return city != null && !city.isBlank(); }
     }
 }

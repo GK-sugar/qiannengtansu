@@ -66,7 +66,7 @@
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag size="small" :type="statusType(row.status)" round>{{ row.statusText || statusText(row.status) }}</el-tag>
+            <el-tag size="small" :type="$tag('REGISTER_STATUS', row.status)" round>{{ row.statusText || $dict('REGISTER_STATUS', row.status) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="190" fixed="right">
@@ -101,7 +101,7 @@
           <el-descriptions-item label="行业分类">{{ current.industryType || '-' }}</el-descriptions-item>
           <el-descriptions-item label="申请账号">{{ current.username }}（{{ current.realName || current.contactName }}）</el-descriptions-item>
           <el-descriptions-item label="当前状态">
-            <el-tag size="small" :type="statusType(current.status)">{{ current.statusText }}</el-tag>
+            <el-tag size="small" :type="$tag('REGISTER_STATUS', current.status)">{{ current.statusText }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="资质附件">
             <el-link v-if="current.licenseFileId" type="primary" :underline="false" @click="downloadLicense(current)">
@@ -182,21 +182,6 @@ const counts = computed(() => {
   return c
 })
 
-const statusMap: Record<string, string> = {
-  PENDING_PROVINCE: '待省级初审',
-  PENDING_NATIONAL: '待国家终审',
-  APPROVED: '已通过',
-  REJECTED: '已驳回'
-}
-function statusText(s: string) {
-  return statusMap[s] || s
-}
-function statusType(s: string) {
-  if (s === 'APPROVED') return 'success'
-  if (s === 'REJECTED') return 'danger'
-  if (s === 'PENDING_NATIONAL') return 'primary'
-  return 'warning'
-}
 function fmt(t?: string) {
   return t ? String(t).replace('T', ' ').slice(0, 16) : ''
 }

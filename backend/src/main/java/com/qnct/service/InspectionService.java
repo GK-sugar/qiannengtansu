@@ -12,6 +12,7 @@ import com.qnct.event.BizNotificationEvent;
 import com.qnct.mapper.GovCheckinRecordMapper;
 import com.qnct.mapper.GovInspectionTaskMapper;
 import com.qnct.mapper.SysOrgMapper;
+import com.qnct.security.DataScopeContext;
 import com.qnct.security.SecurityUtils;
 import com.qnct.util.IdGen;
 import lombok.extern.slf4j.Slf4j;
@@ -62,10 +63,25 @@ public class InspectionService {
 
     public PageResult<Map<String, Object>> list(String status, long page, long size) {
         markOverdue();
-        Page<GovInspectionTask> p = taskMapper.selectPage(new Page<>(page, size),
-                new LambdaQueryWrapper<GovInspectionTask>()
-                        .eq(status != null && !status.isBlank(), GovInspectionTask::getStatus, status)
-                        .orderByDesc(GovInspectionTask::getCreateTime));
+        LambdaQueryWrapper<GovInspectionTask> query = new LambdaQueryWrapper<GovInspectionTask>()
+                .eq(status != null && !status.isBlank(), GovInspectionTask::getStatus, status);
+        String city = DataScopeContext.regionCity();
+        Long userId = DataScopeContext.get().userId();
+        if (city != null) {
+            List<Long> orgIds = orgMapper.selectList(new LambdaQueryWrapper<SysOrg>()
+                            .eq(SysOrg::getCity, city)
+                            .select(SysOrg::getId))
+                    .stream().map(SysOrg::getId).toList();
+            if (orgIds.isEmpty()) {
+                return PageResult.of(List.of(), 0, page, size);
+            }
+            query.in(GovInspectionTask::getOrgId, orgIds);
+        } else if (DataScopeContext.isSelfScope() && userId != null) {
+            query.and(w -> w.eq(GovInspectionTask::getExecutorId, userId)
+                    .or().eq(GovInspectionTask::getLeaderId, userId));
+        }
+        query.orderByDesc(GovInspectionTask::getCreateTime);
+        Page<GovInspectionTask> p = taskMapper.selectPage(new Page<>(page, size), query);
         List<Map<String, Object>> records = new ArrayList<>();
         for (GovInspectionTask t : p.getRecords()) {
             records.add(view(t, checkinCount(t.getId())));
@@ -84,6 +100,22 @@ public class InspectionService {
             out.put("checkins", List.of());
         }
         return out;
+    }
+
+    private void requireVisible(GovInspectionTask task) {
+        String city = DataScopeContext.regionCity();
+        if (city != null) {
+            SysOrg org = task.getOrgId() == null ? null : orgMapper.selectById(task.getOrgId());
+            if (org == null || !city.equals(org.getCity())) {
+                throw new BizException(403, "无权查看其他市州的核查任务");
+            }
+            return;
+        }
+        Long userId = DataScopeContext.get().userId();
+        if (DataScopeContext.isSelfScope() && userId != null
+                && !userId.equals(task.getExecutorId()) && !userId.equals(task.getLeaderId())) {
+            throw new BizException(403, "无权查看他人负责的核查任务");
+        }
     }
 
     @Transactional
@@ -270,6 +302,7 @@ public class InspectionService {
         if (t == null) {
             throw new BizException("核查任务不存在：" + id);
         }
+        requireVisible(t);
         return t;
     }
 

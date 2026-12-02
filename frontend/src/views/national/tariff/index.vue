@@ -57,7 +57,7 @@
         <div v-if="result" class="result-panel">
           <div class="r-head">
             <span>测算结果</span>
-            <el-tag :type="tagType(result.risk)" size="small" round effect="dark">{{ riskText(result.risk) }}</el-tag>
+            <el-tag :type="$tag('RISK_LEVEL', result.risk)" size="small" round effect="dark">{{ $dict('RISK_LEVEL', result.risk) }}</el-tag>
           </div>
           <div class="r-grid">
             <div class="r-item"><div class="r-label">应税排放</div><div class="r-value">{{ result.taxableEmission }}<small> tCO2e</small></div></div>
@@ -132,14 +132,6 @@ function localDateString() {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
-}
-
-function tagType(risk: string) {
-  return risk === 'HIGH' ? 'danger' as const : risk === 'MEDIUM' ? 'warning' as const : 'success' as const
-}
-
-function riskText(risk: string) {
-  return risk === 'HIGH' ? '高风险' : risk === 'MEDIUM' ? '中风险' : '低风险'
 }
 
 async function loadRules() {

@@ -28,7 +28,9 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
     { path: '/enterprise/supply', title: '供应链协同', titleEn: 'Supply Chain', icon: 'Connection' },
     { path: '/enterprise/logistics', title: '物流追踪', titleEn: 'Logistics', icon: 'Van' },
     { path: '/enterprise/finance', title: '绿色金融', titleEn: 'Green Finance', icon: 'Money' },
-    { path: '/enterprise/export', title: '出海数据包', titleEn: 'Export Package', icon: 'Download' }
+    { path: '/enterprise/esg', title: 'ESG 披露', titleEn: 'ESG Disclosure', icon: 'DataAnalysis' },
+    { path: '/enterprise/export', title: '出海数据包', titleEn: 'Export Package', icon: 'Download' },
+    { path: '/enterprise/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
   ],
   gov: [
     { path: '/gov/dashboard', title: '监管工作台', titleEn: 'Supervision', icon: 'Monitor' },
@@ -38,7 +40,8 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
     { path: '/gov/dispatch', title: '核查派单', titleEn: 'Inspection Dispatch', icon: 'Position' },
     { path: '/gov/verification', title: '核查工作台', titleEn: 'Verification Workbench', icon: 'DocumentChecked' },
     { path: '/gov/factors', title: '因子库管理', titleEn: 'Factor Library', icon: 'Collection' },
-    { path: '/gov/seal', title: '意见书回传', titleEn: 'Opinion Letter', icon: 'Stamp' }
+    { path: '/gov/seal', title: '意见书回传', titleEn: 'Opinion Letter', icon: 'Stamp' },
+    { path: '/gov/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
   ],
   agency: [
     { path: '/agency/dashboard', title: '数据包接收', titleEn: 'Package Inbox', icon: 'Box' },
@@ -51,7 +54,8 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
     { path: '/national/monitor', title: '跨国互认监控', titleEn: 'Mutual Recognition', icon: 'Connection' },
     { path: '/national/forecast', title: '宏观预测驾驶舱', titleEn: 'Forecast Cockpit', icon: 'TrendCharts' },
     { path: '/national/tariff', title: '国际关税预警', titleEn: 'Carbon Tariff Alert', icon: 'Warning' },
-    { path: '/national/blacklist', title: '黑名单通报系统', titleEn: 'Blacklist', icon: 'Lock' }
+    { path: '/national/blacklist', title: '黑名单通报系统', titleEn: 'Blacklist', icon: 'Lock' },
+    { path: '/national/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
   ],
   admin: [
     { path: '/admin/dashboard', title: '系统监控看板', titleEn: 'System Monitor', icon: 'Odometer' },

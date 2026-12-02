@@ -1,6 +1,7 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.Result;
+import com.qnct.security.DataScopeContext;
 import com.qnct.service.LlmGateway;
 import com.qnct.service.RuleEngineService;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,7 +30,8 @@ public class ReviewController {
 
     @GetMapping("/tasks")
     public Result<List<Map<String, Object>>> tasks() {
-        return Result.ok(jdbc.queryForList("""
+        String city = DataScopeContext.regionCity();
+        String sql = """
                 SELECT t.task_no AS no, o.name AS org, o.city,
                        CASE t.data_type
                            WHEN 'REPORT' THEN (SELECT r.period FROM carbon_report r WHERE r.id = t.source_biz_id)
@@ -45,9 +47,11 @@ public class ReviewController {
                        t.create_time AS createTime
                 FROM gov_review_task t
                 LEFT JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0
+                """ + (city == null ? "" : " WHERE o.city = ?") + """
                 ORDER BY t.create_time DESC, t.id DESC
                 LIMIT 100
-                """));
+                """;
+        return Result.ok(jdbc.queryForList(sql, city == null ? new Object[0] : new Object[]{city}));
     }
 
     /** F6 波动判定：批量指标对比阈值 */

@@ -91,7 +91,7 @@
             <div v-for="warning in warnings" :key="warning.no" class="warn-item">
               <span class="w-dot"></span>
               <div class="w-body">
-                <div class="w-title">{{ warning.title }}<el-tag size="small" type="warning" round>{{ statusLabel(warning.status) }}</el-tag></div>
+                <div class="w-title">{{ warning.title }}<el-tag size="small" type="warning" round>{{ $dict('VERIFY_CONCLUSION', warning.status) }}</el-tag></div>
                 <div class="w-sub">{{ warning.reason }}</div>
               </div>
             </div>
@@ -178,7 +178,6 @@ const GEO_CITIES = [
   { name: '黔东南苗族侗族自治州', short: '黔东南', aliases: ['黔东南', '黔东南州'] },
   { name: '黔南布依族苗族自治州', short: '黔南', aliases: ['黔南', '黔南州'] }
 ]
-const heatColors = ['#0d5c8a', '#0e9b7d', '#0ec56f', '#a7d927', '#ffdf32']
 const router = useRouter()
 const dateText = ref('')
 const timeText = ref('')
@@ -224,9 +223,6 @@ function cityByName(name: string) {
   const canonical = canonicalCity(name)
   return cityRows.value.find((row) => canonicalCity(row.name) === canonical)
 }
-function statusLabel(status: string) {
-  return ({ PENDING: '待初审', PASSED: '已通过', REJECTED: '已退回' } as Record<string, string>)[status] ?? status
-}
 function esc(value: unknown) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char))
 }
@@ -236,6 +232,13 @@ const cityData = computed<Record<string, number | null>>(() => Object.fromEntrie
   return [city.name, toNumber(row?.emission ?? row?.value)]
 })))
 const maxCityValue = computed(() => Math.max(1, ...Object.values(cityData.value).filter((value): value is number => value !== null)))
+/** 市州占全省（有数据市州合计）比例，用于五级分位着色（F12）；无数据为 null */
+const cityShare = computed<Record<string, number | null>>(() => {
+  const values = Object.values(cityData.value)
+  const total = values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+  return Object.fromEntries(Object.entries(cityData.value).map(([name, value]) =>
+    [name, value === null || total <= 0 ? null : (value / total) * 100]))
+})
 const cityRank = computed(() => cityRows.value.map((row) => {
   const value = toNumber(row.emission ?? row.value)
   return { name: shortOf(row.name), fullName: canonicalCity(row.name), value }
@@ -305,11 +308,19 @@ function setMapOption() {
       }
     },
     visualMap: {
-      min: 0, max: maxCityValue.value,
-      left: 22, bottom: '19%', orient: 'vertical', itemWidth: 14, itemHeight: 158,
-      calculable: false, inRange: { color: heatColors }, text: ['高', '低'], textGap: 10,
-      textStyle: { color: '#9fb6d4', fontSize: 12, fontWeight: 600 }, formatter: () => '',
-      itemStyle: { borderColor: 'rgba(0, 209, 255, 0.45)', borderWidth: 1, shadowColor: 'rgba(0, 209, 255, 0.35)', shadowBlur: 10 }
+      type: 'piecewise',
+      left: 22, bottom: '19%', orient: 'vertical',
+      pieces: [
+        { gt: 30, label: '>30% 核心区', color: '#ffdf32' },
+        { gt: 5, lte: 30, label: '5%–30%', color: '#a7d927' },
+        { gt: 2, lte: 5, label: '2%–5%', color: '#0ec56f' },
+        { gt: 1, lte: 2, label: '1%–2%', color: '#12a08a' },
+        { gt: 0, lte: 1, label: '<1%', color: '#1e7fae' }
+      ],
+      itemWidth: 14, itemHeight: 10, itemGap: 9,
+      textStyle: { color: '#9fb6d4', fontSize: 11, fontWeight: 600 },
+      itemStyle: { borderColor: 'rgba(0, 209, 255, 0.45)', borderWidth: 1 },
+      text: ['高', '低'], textGap: 8
     },
     geo: {
       map: 'guizhou', roam: false, zoom: 1.06, layoutCenter: ['50%', '50%'], layoutSize: '93%',
@@ -323,7 +334,7 @@ function setMapOption() {
     },
     series: [{
       type: 'map', map: 'guizhou', geoIndex: 0,
-      data: GEO_CITIES.map((city) => ({ name: city.name, value: cityData.value[city.name] }))
+      data: GEO_CITIES.map((city) => ({ name: city.name, value: cityShare.value[city.name] }))
     }, {
       type: 'scatter', coordinateSystem: 'geo', geoIndex: 0, symbolSize: 6, zlevel: 3,
       itemStyle: { color: '#ffdf32', borderColor: 'rgba(255, 223, 50, 0.45)', borderWidth: 3, shadowColor: 'rgba(255,223,50,.7)', shadowBlur: 10 },

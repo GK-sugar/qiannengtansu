@@ -25,8 +25,8 @@
         <el-table-column prop="type" label="类型" width="100" />
         <el-table-column prop="status" label="状态" width="100">
           <template #default="{ row }">
-            <el-tag size="small" round :type="row.status === 'DONE' ? 'success' : row.status === 'DOING' ? 'warning' : 'info'">
-              {{ statusText(row.status) }}
+            <el-tag size="small" round :type="$tag('TASK_STATUS', row.status)">
+              {{ $dict('TASK_STATUS', row.status) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -102,10 +102,6 @@ const drawer = ref(false)
 const addVisible = ref(false)
 const current = ref<any>(null)
 const finding = reactive<any>({ category: 'FINDING', content: '', risk: '中', owner: '', deadline: '' })
-
-function statusText(s: string) {
-  return ({ PENDING: '待接收', DOING: '进行中', DONE: '已完成', OVERDUE: '已逾期', CANCELED: '已取消' } as Record<string, string>)[s] || s
-}
 
 async function loadAll() {
   loading.value = true

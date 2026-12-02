@@ -1,0 +1,267 @@
+package com.qnct.controller.national;
+
+import com.qnct.common.Result;
+import com.qnct.entity.CbamCertificate;
+import com.qnct.mapper.CbamCertificateMapper;
+import com.qnct.security.SecurityUtils;
+import com.qnct.service.FileService;
+import com.qnct.service.HashChainService;
+import com.qnct.util.Sha256Util;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+/**
+ * CBAM 证书签发（国家级终审端）：
+ *   - 核查报告（cbam_verification_report）经国家级审核通过后，签发应购证书；
+ *   - 证书编号：CBAM-{YYYY}-{orgId 补零 6 位}-{6位流水}；
+ *   - 证书内部 generate verify_hash 供验真核对（编号 + 验真码）；
+ *   - 签发即渲染 A4 可打印证书文件落 sys_file，SHA-256 写哈希链，可经 /{id}/pdf 重新下载。
+ */
+@RestController
+@RequestMapping("/api/v1/national/cbam/cert")
+public class CbamCertController {
+
+    @Qualifier("jdbcTemplate")
+    private final JdbcTemplate jdbc;
+    private final CbamCertificateMapper mapper;
+    private final FileService files;
+    private final HashChainService hashChain;
+    private final SecureRandom rand = new SecureRandom();
+
+    public CbamCertController(JdbcTemplate jdbc, CbamCertificateMapper mapper,
+                              FileService files, HashChainService hashChain) {
+        this.jdbc = jdbc;
+        this.mapper = mapper;
+        this.files = files;
+        this.hashChain = hashChain;
+    }
+
+    /** 待签发：CBAM 报告中 verified_co2e > benchmark 且 review_by 已填（表示已审核通过）的 */
+    @GetMapping("/pending")
+    public Result<List<Map<String, Object>>> pending() {
+        return Result.ok(jdbc.queryForList(
+                "SELECT r.*, o.org_name FROM cbam_verification_report r LEFT JOIN sys_org o ON o.id=r.org_id "
+                        + "LEFT JOIN cbam_certificate c ON c.report_id=r.id "
+                        + "WHERE c.id IS NULL AND r.review_by IS NOT NULL AND r.deleted=0 ORDER BY r.report_no DESC LIMIT 50"));
+    }
+
+    /** 国家级签发证书 */
+    @PostMapping("/issue")
+    @Transactional
+    public Result<Map<String, Object>> issue(@RequestBody Map<String, Object> body) {
+        Long reportId = Long.valueOf(body.get("reportId").toString());
+        Long currentUserId = SecurityUtils.current().getId();
+        var rows = jdbc.queryForList("SELECT * FROM cbam_verification_report WHERE id=?", reportId);
+        if (rows.isEmpty()) return Result.fail(404, "核查报告不存在");
+        Map<String, Object> r = rows.get(0);
+        // 证书编号：查下一张流水
+        String year = ((Number) r.get("period_year")).toString();
+        Long orgId = ((Number) r.get("org_id")).longValue();
+        String orgPad = String.format("%06d", orgId);
+        Long nextSeq = jdbc.queryForObject(
+                "SELECT COUNT(*) + 1 FROM cbam_certificate WHERE cert_no LIKE ?",
+                Long.class, "CBAM-" + year + "-" + orgPad + "-%");
+        String certNo = String.format("CBAM-%s-%s-%06d", year, orgPad, nextSeq);
+        String verifyCode = randomBase36(6);
+        // verify_hash = SHA256(certNo | verifyCode | period | orgId) — 公开验真不可逆推出明文
+        String verifyHash = com.qnct.util.Sha256Util.hex(certNo + "|" + verifyCode + "|" + year + "|" + orgId + "|CBAM");
+
+        String cnCode = (String) body.get("cnCode");
+        String productName = (String) body.get("productName");
+        if (productName == null) productName = "CBAM 混合产品";
+        Number purchased = (Number) r.get("purchased_co2e");
+        if (purchased == null) purchased = 0;
+
+        CbamCertificate c = new CbamCertificate();
+        c.setCertNo(certNo);
+        c.setOrgId(orgId);
+        String orgName = (String) r.get("org_name");
+        if (orgName == null || orgName.isBlank()) {
+            try {
+                orgName = jdbc.queryForObject("SELECT name FROM sys_org WHERE id=?", String.class, orgId);
+            } catch (Exception ignored) {
+            }
+        }
+        c.setOrgName(orgName == null || orgName.isBlank() ? "org_" + orgId : orgName);
+        c.setReportId(reportId);
+        c.setCnCode(cnCode);
+        c.setProductName(productName);
+        c.setPeriodYear(((Number) r.get("period_year")).intValue());
+        c.setVolumeCo2e(purchased.doubleValue());
+        c.setEuaPriceEur(r.get("eua_price_eur") != null ? ((Number) r.get("eua_price_eur")).doubleValue() : null);
+        c.setStatus("ISSUED");
+        c.setIssueBy(currentUserId);
+        c.setIssueTime(LocalDateTime.now());
+        c.setVerifyHash(verifyHash);
+        c.setVerifyCode(verifyCode);
+        mapper.insert(c);
+
+        // 签发即渲染证书文件（A4 可打印）→ sys_file 落库 → SHA-256 写哈希链
+        Map<String, Object> doc = generateDocument(c);
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("certNo", certNo);
+        resp.put("verifyCode", verifyCode); // 仅在签发时返回，后续从 DB 取出脱敏
+        resp.put("verifyHash", verifyHash);
+        resp.put("fileId", doc.get("fileId"));
+        resp.put("fileName", doc.get("fileName"));
+        resp.put("sha256", doc.get("sha256"));
+        resp.put("blockSeq", doc.get("blockSeq"));
+        resp.put("msg", "证书签发成功，证书文件已落库并写入哈希链存证");
+        return Result.ok(resp);
+    }
+
+    /** 证书文件生成/重取：已生成过则直接返回登记文件，否则渲染并落库 */
+    @PostMapping("/{id}/document")
+    public Result<Map<String, Object>> document(@PathVariable Long id) {
+        var rows = jdbc.queryForList("SELECT * FROM cbam_certificate WHERE id=? AND deleted=0", id);
+        if (rows.isEmpty()) return Result.fail(404, "证书不存在");
+        Map<String, Object> row = rows.get(0);
+        Object fileIdObj = row.get("pdf_file_id");
+        if (fileIdObj != null) {
+            try {
+                Map<String, Object> meta = files.find(Long.parseLong(fileIdObj.toString()));
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("fileId", Long.parseLong(fileIdObj.toString()));
+                out.put("fileName", meta.get("file_name"));
+                out.put("cached", true);
+                out.put("msg", "证书文件已存在，可直接下载");
+                return Result.ok(out);
+            } catch (Exception ignored) {
+                // 登记文件丢失则重新渲染
+            }
+        }
+        CbamCertificate c = mapper.selectById(id);
+        if (c == null) return Result.fail(404, "证书不存在");
+        return Result.ok(generateDocument(c));
+    }
+
+    /** 证书列表（按 org 过滤） */
+    @GetMapping("/list")
+    public Result<List<Map<String, Object>>> list(@RequestParam(required = false) Long orgId) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT c.id, c.cert_no, c.org_id, c.org_name, c.period_year, c.volume_co2e, "
+                        + "c.cn_code, c.product_name, c.status, c.issue_time, c.verify_hash "
+                        + "FROM cbam_certificate c WHERE c.deleted=0");
+        List<Object> args = new ArrayList<>();
+        if (orgId != null) { sql.append(" AND c.org_id=?"); args.add(orgId); }
+        sql.append(" ORDER BY c.issue_time DESC LIMIT 200");
+        List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
+        // verify_code 不返回（安全）
+        for (Map<String, Object> r : rows) r.remove("verify_code");
+        return Result.ok(rows);
+    }
+
+    /** 吊销 */
+    @PostMapping("/{id}/revoke")
+    public Result<Void> revoke(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        jdbc.update("UPDATE cbam_certificate SET status='REVOKED', revoke_by=?, revoke_time=NOW(), revoke_reason=?, update_time=NOW() WHERE id=?",
+                SecurityUtils.current().getId(), body.get("reason"), id);
+        return Result.ok(null);
+    }
+
+    private String randomBase36(int len) {
+        StringBuilder sb = new StringBuilder();
+        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        for (int i = 0; i < len; i++) sb.append(chars.charAt(rand.nextInt(chars.length())));
+        return sb.toString();
+    }
+
+    /**
+     * 渲染 A4 可打印证书 → sys_file 落库 → 回填 pdf_file_id → SHA-256 写哈希链。
+     * 验真码随证书文件一并交付（证书实物本就需印验真码），列表接口仍保持脱敏。
+     */
+    private Map<String, Object> generateDocument(CbamCertificate c) {
+        Long userId = SecurityUtils.userId();
+        String html = renderCert(c);
+        String fileName = c.getCertNo() + "_CBAM应购证书.html";
+        byte[] bytes = FileService.utf8(html);
+        var stored = files.store("CBAM_CERT", c.getId(), fileName, "html", bytes, c.getOrgId(), userId);
+        jdbc.update("UPDATE cbam_certificate SET pdf_file_id=?, update_time=NOW() WHERE id=?", stored.id(), c.getId());
+        var block = hashChain.append("CBAM_CERT", c.getId(), c.getCertNo(), Map.of(
+                "certNo", c.getCertNo(), "orgId", c.getOrgId(), "orgName", c.getOrgName(),
+                "periodYear", c.getPeriodYear(), "volumeCo2eKg", c.getVolumeCo2e(),
+                "fileId", stored.id(), "fileName", fileName,
+                "sha256", stored.sha256(), "verifyHash", c.getVerifyHash() == null ? "" : c.getVerifyHash()),
+                userId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("fileId", stored.id());
+        out.put("fileName", fileName);
+        out.put("sha256", stored.sha256());
+        out.put("size", stored.size());
+        out.put("blockSeq", block.getBlockSeq());
+        out.put("chainHash", block.getDataHash());
+        out.put("msg", "证书文件已落库 sys_file 并写入哈希链；下载后可用浏览器「打印 → 另存为 PDF」归档");
+        return out;
+    }
+
+    private String renderCert(CbamCertificate c) {
+        String genTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        BigDecimal volumeT = BigDecimal.valueOf(c.getVolumeCo2e() == null ? 0 : c.getVolumeCo2e())
+                .divide(BigDecimal.valueOf(1000), 4, RoundingMode.HALF_UP);
+        String price = c.getEuaPriceEur() == null ? "—"
+                : "€" + BigDecimal.valueOf(c.getEuaPriceEur()).setScale(2, RoundingMode.HALF_UP).toPlainString() + "/t";
+        boolean revoked = "REVOKED".equals(c.getStatus());
+        return """
+                <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+                <title>%1$s CBAM 应购证书</title>
+                <style>
+                  @page { size: A4; margin: 18mm; }
+                  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1a2433; font-size: 13px; line-height: 1.8; }
+                  h1 { text-align: center; font-size: 24px; letter-spacing: 6px; margin: 0 0 4px; }
+                  .sub { text-align: center; font-size: 11px; color: #66738a; letter-spacing: 3px; margin-bottom: 24px; }
+                  .frame { border: 3px double #0b7a55; border-radius: 10px; padding: 26px 30px; }
+                  .no { text-align: center; font-size: 17px; font-weight: 700; color: #0b7a55; margin-bottom: 16px; letter-spacing: 1px; }
+                  table { width: 100%%; border-collapse: collapse; font-size: 13px; }
+                  th, td { border: 1px solid #d7e0ec; padding: 8px 10px; }
+                  th { background: #eef4fa; width: 32%%; text-align: left; }
+                  .hash { font-family: Consolas, monospace; font-size: 11px; word-break: break-all; }
+                  .code { font-family: Consolas, monospace; font-size: 15px; font-weight: 700; letter-spacing: 3px; color: #0b7a55; }
+                  .foot { margin-top: 22px; font-size: 11px; color: #66738a; border-top: 1px solid #d7e0ec; padding-top: 10px; }
+                  .revoke { color: #c0392b; font-weight: 700; }
+                </style></head><body>
+                <h1>CBAM 应购证书</h1>
+                <div class="sub">EU CARBON BORDER ADJUSTMENT MECHANISM · CERTIFICATE OF PURCHASED VOLUME</div>
+                <div class="frame">
+                  <div class="no">证书编号：%1$s</div>
+                  <table>
+                    <tr><th>履约企业</th><td>%2$s（机构号 %3$d）</td></tr>
+                    <tr><th>CN 海关编码</th><td>%4$s</td></tr>
+                    <tr><th>产品名称</th><td>%5$s</td></tr>
+                    <tr><th>覆盖年度</th><td>%6$d</td></tr>
+                    <tr><th>应购可抵销量</th><td><b>%7$s tCO₂e</b>（%8$s kgCO₂e）</td></tr>
+                    <tr><th>EUA 参考价</th><td>%9$s（签发时点参考，非交易依据）</td></tr>
+                    <tr><th>签发时间</th><td>%10$s</td></tr>
+                    <tr><th>签发方</th><td>黔能碳溯平台 · 国家级终审与发证中心</td></tr>
+                    <tr><th>验真码</th><td><span class="code">%11$s</span>（凭证书编号 + 验真码核验）</td></tr>
+                    <tr><th>验真哈希 SHA-256</th><td class="hash">%12$s</td></tr>
+                    <tr><th>证书状态</th><td class="%14$s">%13$s</td></tr>
+                  </table>
+                </div>
+                <div class="foot">本证书由黔能碳溯平台按核查报告核查确认的超额隐含排放签发，仅用于平台内部履约与演示；
+                文件 SHA-256 与区块号已写入 sys_hash_chain 存证，篡改任一字段验链必失败。
+                签发编号 %1$s · 生成时间 %15$s · 机构号 %3$d。</div>
+                </body></html>
+                """.formatted(
+                FileService.esc(c.getCertNo()), FileService.esc(c.getOrgName()), c.getOrgId(),
+                FileService.esc(c.getCnCode() == null ? "—" : c.getCnCode()),
+                FileService.esc(c.getProductName() == null ? "—" : c.getProductName()),
+                c.getPeriodYear(), volumeT.toPlainString(),
+                BigDecimal.valueOf(c.getVolumeCo2e() == null ? 0 : c.getVolumeCo2e()).stripTrailingZeros().toPlainString(),
+                price,
+                c.getIssueTime() == null ? genTime : c.getIssueTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
+                FileService.esc(c.getVerifyCode() == null ? "—" : c.getVerifyCode()),
+                c.getVerifyHash() == null || c.getVerifyHash().isBlank() ? "—" : c.getVerifyHash(),
+                revoked ? "已吊销" : "已签发", revoked ? "revoke" : "",
+                genTime);
+    }
+}

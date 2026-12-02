@@ -1,0 +1,97 @@
+package com.qnct.service.impl;
+
+import com.qnct.entity.SysApiKey;
+import com.qnct.mapper.SysApiKeyMapper;
+import com.qnct.service.OpenApiKeyService;
+import com.qnct.util.Sha256Util;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class OpenApiKeyServiceImpl implements OpenApiKeyService {
+
+    private final SysApiKeyMapper mapper;
+    @Qualifier("jdbcTemplate")
+    private final JdbcTemplate jdbc;
+    private final SecureRandom rand = new SecureRandom();
+
+    public OpenApiKeyServiceImpl(SysApiKeyMapper mapper, JdbcTemplate jdbc) {
+        this.mapper = mapper;
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public String sha256(String raw) {
+        return com.qnct.util.Sha256Util.hex(raw);
+    }
+
+    @Override
+    public Map<String, Object> create(String keyName, Long orgId, String roleKey, String scope, Integer rateLimitPerMin, String remark, Long createBy) {
+        // 生成 32 字符随机 key（base36，避免特殊字符）
+        StringBuilder sb = new StringBuilder("qnct_");
+        for (int i = 0; i < 32; i++) sb.append(Character.toChars('a' + rand.nextInt(26) + (rand.nextInt(2) == 0 ? 0 : -32))[0]);
+        // 简化：只用 base36
+        sb.setLength(0);
+        sb.append("qnct_");
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz";
+        for (int i = 0; i < 32; i++) sb.append(alphabet.charAt(rand.nextInt(alphabet.length())));
+        String raw = sb.toString();
+
+        SysApiKey row = new SysApiKey();
+        row.setKeyName(keyName);
+        row.setApiKeyHash(sha256(raw));
+        row.setOrgId(orgId);
+        row.setRoleKey(roleKey);
+        row.setScope(scope == null || scope.isBlank() ? "open:read,open:verify" : scope);
+        row.setRateLimitPerMin(rateLimitPerMin == null ? 600 : rateLimitPerMin);
+        row.setStatus("ACTIVE");
+        row.setRemark(remark);
+        row.setCreateBy(createBy);
+        mapper.insert(row);
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("keyId", row.getId());
+        resp.put("apiKey", raw);
+        resp.put("tip", "明文只显示一次，请妥善保管。");
+        return resp;
+    }
+
+    @Override
+    public SysApiKey resolve(String rawKey) {
+        String hash = sha256(rawKey);
+        return mapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysApiKey>()
+                .eq(SysApiKey::getApiKeyHash, hash)
+                .eq(SysApiKey::getStatus, "ACTIVE")
+                .last("limit 1"));
+    }
+
+    @Override
+    public void invoke(Long keyId, String path) {
+        try {
+            jdbc.update("UPDATE sys_api_invoke_log SET call_count = call_count + 1 WHERE api_key_id = ?", keyId);
+        } catch (Exception ignore) {
+            // 无调用统计表就跳过
+        }
+    }
+
+    @Override
+    public List<SysApiKey> list(Long orgId, String roleKey) {
+        return mapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysApiKey>()
+                .eq(orgId != null, SysApiKey::getOrgId, orgId)
+                .eq(roleKey != null, SysApiKey::getRoleKey, roleKey)
+                .orderByDesc(SysApiKey::getCreateTime));
+    }
+
+    @Override
+    public void revoke(Long id, String reason) {
+        jdbc.update("UPDATE sys_api_key SET status='DISABLED', remark=CONCAT(IFNULL(remark,''),' | REVOKED(',?,') at ',?, update_time = NOW() WHERE id=?",
+                reason, LocalDateTime.now().toString(), id);
+    }
+}

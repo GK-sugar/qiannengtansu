@@ -26,7 +26,8 @@ import java.util.TreeMap;
 /**
  * 企业端 · AI 碳管家（SSE 流式）
  * 回答前先从数据库组装企业实况上下文（活动数据排放、现行因子、待处理预警），
- * 有 Key 时交给 qwen-plus 结合数据推理；无 Key 时知识库降级同样携带数据实况。
+ * 再按问题关键词对 methodology_library / policy_document 做轻量检索增强（RAG），
+ * 命中的标准与政策原文摘要随上下文交给模型；无 Key 时知识库降级同样携带数据实况。
  */
 @RestController
 @RequestMapping("/api/v1/enterprise/ai")
@@ -36,13 +37,16 @@ public class AiController {
     private final EntActivityDataMapper activityMapper;
     private final EmissionFactorMapper factorMapper;
     private final GovAnomalyAlertMapper alertMapper;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public AiController(LlmGateway llm, EntActivityDataMapper activityMapper,
-                        EmissionFactorMapper factorMapper, GovAnomalyAlertMapper alertMapper) {
+                        EmissionFactorMapper factorMapper, GovAnomalyAlertMapper alertMapper,
+                        org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.llm = llm;
         this.activityMapper = activityMapper;
         this.factorMapper = factorMapper;
         this.alertMapper = alertMapper;
+        this.jdbc = jdbc;
     }
 
     /** SSE：data: {delta:"..."}，结束 data: {done:true, live:boolean} */
@@ -50,7 +54,7 @@ public class AiController {
     public SseEmitter chat(@Valid @RequestBody ChatRequest req) {
         SseEmitter emitter = new SseEmitter(120_000L);
         Long orgId = SecurityUtils.orgId();
-        String context = buildDbContext(orgId);
+        String context = buildDbContext(orgId) + buildRagContext(req.message());
         String answer = llm.chat(req.message(), req.history() == null ? null
                         : req.history().stream().map(h -> Map.of("role", h.role(), "content", h.content())).toList(),
                 context);
@@ -71,6 +75,70 @@ public class AiController {
             }
         }).start();
         return emitter;
+    }
+
+    /**
+     * 轻量 RAG：按问题与标题的二元组重合度对 methodology_library / policy_document 打分，
+     * 取命中最多的前 4 条原文摘要拼入上下文；知识库为空或查询失败时返回空串。
+     */
+    private String buildRagContext(String question) {
+        if (question == null || question.isBlank()) {
+            return "";
+        }
+        try {
+            record Scored(String line, int score) {}
+            List<Scored> scored = new java.util.ArrayList<>();
+            List<Map<String, Object>> methods = jdbc.queryForList(
+                    "SELECT code, title, industry, summary FROM methodology_library LIMIT 200");
+            for (Map<String, Object> r : methods) {
+                int s = score(question, r.get("title"), r.get("industry"));
+                if (s > 0) {
+                    scored.add(new Scored("【" + r.get("code") + "】" + r.get("title")
+                            + (r.get("industry") == null ? "" : "（适用：" + r.get("industry") + "）")
+                            + "：" + brief(r.get("summary")), s));
+                }
+            }
+            List<Map<String, Object>> policies = jdbc.queryForList(
+                    "SELECT doc_no, title, category, summary FROM policy_document LIMIT 200");
+            for (Map<String, Object> r : policies) {
+                int s = score(question, r.get("title"), r.get("category"));
+                if (s > 0) {
+                    scored.add(new Scored("【政策 " + r.get("doc_no") + "】" + r.get("title")
+                            + "：" + brief(r.get("summary")), s));
+                }
+            }
+            if (scored.isEmpty()) {
+                return "";
+            }
+            scored.sort(java.util.Comparator.comparingInt(Scored::score).reversed());
+            StringBuilder sb = new StringBuilder("【方法学与政策知识库·检索增强】");
+            for (int i = 0; i < Math.min(4, scored.size()); i++) {
+                sb.append(scored.get(i).line()).append('；');
+            }
+            return sb.toString();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    /** 标题二元组（连续两字滑窗）在问题中的命中数 + 行业/类别整词命中加成 */
+    private static int score(String question, Object title, Object tag) {
+        if (title == null) return 0;
+        String t = String.valueOf(title);
+        int hit = 0;
+        for (int i = 0; i + 2 <= t.length(); i++) {
+            String bigram = t.substring(i, i + 2);
+            if (bigram.chars().anyMatch(c -> c < 128)) continue; // 跳过含半角字符的片段
+            if (question.contains(bigram)) hit++;
+        }
+        if (tag != null && question.contains(String.valueOf(tag))) hit += 3;
+        return hit;
+    }
+
+    private static String brief(Object summary) {
+        if (summary == null) return "";
+        String s = String.valueOf(summary);
+        return s.length() > 80 ? s.substring(0, 80) + "…" : s;
     }
 
     /** 从数据库组装当前企业实况上下文；数据库不可用时返回空串，不影响问答主流程 */
