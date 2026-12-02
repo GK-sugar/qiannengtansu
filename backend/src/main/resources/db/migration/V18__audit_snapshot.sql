@@ -1,5 +1,5 @@
 -- ============================================================================
--- Flyway Migration: V17__audit_snapshot
+-- Flyway Migration: V18__audit_snapshot
 -- 日期: 2026-12-02
 -- 目的: 全链路审计的字段级变更快照。
 --   现有 sys_audit_log.result 的语义是 SUCCESS/FAIL，不是 JSON；

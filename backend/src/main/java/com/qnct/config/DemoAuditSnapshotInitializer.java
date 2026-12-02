@@ -37,7 +37,7 @@ public class DemoAuditSnapshotInitializer implements ApplicationRunner {
             throw new IllegalStateException("Demo profile must be activated with -demo");
         }
         try (Connection connection = dataSource.getConnection()) {
-            execute(connection, "db/migration/V17__audit_snapshot.sql");
+            execute(connection, "db/migration/V18__audit_snapshot.sql");
             execute(connection, "db/demo-audit-snapshots.sql");
             log.info("Demo audit snapshots initialized");
         } catch (Exception e) {
