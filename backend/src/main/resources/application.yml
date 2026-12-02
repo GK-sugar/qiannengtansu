@@ -64,9 +64,6 @@ mybatis-plus:
 
 # ---------- 应用自定义参数 ----------
 app:
-  auth:
-    # 生产必须 false：禁止用内置演示口令登录；开发配置文件会覆盖为 true
-    demo-fallback: ${AUTH_DEMO_FALLBACK:false}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5175,http://127.0.0.1:5175}
   jwt:
@@ -92,7 +89,6 @@ app:
     type: ${STORAGE_TYPE:local}
     # type=oss 时此项不生效，可保持默认值；仅 type=local 时填写本地存储目录。
     local-dir: ${STORAGE_LOCAL_DIR:./data/prod}
-    production-local-dir: ${STORAGE_LOCAL_DIR:./data/prod}
     oss:
       # ========== 阿里云 OSS【此处需填入API Key】==========
       # 申请：https://ram.console.aliyun.com/ 创建 AccessKey；https://oss.console.aliyun.com/ 创建 Bucket 查看OSS互联网访问地址(endpoint)

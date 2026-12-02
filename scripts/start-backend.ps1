@@ -2,10 +2,8 @@
 # 黔能碳溯 · 后端启动脚本
 # 1) 自动加载 backend\.env 中密钥（DASHSCOPE_API_KEY / AMAP_WEB_KEY 等）
 # 2) 使用 Temurin17 启动 Spring Boot（系统默认 JDK 为 8 会导致启动失败）
-# 用法：powershell -ExecutionPolicy Bypass -File scripts\start-backend.ps1 [-Demo]
+# 用法：powershell -ExecutionPolicy Bypass -File scripts\start-backend.ps1
 # ============================================================
-[CmdletBinding()]
-param([switch]$Demo)
 
 $ROOT = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $ROOT 'backend\.env'
@@ -34,5 +32,4 @@ if (-not (Test-Path $java17)) {
 }
 
 $javaArgs = @('-jar', (Join-Path $ROOT 'backend\target\qnct-backend.jar'))
-if ($Demo) { $javaArgs += '-demo' }
 & $java17 @javaArgs

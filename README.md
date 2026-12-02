@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V17 连续迁移（见 `backend/src/main/resources/db/migration/`）；生产库 `qnct` / 演示库 `qnct_demo`
+- 数据库设计：Flyway V1~V17 连续迁移（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -35,7 +35,7 @@
 | 数据库表 | 68 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6，V17 删除 4 张被取代的表 |
 | 排放因子 | 19 条生效 | 能源燃烧 6 / 材料隐含 4 / 工业过程 5 / 运输 4（`emission_factor`，版本化扩展） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
-| 测试 | 后端 14 个测试类（93 用例） + 前端 Vitest 5 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射；状态机全覆盖仍可继续补 |
+| 测试 | 后端 11 个测试类（82 用例） + 前端 Vitest 5 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射；状态机全覆盖仍可继续补 |
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
@@ -79,7 +79,7 @@
 | FR-11 | 政策库 / 合规日历 | ✅ 10 + 10 条 + 每日 08:00 站内提醒 |
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | 🟡 菜单/框架可切换，正文中文 |
-| FR-14 | 自动化测试 | 🟡 后端 14 类 93 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
+| FR-14 | 自动化测试 | 🟡 后端 11 类 82 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
 | FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V17 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
@@ -96,7 +96,7 @@
 | 后端框架 | Spring Boot | 3.3.5 | 单体应用，一个进程一个端口（8082） |
 | Web / 校验 / SSE | Spring MVC + Validation | 随 Boot | REST 接口、DTO 校验、AI 流式回答 |
 | ORM | MyBatis-Plus | 3.5.7 | 单表零 SQL + 分页插件，两周出活最快 |
-| 数据库 | MySQL（connector-j 随 Boot） | 8.0 | 生产库 `qnct` / 演示库 `qnct_demo`，字符集 `utf8mb4` |
+| 数据库 | MySQL（connector-j 随 Boot） | 8.0 | 库名 `qnct`，字符集 `utf8mb4`；演示数据由迁移 V3/V10/V14 写入，清理用 `sql/cleanup_demo_data.sql` |
 | 缓存 / 分布式锁 | Redis（spring-data-redis） | 7（可选） | 生产启用哈希链写入分布式锁（SETNX），未启动自动回退 JVM 锁 |
 | 鉴权 | Spring Security + JWT（JJWT） | 0.12.6 | 无状态令牌 + URL 级角色隔离 |
 | 密码加密 | BCrypt | 随 Security | `sys_user` 密码哈希 |
@@ -242,7 +242,7 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V17` | Flyway 迁移（17 个版本顺序执行） | 生产 / demo 首次初始化，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V17` | Flyway 迁移（17 个版本顺序执行） | 首次初始化，自动创建 `flyway_schema_history` |
 | `sql/seed_ceads_emission_data.sql` | 国家 + 31 省年度 CO₂ 排放数据（1997-2022） | 来源中国碳核算数据库 CEADs（见下节） |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
@@ -435,7 +435,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（配置 `DASHSCOPE_API_KEY` 后使用 qwen3-vl-plus，字段精确匹配）→ 确认入库 → AI 碳管家流式回答 → 核算标准切换（国标 / 行标 / 团标联动）→ 物流地图（配置 `AMAP_WEB_KEY` 后真实底图渲染，否则 Canvas 兜底）。
 - **接口冒烟**：167 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
 - **注册链路**：13/13 接口端到端 + 重启冒烟 7/7，企业与核查机构各开通 1 个账号，哈希链 460—464 对账 0 处不一致。
-- **自动化回归**：后端 `mvn test`（14 个测试类 93 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真 MockMvc、证据链隔离、Scope3 分摊、404 映射等）；前端 `npm run test`（Vitest 5 用例）+ `npm run type-check`。
+- **自动化回归**：后端 `mvn test`（11 个测试类 82 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真 MockMvc、证据链隔离、Scope3 分摊、404 映射等）；前端 `npm run test`（Vitest 5 用例）+ `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时返回明确错误或空状态，不注入演示数据，页面不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
 - **页面走查**：五端 50 个页面文件全角色回归（推荐演示路线即回归清单）。

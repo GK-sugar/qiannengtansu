@@ -1,12 +1,9 @@
 package com.qnct.service;
 
-import com.qnct.QnctApplication;
 import com.qnct.common.BizException;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -26,16 +23,11 @@ import java.util.regex.Pattern;
 @Service
 public class StorageGateway {
 
-    private final Environment environment;
-
     @Value("${app.storage.type:local}")
     private String type;
 
     @Value("${app.storage.local-dir:./data/prod}")
     private String localDir;
-
-    @Value("${app.storage.production-local-dir:./data/prod}")
-    private String productionLocalDir;
 
     @Value("${app.storage.oss.endpoint:}")
     private String endpoint;
@@ -49,25 +41,12 @@ public class StorageGateway {
     @Value("${app.storage.oss.access-key-secret:}")
     private String sk;
 
-    public StorageGateway(Environment environment) {
-        this.environment = environment;
-    }
-
     @PostConstruct
     void init() {
-        if (isDemoMode()) {
-            type = "local";
-            log.info("Demo storage forced to local directory {}", localDir);
-        }
         if (!"local".equalsIgnoreCase(type) && !"oss".equalsIgnoreCase(type)) {
             throw new BizException("不支持的存储类型：" + type);
         }
         Path root = Paths.get(localDir).toAbsolutePath().normalize();
-        Path productionRoot = Paths.get(productionLocalDir).toAbsolutePath().normalize();
-        if (isDemoMode() && (root.equals(productionRoot)
-                || root.startsWith(productionRoot) || productionRoot.startsWith(root))) {
-            throw new BizException("生产与演示本地存储目录必须平级且互不包含");
-        }
         if ("local".equalsIgnoreCase(type)) {
             try {
                 Files.createDirectories(root);
@@ -75,10 +54,6 @@ public class StorageGateway {
                 throw new BizException("本地存储目录创建失败：" + e.getMessage());
             }
         }
-    }
-
-    private boolean isDemoMode() {
-        return QnctApplication.isDemoRequested() && environment.acceptsProfiles(Profiles.of("demo"));
     }
 
     private static final Pattern DIR_PATTERN = Pattern.compile("[a-z0-9_-]{1,32}");

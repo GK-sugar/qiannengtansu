@@ -66,14 +66,12 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: "3306"
       MYSQL_DB: ${MYSQL_DB:-qnct}
-      MYSQL_DB_DEMO: ${MYSQL_DB_DEMO:-qnct_demo}
       MYSQL_USER: ${MYSQL_APP_USER:?MYSQL_APP_USER must be set in deploy/.env}
       MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?MYSQL_APP_PASSWORD must be set in deploy/.env}
       # Redis 连接：带密码
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in deploy/.env}
-      REDIS_DB_DEMO: ${REDIS_DB_DEMO:-1}
       # JWT / 哈希盐 / CORS（必须显式）
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in deploy/.env}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
@@ -87,7 +85,6 @@ services:
       AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
       STORAGE_TYPE: ${STORAGE_TYPE:-local}
       STORAGE_LOCAL_DIR: ${STORAGE_LOCAL_DIR:-./data/prod}
-      STORAGE_LOCAL_DIR_DEMO: ${STORAGE_LOCAL_DIR_DEMO:-./data/demo}
       OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
       OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
       OSS_BUCKET: ${OSS_BUCKET:-}

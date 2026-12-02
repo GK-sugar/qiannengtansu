@@ -1,4 +1,4 @@
-# 开发环境：MySQL 8.0 + Redis（未启动时业务自动降级演示模式）
+# 开发环境：MySQL 8.0 + Redis（Redis 未启动时哈希链自动回退 JVM 锁）
 spring:
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:qnct}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false&connectTimeout=3000&socketTimeout=60000
@@ -14,7 +14,3 @@ spring:
 logging:
   level:
     com.qnct: debug
-app:
-  auth:
-    # 开发/演示环境：数据库不可用时可降级到内置演示口令；生产必须为 false
-    demo-fallback: ${AUTH_DEMO_FALLBACK:true}

@@ -44,5 +44,3 @@ app:
     salt: ${HASH_SALT}
   cors:
     allowed-origins: ${CORS_ORIGINS}
-  auth:
-    demo-fallback: false
