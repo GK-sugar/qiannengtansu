@@ -2,7 +2,7 @@
 -- 黔能碳溯 · 最终数据库结构快照
 -- 来源：init.sql + patch_2026-11-29_phase23.sql + patch_2026-11-29_quickwins.sql
 --      + patch_2026-11-30_register.sql + seed_ceads_emission_data.sql
--- 共 63 张表（62 业务表 + qnct_schema_version）的最终 DDL；不建库、不删表、不灌入种子数据。
+-- 共 64 张表（63 业务表 + qnct_schema_version）的最终 DDL；不建库、不删表、不灌入种子数据。
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS `qnct_schema_version` (
@@ -219,6 +219,23 @@ CREATE TABLE IF NOT EXISTS `sys_audit_log` (
   KEY `idx_audit_module` (`module`,`operate_time`),
   KEY `idx_audit_ip` (`ip`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='全量审计日志表';
+
+CREATE TABLE IF NOT EXISTS `sys_audit_snapshot` (
+  `id`             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `audit_log_id`   BIGINT UNSIGNED NOT NULL COMMENT '关联 sys_audit_log.id',
+  `resource_type`  VARCHAR(64)  NOT NULL COMMENT '资源类型: SYS_USER/EMISSION_FACTOR/CBAM_CERTIFICATE...',
+  `resource_key`   VARCHAR(128) DEFAULT NULL COMMENT '资源业务键: id/passport_no/cert_no...',
+  `operation`      VARCHAR(64)  DEFAULT NULL COMMENT 'UPDATE/DELETE/CREATE...',
+  `before_json`    MEDIUMTEXT   DEFAULT NULL COMMENT '修改前快照(JSON, 已脱敏)',
+  `after_json`     MEDIUMTEXT   DEFAULT NULL COMMENT '修改后快照(JSON, 已脱敏)',
+  `changed_fields` VARCHAR(1024) DEFAULT NULL COMMENT '变更字段, 逗号分隔',
+  `trace_id`       VARCHAR(64)  DEFAULT NULL COMMENT '请求链路 traceId',
+  `create_time`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_audit_log_id` (`audit_log_id`),
+  KEY `idx_audit_snapshot_resource` (`resource_type`,`resource_key`),
+  KEY `idx_audit_snapshot_trace` (`trace_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审计字段级变更快照';
 
 CREATE TABLE IF NOT EXISTS `sys_hash_chain` (
   `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',

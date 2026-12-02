@@ -146,6 +146,7 @@
           <include>schema.sql</include>
           <include>base-data.sql</include>
           <include>demo-seed.sql</include>
+          <include>demo-audit-snapshots.sql</include>
         </includes>
       </resource>
     </resources>
