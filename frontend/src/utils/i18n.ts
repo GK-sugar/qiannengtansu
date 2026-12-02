@@ -1,4 +1,6 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import en from 'element-plus/es/locale/lang/en'
 
 export type Locale = 'zh' | 'en'
 
@@ -14,17 +16,44 @@ export function toggleLocale() {
   setLocale(locale.value === 'zh' ? 'en' : 'zh')
 }
 
-/** 轻量文案：中文 / English 二选一 */
-export function t(zh: string, en: string): string {
-  return locale.value === 'zh' ? zh : en
+/** Element Plus locale（响应式传给 app.config.globalProperties.$ELEMENT） */
+export const epLocale = ref(locale.value === 'en' ? en : zhCn)
+watch(locale, (v) => { epLocale.value = v === 'en' ? en : zhCn })
+
+/** 核心翻译函数：同时传 zh 和 en，根据 locale 返回 */
+export function t(zh: string, enStr: string): string {
+  return locale.value === 'zh' ? zh : enStr
 }
 
-/** 框架级固定文案（顶栏 / 通知 / 空态） */
+/**
+ * 字典翻译：statusDict.ts 里同时存了 zh 和 en，按 locale 取。
+ * 如果只有 zh 没有 en（undefined），就 fallback 到 zh。
+ */
+export function dictT(zh: string | undefined, enStr: string | undefined): string {
+  if (locale.value === 'en' && enStr) return enStr
+  return zh ?? enStr ?? ''
+}
+
+/** 框架级固定文案（顶栏 / 通知 / 空态 / 角色 / 品牌） */
 export const UI = {
+  brandName: () => t('黔能碳溯', 'Qian-Neng Carbon Trace'),
+  brandSub: () => t('GUIZHOU · CARBON TRACE', 'GUIZHOU · CARBON TRACE'),
+  roleLabel: {
+    enterprise: () => t('企业用户', 'Enterprise'),
+    gov: () => t('省厅监管', 'Provincial Regulator'),
+    agency: () => t('核查机构', 'Verifier Agency'),
+    national: () => t('国家审批', 'National Approver'),
+    admin: () => t('超级管理员', 'Super Admin'),
+    default: () => t('平台用户', 'Platform User')
+  },
   now: () => t('此刻', 'Now'),
   notify: () => t('站内通知', 'Notifications'),
   markAllRead: () => t('全部已读', 'Mark all read'),
   noNotify: () => t('暂无通知', 'No notifications'),
   profile: () => t('个人信息', 'Profile'),
-  logout: () => t('退出登录', 'Sign out')
+  logout: () => t('退出登录', 'Sign out'),
+  langLabel: () => t('中 / EN', 'EN / 中'),
+  langTitle: () => t('Switch to English', '切换为中文'),
+  dropdownProfile: () => t('个人信息', 'Profile'),
+  dropdownLogout: () => t('退出登录', 'Sign out'),
 }

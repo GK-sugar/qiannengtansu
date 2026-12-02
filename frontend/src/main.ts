@@ -1,19 +1,20 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import ElementPlus from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import 'element-plus/dist/index.css'
 import App from './App.vue'
 import router from './router'
 import './styles/index.scss'
 import { dictLabel, autoLabel, statusTagType, loadDictsFromBackend } from './utils/statusDict'
+import { epLocale } from './utils/i18n'
 
 const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
-app.use(ElementPlus, { locale: zhCn })
+app.use(ElementPlus, { locale: epLocale.value })
+// Element Plus 的响应式语言切换由 App.vue 的 <el-config-provider :locale="epLocale"> 负责
 
 // ========== 全局字典工具（2026-12-02：统一前端英文枚举→中文 label）==========
 // 模板里直接用：{{ $dict('REGISTER_STATUS', row.status) }}  或  {{ $auto(row.status) }}

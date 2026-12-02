@@ -5,8 +5,8 @@
       <div class="aside-brand" @click="$router.push(user?.homePath || '/')">
         <img src="@/assets/logo/logo-mark.svg" alt="logo" class="brand-logo" />
         <div v-show="!asideCollapsed" class="brand-text">
-          <div class="brand-name">黔能碳溯</div>
-          <div class="brand-sub">GUZHOU · CARBON TRACE</div>
+          <div class="brand-name">{{ UI.brandName() }}</div>
+          <div class="brand-sub">{{ UI.brandSub() }}</div>
         </div>
       </div>
 
@@ -49,8 +49,8 @@
             <el-icon class="user-more" :size="16"><MoreFilled /></el-icon>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="profile">个人信息</el-dropdown-item>
-                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+                <el-dropdown-item command="profile">{{ UI.dropdownProfile() }}</el-dropdown-item>
+                <el-dropdown-item command="logout" divided>{{ UI.dropdownLogout() }}</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -100,8 +100,8 @@
             <span class="hc-div"></span>
             <span class="hc-date">{{ liveDate }}</span>
           </div>
-          <el-button link class="lang-btn" :title="locale === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLocale">
-            {{ locale === 'zh' ? '中 / EN' : 'EN / 中' }}
+          <el-button link class="lang-btn" :title="UI.langTitle()" @click="toggleLocale">
+            {{ UI.langLabel() }}
           </el-button>
         </div>
       </header>
@@ -132,23 +132,28 @@ const auth = useAuthStore()
 
 const asideCollapsed = ref(false)
 const user = computed(() => auth.user)
-const roleLabels: Record<string, string> = {
-  enterprise: '企业用户',
-  gov: '省厅监管',
-  agency: '核查机构',
-  national: '国家审批',
-  admin: '超级管理员'
-}
-const roleLabel = computed(() => roleLabels[auth.roleKey] || '平台用户')
-const menus = computed(() => ROLE_MENUS[auth.roleKey as keyof typeof ROLE_MENUS] ?? [])
+const roleLabel = computed(() => {
+  locale.value // 依赖 locale 触发重新计算
+  return (UI.roleLabel as any)[auth.roleKey]?.() || UI.roleLabel.default()
+})
+const menus = computed(() => {
+  locale.value // 依赖 locale，切换语言时重新渲染菜单
+  return ROLE_MENUS[auth.roleKey as keyof typeof ROLE_MENUS] ?? []
+})
 const currentTitle = computed(() => findMenuTitle(user.value?.key, route.path) || (route.meta.title as string) || '')
 const liveTime = ref('')
 const liveDate = ref('')
 let clockTimer = 0
 function tickLiveClock() {
   const now = new Date()
-  liveTime.value = now.toLocaleTimeString('zh-CN', { hour12: false })
-  liveDate.value = `${now.getMonth() + 1}月${now.getDate()}日 周${'日一二三四五六'[now.getDay()]}`
+  const isEn = locale.value === 'en'
+  const loc = isEn ? 'en-US' : 'zh-CN'
+  liveTime.value = now.toLocaleTimeString(loc, { hour12: false })
+  if (isEn) {
+    liveDate.value = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' })
+  } else {
+    liveDate.value = `${now.getMonth() + 1}月${now.getDate()}日 周${'日一二三四五六'[now.getDay()]}`
+  }
 }
 /** 本地首字母头像：不再依赖外部 dicebear 服务，避免内网裂图与外泄姓名 */
 const avatarText = computed(() => (user.value?.realName || 'Q').slice(0, 1))
