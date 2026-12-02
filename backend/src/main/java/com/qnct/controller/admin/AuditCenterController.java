@@ -96,13 +96,6 @@ public class AuditCenterController {
         return Result.ok(out);
     }
 
-    @PostMapping("/hash/fingerprint")
-    public Result<Map<String, Object>> fingerprint(@RequestBody Map<String, Object> body) {
-        String bizType = String.valueOf(body.getOrDefault("bizType", "CUSTOM"));
-        String bizNo = String.valueOf(body.getOrDefault("bizNo", "SNAP"));
-        return Result.ok(Map.of("fingerprint", hashChain.fingerprint(bizType, bizNo, body)));
-    }
-
     private Object parseJson(String value) {
         if (value == null || value.isBlank()) return Map.of();
         try {

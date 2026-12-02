@@ -24,7 +24,7 @@ import java.util.Map;
  * 真实路线原则：
  * 1. 国内公路运输统一调用高德驾车路径规划，轨迹来自真实道路 steps[].polyline；
  * 2. 后端保存运单时重新规划一次，不信任前端传入的轨迹，杜绝直线/贝塞尔/手工航点入库；
- * 3. 高德驾车只覆盖中国境内道路，水运/铁路/跨境海运明确拒绝，不伪造航线；
+ * 3. 高德驾车只覆盖中国境内道路；水运/铁路/航空/管道走手工航点接口，跨境海运需真实航线数据；
  * 4. 没有任何演示运单回退，没数据就返回空列表。
  */
 @RestController
@@ -64,35 +64,6 @@ public class LogisticsController {
         } catch (Exception e) {
             return Result.fail(500, "运输记录读取失败，请稍后重试");
         }
-    }
-
-    /**
-     * 真实道路规划（只规划、不落库）。
-     * 请求：{ fromLng, fromLat, toLng, toLat, transportMode?, strategy? }
-     * 返回：{ points:[[lng,lat],...], distanceKm, durationSec, durationMin, steps, source }
-     */
-    @PostMapping("/route")
-    public Result<Map<String, Object>> planRoute(@RequestBody Map<String, Object> body) {
-        double fromLng = dbl(body.get("fromLng"));
-        double fromLat = dbl(body.get("fromLat"));
-        double toLng = dbl(body.get("toLng"));
-        double toLat = dbl(body.get("toLat"));
-        if (!GeoService.validLngLat(fromLng, fromLat) || !GeoService.validLngLat(toLng, toLat)) {
-            return Result.fail(400, "请提供有效的起终点经纬度");
-        }
-        String mode = str(body.get("transportMode"), "公路");
-        if (!mode.contains("公路")) {
-            return Result.fail(400, "真实路径规划目前仅支持公路运输；水运/铁路需接入对应的真实航线或班列数据源");
-        }
-        if (!GeoService.withinChinaRoadNetwork(fromLng, fromLat)
-                || !GeoService.withinChinaRoadNetwork(toLng, toLat)) {
-            return Result.fail(400, "高德驾车路径规划仅支持中国境内道路；跨境海运请接入真实航运/AIS 航线服务，不能用手工航点冒充");
-        }
-        Map<String, Object> route = geo.drivingRoute(fromLng, fromLat, toLng, toLat, (int) dbl(body.get("strategy")));
-        if (route == null) {
-            return Result.fail(503, "真实路径规划不可用：请检查高德 Web 服务 Key、配额，或起终点是否在中国境内");
-        }
-        return Result.ok(route);
     }
 
     /**
@@ -187,34 +158,6 @@ public class LogisticsController {
         out.put("pointCount", points.size());
         out.put("status", "IN_TRANSIT");
         return Result.ok(out);
-    }
-
-    /** 轨迹里程复算：给定轨迹点（lng,lat）串算总里程（F9 叠加）。 */
-    @PostMapping("/mileage")
-    public Result<Map<String, Object>> mileage(@RequestBody List<double[]> points) {
-        double sum = 0;
-        for (int i = 1; i < points.size(); i++) {
-            double[] a = points.get(i - 1);
-            double[] b = points.get(i);
-            sum += geo.distanceMeters(a[1], a[0], b[1], b[0]);
-        }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("points", points.size());
-        out.put("distanceM", Math.round(sum));
-        out.put("distanceKm", Math.round(sum / 100.0) / 10.0);
-        return Result.ok(out);
-    }
-
-    /** 逆地理编码：GPS → 中文地址（需高德 Key）。 */
-    @GetMapping("/geocode")
-    public Result<Map<String, Object>> geocode(@RequestParam double lng, @RequestParam double lat) {
-        String addr = geo.geocode(lng, lat);
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("lng", lng);
-        m.put("lat", lat);
-        m.put("address", addr);
-        m.put("needKey", addr == null);
-        return Result.ok(m);
     }
 
     /**

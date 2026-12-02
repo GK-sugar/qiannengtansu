@@ -4,7 +4,6 @@ import com.qnct.common.Result;
 import com.qnct.config.RateLimit;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
-import com.qnct.service.RuleEngineService;
 import com.qnct.util.Sha256Util;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -26,14 +25,11 @@ public class PublicController {
 
     private final PassportService passportService;
     private final HashChainServiceImpl hashChain;
-    private final RuleEngineService ruleEngine;
     private final JdbcTemplate jdbc;
 
-    public PublicController(PassportService passportService, HashChainServiceImpl hashChain,
-                            RuleEngineService ruleEngine, JdbcTemplate jdbc) {
+    public PublicController(PassportService passportService, HashChainServiceImpl hashChain, JdbcTemplate jdbc) {
         this.passportService = passportService;
         this.hashChain = hashChain;
-        this.ruleEngine = ruleEngine;
         this.jdbc = jdbc;
     }
 
@@ -109,18 +105,5 @@ public class PublicController {
                 Map.of("no", "F11", "name", "护照验真签名", "formula", "token = SHA256(passport_no + \":\" + site_salt) 取前 16 位"),
                 Map.of("no", "F12", "name", "大屏热力分级", "formula", "等级 = f(市州排放 ÷ 全省总量)，五级分位着色"),
                 Map.of("no", "F13", "name", "CBAM 关税影响测算", "formula", "影响额 ≈ Q出口 × I产品 × (1 − f免费配额) × R税率")));
-    }
-
-    /** 演示：F6 波动判定在线计算器（公开页辅助） */
-    @GetMapping("/anomaly-demo")
-    public Result<Map<String, Object>> anomalyDemo(
-            @RequestParam(defaultValue = "841.6") BigDecimal current,
-            @RequestParam(defaultValue = "657.0") BigDecimal base) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("current", current);
-        m.put("base", base);
-        m.put("anomalies", ruleEngine.check(List.of(
-                new RuleEngineService.Indicator("外购电力", current, base))));
-        return Result.ok(m);
     }
 }

@@ -11,7 +11,6 @@ import com.qnct.security.LoginUser;
 import com.qnct.security.UserDetailsServiceImpl;
 import jakarta.validation.Valid;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.*;
 
@@ -63,16 +62,6 @@ public class AuthController {
             case "national" -> "/national/issuance";
             default -> "/enterprise/dashboard";
         };
-    }
-
-    @GetMapping("/me")
-    public Result<UserInfoDto> me(Authentication auth) {
-        if (auth == null || !(auth.getPrincipal() instanceof LoginUser user)) {
-            return Result.fail(401, "未登录或Token已过期");
-        }
-        return Result.ok(new UserInfoDto(user.getId(), user.getUsername(), user.getRealName(),
-                user.getRoleKey(), user.getOrgId(), user.getOrgName(), user.getDataScope(),
-                homePath(user.getRoleKey())));
     }
 
     @PostMapping("/logout")

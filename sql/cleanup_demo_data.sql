@@ -25,8 +25,6 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 -- 业务核心表
 TRUNCATE TABLE ent_activity_data;
-TRUNCATE TABLE carbon_task;
-TRUNCATE TABLE carbon_result_item;
 TRUNCATE TABLE carbon_report;
 TRUNCATE TABLE carbon_passport;
 TRUNCATE TABLE passport_application;
@@ -38,7 +36,6 @@ TRUNCATE TABLE ent_product_footprint;
 TRUNCATE TABLE ent_facility;
 TRUNCATE TABLE lab_report;
 TRUNCATE TABLE lab_report_item;
-TRUNCATE TABLE ocr_task;
 TRUNCATE TABLE ent_vam_record;
 
 -- 监管/核查/整改链路
@@ -48,7 +45,6 @@ TRUNCATE TABLE gov_verification_finding;
 TRUNCATE TABLE gov_approval_letter;
 TRUNCATE TABLE gov_checkin_record;
 TRUNCATE TABLE gov_anomaly_alert;
-TRUNCATE TABLE gov_summary_snapshot;
 TRUNCATE TABLE ent_rectify_issue;
 TRUNCATE TABLE ent_rectify_budget;
 TRUNCATE TABLE nat_final_issue;

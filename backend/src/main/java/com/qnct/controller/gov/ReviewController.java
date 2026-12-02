@@ -3,7 +3,6 @@ package com.qnct.controller.gov;
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
 import com.qnct.service.LlmGateway;
-import com.qnct.service.RuleEngineService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,12 +17,10 @@ import java.util.Map;
 @RequestMapping("/api/v1/gov/review")
 public class ReviewController {
 
-    private final RuleEngineService ruleEngine;
     private final LlmGateway llm;
     private final JdbcTemplate jdbc;
 
-    public ReviewController(RuleEngineService ruleEngine, LlmGateway llm, JdbcTemplate jdbc) {
-        this.ruleEngine = ruleEngine;
+    public ReviewController(LlmGateway llm, JdbcTemplate jdbc) {
         this.llm = llm;
         this.jdbc = jdbc;
     }
@@ -52,12 +49,6 @@ public class ReviewController {
                 LIMIT 100
                 """;
         return Result.ok(jdbc.queryForList(sql, city == null ? new Object[0] : new Object[]{city}));
-    }
-
-    /** F6 波动判定：批量指标对比阈值 */
-    @PostMapping("/check")
-    public Result<List<RuleEngineService.Anomaly>> check(@RequestBody List<RuleEngineService.Indicator> indicators) {
-        return Result.ok(ruleEngine.check(indicators));
     }
 
     /** LLM 生成预警原因（无 Key 降级知识库） */

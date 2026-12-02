@@ -1,6 +1,5 @@
 package com.qnct.controller.enterprise;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.FinCreditApply;
@@ -14,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -63,18 +61,6 @@ public class FinanceController {
                         + "，申请额度 " + a.getApplyQuota() + " 万元，用途 " + a.getPurpose() + "。"));
         return Result.ok(Map.of("applyNo", a.getApplyNo(), "status", "SUBMITTED",
                 "note", "预授信申请已提交银行端，等待审批"));
-    }
-
-    @GetMapping("/applies")
-    public Result<List<FinCreditApply>> applies() {
-        Long orgId = SecurityUtils.orgId();
-        try {
-            return Result.ok(applyMapper.selectList(new LambdaQueryWrapper<FinCreditApply>()
-                    .eq(FinCreditApply::getOrgId, orgId)
-                    .orderByDesc(FinCreditApply::getCreateTime)));
-        } catch (Exception e) {
-            throw new BizException(500, "授信申请记录读取失败，请稍后重试");
-        }
     }
 
     private static String str(Object o, String def) {
