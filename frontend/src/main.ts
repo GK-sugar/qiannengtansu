@@ -7,7 +7,9 @@ import App from './App.vue'
 import router from './router'
 import './styles/index.scss'
 import { dictLabel, autoLabel, statusTagType, loadDictsFromBackend } from './utils/statusDict'
-import { epLocale } from './utils/i18n'
+import { epLocale, locale } from './utils/i18n'
+import { applyDomI18n, installDomI18n } from './utils/domI18n'
+import { watch } from 'vue'
 
 const app = createApp(App)
 
@@ -75,6 +77,12 @@ if (typeof window !== 'undefined') {
 }
 
 app.mount('#app')
+
+// 页面正文运行时翻译：监听新渲染节点 + 语言切换时重扫（切回中文自动还原）
+installDomI18n()
+applyDomI18n()
+watch(locale, () => { window.setTimeout(() => applyDomI18n(), 0) })
+router.afterEach(() => { window.setTimeout(() => applyDomI18n(), 0) })
 
 // 已登录状态下启动时同步一次后端字典（管理端改字典后刷新页面即可生效）
 if (localStorage.getItem('qnct_token')) {

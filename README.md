@@ -49,7 +49,7 @@
 |------|----------|
 | Scope 3 分摊口径 | 按物料类型 + 规则默认因子估算，未接入供应商级实测排放 |
 | 煤质校验口径 | 化验单缺项按「缺失（不通过）」处理，避免漏检放行 |
-| 中英切换 | 已覆盖菜单/顶栏/品牌/角色/时钟与 Element Plus 组件文案（ConfigProvider 响应式，持久化到 localStorage）；页面正文仍为中文 |
+| 中英切换 | 菜单/顶栏/品牌/角色/时钟、Element Plus 组件文案，以及演示主链路 10 个页面正文（登录、公开验真、CBAM 证书验真、国家终审、省厅初审、企业看板/填报/核算报告/CBAM/护照）均已中英切换（持久化到 localStorage）；其余页面正文仍为中文 |
 
 **部署即插即用（0 代码改动）**：D-1 Prometheus 抓取、D-2 Grafana 大盘、D-3 SkyWalking（可选）、D-4 Loki 日志集中；C-1 钉钉/飞书/企微 Webhook、C-2 告警值班分级、C-3 自签名证书、C-4 Let's Encrypt 证书。环境变量见 `application.yml` 的 `app.alert.*` / `app.hash.*`。
 

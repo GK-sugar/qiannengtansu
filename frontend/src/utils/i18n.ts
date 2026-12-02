@@ -5,12 +5,13 @@ import en from 'element-plus/es/locale/lang/en'
 export type Locale = 'zh' | 'en'
 
 const KEY = 'qnct_locale'
-const initial = (localStorage.getItem(KEY) as Locale) || 'zh'
+const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null
+const initial = (stored as Locale) || 'zh'
 export const locale = ref<Locale>(initial === 'en' ? 'en' : 'zh')
 
 export function setLocale(l: Locale) {
   locale.value = l
-  localStorage.setItem(KEY, l)
+  if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, l)
 }
 export function toggleLocale() {
   setLocale(locale.value === 'zh' ? 'en' : 'zh')
