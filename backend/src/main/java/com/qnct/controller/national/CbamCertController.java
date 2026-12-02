@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -45,13 +47,81 @@ public class CbamCertController {
         this.hashChain = hashChain;
     }
 
-    /** 待签发：CBAM 报告中 verified_co2e > benchmark 且 review_by 已填（表示已审核通过）的 */
+    /** 待签发：CBAM 报告中 review_by 已填（表示已审核通过）且尚未签发证书的 */
     @GetMapping("/pending")
     public Result<List<Map<String, Object>>> pending() {
         return Result.ok(jdbc.queryForList(
-                "SELECT r.*, o.org_name FROM cbam_verification_report r LEFT JOIN sys_org o ON o.id=r.org_id "
+                "SELECT r.*, o.name AS org_name FROM cbam_verification_report r LEFT JOIN sys_org o ON o.id=r.org_id "
                         + "LEFT JOIN cbam_certificate c ON c.report_id=r.id "
                         + "WHERE c.id IS NULL AND r.review_by IS NOT NULL AND r.deleted=0 ORDER BY r.report_no DESC LIMIT 50"));
+    }
+
+    /** 企业下拉（报告登记用） */
+    @GetMapping("/orgs")
+    public Result<List<Map<String, Object>>> orgs() {
+        return Result.ok(jdbc.queryForList(
+                "SELECT id, name, city, industry_type FROM sys_org WHERE org_type='ENTERPRISE' AND deleted=0 ORDER BY id"));
+    }
+
+    /**
+     * 登记核查报告（演示用：国家端录入即视为已审核，进入待签发队列）。
+     * purchased_co2e = max(verified - benchmark, 0) × (1 - 免费配额比例)。
+     */
+    @PostMapping("/reports")
+    @Transactional
+    public Result<Map<String, Object>> createReport(@RequestBody Map<String, Object> body) {
+        try {
+            Long orgId = Long.valueOf(String.valueOf(body.get("orgId")));
+            int year = Integer.parseInt(String.valueOf(body.get("periodYear")));
+            BigDecimal verified = new BigDecimal(String.valueOf(body.get("verifiedCo2e")));
+            BigDecimal benchmark = new BigDecimal(String.valueOf(body.get("benchmarkCo2e")));
+            BigDecimal free = body.get("freeQuotaPct") == null ? new BigDecimal("0.975")
+                    : new BigDecimal(String.valueOf(body.get("freeQuotaPct")));
+            BigDecimal eua = body.get("euaPriceEur") == null ? new BigDecimal("87.27")
+                    : new BigDecimal(String.valueOf(body.get("euaPriceEur")));
+            if (verified.signum() < 0 || benchmark.signum() < 0) return Result.fail(400, "排放量不能为负");
+            if (free.compareTo(BigDecimal.ZERO) < 0 || free.compareTo(BigDecimal.ONE) > 0) {
+                return Result.fail(400, "免费配额比例应在 0 ~ 1 之间");
+            }
+            String cnCode = body.get("cnCode") == null ? "" : String.valueOf(body.get("cnCode")).trim();
+            String productName = body.get("productName") == null ? "CBAM 产品" : String.valueOf(body.get("productName")).trim();
+            String conclusion = body.get("conclusion") == null ? "PASS" : String.valueOf(body.get("conclusion"));
+            BigDecimal purchased = verified.subtract(benchmark).max(BigDecimal.ZERO)
+                    .multiply(BigDecimal.ONE.subtract(free)).setScale(4, RoundingMode.HALF_UP);
+            BigDecimal exceed = benchmark.signum() > 0
+                    ? verified.divide(benchmark, 6, RoundingMode.HALF_UP).subtract(BigDecimal.ONE) : null;
+            BigDecimal cost = purchased.divide(new BigDecimal("1000"), 4, RoundingMode.HALF_UP)
+                    .multiply(eua).setScale(2, RoundingMode.HALF_UP);
+            Long agencyId = body.get("agencyId") == null ? 2L : Long.valueOf(String.valueOf(body.get("agencyId")));
+            String agencyName = null;
+            try {
+                agencyName = jdbc.queryForObject("SELECT name FROM sys_org WHERE id=?", String.class, agencyId);
+            } catch (Exception ignored) {
+            }
+            if (agencyName == null) agencyName = "第三方核查机构";
+            Long seq = jdbc.queryForObject(
+                    "SELECT COUNT(*) + 1 FROM cbam_verification_report WHERE report_no LIKE ?",
+                    Long.class, "CBAM-VR-" + year + "-%");
+            String reportNo = String.format("CBAM-VR-%d-%04d", year, seq);
+            jdbc.update("INSERT INTO cbam_verification_report (report_no, org_id, report_type, agency_id, agency_name, "
+                            + "verifier_name, product_list, verified_co2e, benchmark_co2e, exceed_rate, free_quota_pct, "
+                            + "purchased_co2e, eua_price_eur, estimated_cost_eur, conclusion, review_by, review_time, "
+                            + "review_comment, period_year, create_time, update_time, deleted) "
+                            + "VALUES (?,?,?,?,?,?, JSON_OBJECT('cnCode', ?, 'productName', ?), ?,?,?,?,?,?,?,?,?, NOW(),?,?, NOW(), NOW(), 0)",
+                    reportNo, orgId, "CBAM_INSTALLATION", agencyId, agencyName, "国家端登记",
+                    cnCode, productName, verified, benchmark, exceed, free, purchased, eua, cost, conclusion,
+                    SecurityUtils.current().getId(), "国家端登记核查报告（演示），视为已审核", year);
+            Long reportId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("reportId", reportId);
+            out.put("reportNo", reportNo);
+            out.put("purchasedCo2e", purchased);
+            out.put("estimatedCostEur", cost);
+            out.put("msg", "核查报告已登记，可在待签发列表签发证书");
+            return Result.ok(out);
+        } catch (NumberFormatException e) {
+            return Result.fail(400, "参数格式不正确：请检查企业、年度与排放量");
+        }
     }
 
     /** 国家级签发证书 */

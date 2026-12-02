@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import request from '@/utils/request'
+import { loadDictsFromBackend } from '@/utils/statusDict'
 import type { AuthUser, RoleKey } from '@/types/auth'
 
 const TOKEN_KEY = 'qnct_token'
@@ -68,6 +69,7 @@ export const useAuthStore = defineStore('auth', {
         homePath: raw.homePath || '/'
       }
       this.setSession(result.token, user)
+      void loadDictsFromBackend()
       return user
     },
     setSession(token: string, user: AuthUser) {

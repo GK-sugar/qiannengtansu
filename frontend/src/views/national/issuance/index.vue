@@ -73,10 +73,36 @@
 
         <el-tab-pane label="CBAM 证书" name="cbamCert">
           <div class="cert-toolbar">
-            <span class="note-row plain">签发时由后端渲染证书文件落库并写入哈希链；点击「下载证书文件」可取回 A4 可打印文件。</span>
-            <el-button size="small" :loading="certLoading" @click="loadCerts">刷新</el-button>
+            <span class="note-row plain">流程：登记核查报告 → 签发证书（自动渲染文件并上链）→ 下载 / 公开验真。验真码仅在签发时与证书文件中可见。</span>
+            <div class="cert-actions">
+              <el-button size="small" type="primary" plain @click="openReport">登记核查报告</el-button>
+              <el-button size="small" :loading="certLoading || cbamPendingLoading" @click="reloadCbam">刷新</el-button>
+            </div>
           </div>
-          <el-table :data="certs" size="small" v-loading="certLoading" empty-text="暂无 CBAM 证书（核查报告经国家级审核后在签发页签发）">
+
+          <div class="sub-title">待签发核查报告（{{ pendingReports.length }}）</div>
+          <el-table :data="pendingReports" size="small" v-loading="cbamPendingLoading" empty-text="暂无待签发报告，请先登记核查报告">
+            <el-table-column prop="report_no" label="报告编号" width="170">
+              <template #default="{ row }"><b class="mono">{{ row.report_no }}</b></template>
+            </el-table-column>
+            <el-table-column prop="org_name" label="企业" min-width="160" />
+            <el-table-column prop="period_year" label="年度" width="80" />
+            <el-table-column label="核查排放(kg)" width="130">
+              <template #default="{ row }">{{ Number(row.verified_co2e || 0).toLocaleString() }}</template>
+            </el-table-column>
+            <el-table-column label="应购量(t)" width="110">
+              <template #default="{ row }"><b class="green">{{ fmtVolume(row.purchased_co2e) }}</b></template>
+            </el-table-column>
+            <el-table-column prop="eua_price_eur" label="EUA(€/t)" width="100" />
+            <el-table-column label="操作" width="110" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="success" size="small" @click="openIssue(row)">签发证书</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="sub-title">已签发证书（{{ certs.length }}）</div>
+          <el-table :data="certs" size="small" v-loading="certLoading" empty-text="暂无 CBAM 证书">
             <el-table-column prop="cert_no" label="证书编号" width="200">
               <template #default="{ row }"><b class="mono">{{ row.cert_no }}</b></template>
             </el-table-column>
@@ -96,15 +122,75 @@
               </template>
             </el-table-column>
             <el-table-column label="签发时间" width="160"><template #default="{ row }">{{ fmt(row.issue_time) }}</template></el-table-column>
-            <el-table-column label="证书文件" width="130" fixed="right">
+            <el-table-column label="操作" width="220" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" :loading="downloadingId === row.id" @click="downloadCert(row)">下载证书文件</el-button>
+                <el-button link type="primary" size="small" :loading="downloadingId === row.id" @click="downloadCert(row)">下载证书</el-button>
+                <el-button link type="primary" size="small" @click="openCertVerify(row)">验真页</el-button>
+                <el-button v-if="row.status === 'ISSUED'" link type="danger" size="small" @click="openRevoke(row)">吊销</el-button>
               </template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
       </el-tabs>
     </div>
+
+    <!-- 登记核查报告 -->
+    <el-dialog v-model="reportVisible" title="登记 CBAM 核查报告（国家端演示）" width="560px">
+      <el-form label-width="130px" label-position="left">
+        <el-form-item label="企业">
+          <el-select v-model="reportForm.orgId" filterable placeholder="选择企业" style="width: 100%">
+            <el-option v-for="o in orgs" :key="o.id" :label="`${o.name}（${o.city || '—'}）`" :value="o.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="覆盖年度"><el-input-number v-model="reportForm.periodYear" :min="2024" :max="2040" /></el-form-item>
+        <el-form-item label="核查排放(kg)"><el-input-number v-model="reportForm.verifiedCo2e" :min="0" :step="1000" style="width: 90%" /></el-form-item>
+        <el-form-item label="行业基准(kg)"><el-input-number v-model="reportForm.benchmarkCo2e" :min="0" :step="1000" style="width: 90%" /></el-form-item>
+        <el-form-item label="免费配额比例"><el-input-number v-model="reportForm.freeQuotaPct" :min="0" :max="1" :step="0.005" :precision="3" /></el-form-item>
+        <el-form-item label="EUA(€/t)"><el-input-number v-model="reportForm.euaPriceEur" :min="0" :step="1" :precision="2" /></el-form-item>
+        <el-form-item label="产品名称"><el-input v-model="reportForm.productName" placeholder="如：钢坯/粗钢" /></el-form-item>
+        <el-form-item label="CN 编码"><el-input v-model="reportForm.cnCode" placeholder="如：7206900000" /></el-form-item>
+      </el-form>
+      <div class="issue-tip"><el-icon><InfoFilled /></el-icon><span>应购量 = max(核查排放 − 行业基准, 0) × (1 − 免费配额比例)，登记后进入待签发列表。</span></div>
+      <template #footer>
+        <el-button @click="reportVisible = false">取消</el-button>
+        <el-button type="primary" :loading="reportSubmitting" @click="submitReport">登记</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 签发证书 -->
+    <el-dialog v-model="issueVisible" title="签发 CBAM 应购证书" width="520px">
+      <el-descriptions :column="2" border size="small" v-if="issueRow">
+        <el-descriptions-item label="报告编号">{{ issueRow.report_no }}</el-descriptions-item>
+        <el-descriptions-item label="企业">{{ issueRow.org_name }}</el-descriptions-item>
+        <el-descriptions-item label="年度">{{ issueRow.period_year }}</el-descriptions-item>
+        <el-descriptions-item label="应购量">{{ fmtVolume(issueRow.purchased_co2e) }} t</el-descriptions-item>
+      </el-descriptions>
+      <el-form label-width="90px" label-position="left" class="mt12">
+        <el-form-item label="产品名称"><el-input v-model="issueForm.productName" placeholder="证书上展示的产品名" /></el-form-item>
+        <el-form-item label="CN 编码"><el-input v-model="issueForm.cnCode" placeholder="海关 CN 编码（可选）" /></el-form-item>
+      </el-form>
+      <div class="issue-tip">
+        <el-icon><Medal /></el-icon>
+        <span>签发后自动生成证书编号、6 位验真码与 verify_hash，渲染证书文件并写入哈希链。</span>
+      </div>
+      <template #footer>
+        <el-button @click="issueVisible = false">取消</el-button>
+        <el-button type="primary" :loading="issueSubmitting" @click="submitIssue">确认签发</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 吊销证书 -->
+    <el-dialog v-model="revokeVisible" title="吊销 CBAM 证书" width="480px">
+      <el-descriptions :column="1" border size="small" v-if="revokeRow">
+        <el-descriptions-item label="证书编号">{{ revokeRow.cert_no }}</el-descriptions-item>
+        <el-descriptions-item label="企业">{{ revokeRow.org_name }}</el-descriptions-item>
+      </el-descriptions>
+      <el-input v-model="revokeReason" type="textarea" :rows="3" class="mt12" placeholder="请填写吊销原因（将随证书状态留痕）" />
+      <template #footer>
+        <el-button @click="revokeVisible = false">取消</el-button>
+        <el-button type="danger" :loading="revokeSubmitting" @click="submitRevoke">确认吊销</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 终审决定 -->
     <el-dialog v-model="decideVisible" :title="decideApprove ? '终审通过与签发确认' : '终审驳回'" width="560px">
@@ -247,6 +333,41 @@ const certs = ref<CertRow[]>([])
 const certLoading = ref(false)
 const certError = ref(false)
 const downloadingId = ref<number | null>(null)
+
+interface PendingReport {
+  id: number
+  report_no: string
+  org_name: string
+  period_year: number
+  verified_co2e: number
+  benchmark_co2e: number
+  purchased_co2e: number
+  eua_price_eur?: number
+  conclusion?: string
+}
+const pendingReports = ref<PendingReport[]>([])
+const cbamPendingLoading = ref(false)
+const orgs = ref<{ id: number; name: string; city?: string }[]>([])
+const reportVisible = ref(false)
+const reportSubmitting = ref(false)
+const reportForm = reactive({
+  orgId: null as number | null,
+  periodYear: 2026,
+  verifiedCo2e: 980000,
+  benchmarkCo2e: 800000,
+  freeQuotaPct: 0.975,
+  euaPriceEur: 87.27,
+  productName: '',
+  cnCode: ''
+})
+const issueVisible = ref(false)
+const issueSubmitting = ref(false)
+const issueRow = ref<PendingReport | null>(null)
+const issueForm = reactive({ productName: '', cnCode: '' })
+const revokeVisible = ref(false)
+const revokeSubmitting = ref(false)
+const revokeRow = ref<CertRow | null>(null)
+const revokeReason = ref('')
 
 const decideVisible = ref(false)
 const deciding = ref(false)
@@ -443,6 +564,108 @@ async function loadCerts() {
   }
 }
 
+async function loadPendingReports() {
+  cbamPendingLoading.value = true
+  try {
+    const data = unwrapData<PendingReport[]>(await request.get('/v1/national/cbam/cert/pending'))
+    if (!Array.isArray(data)) throw new Error('待签发响应格式不正确')
+    pendingReports.value = data
+  } catch {
+    pendingReports.value = []
+  } finally {
+    cbamPendingLoading.value = false
+  }
+}
+
+async function loadOrgs() {
+  try {
+    const data = unwrapData<{ id: number; name: string; city?: string }[]>(await request.get('/v1/national/cbam/cert/orgs'))
+    orgs.value = Array.isArray(data) ? data : []
+  } catch {
+    orgs.value = []
+  }
+}
+
+async function reloadCbam() {
+  await Promise.all([loadPendingReports(), loadCerts()])
+}
+
+function openReport() {
+  reportVisible.value = true
+  if (!orgs.value.length) void loadOrgs()
+}
+
+async function submitReport() {
+  if (!reportForm.orgId) { ElMessage.warning('请选择企业'); return }
+  if (!reportForm.periodYear) { ElMessage.warning('请填写覆盖年度'); return }
+  reportSubmitting.value = true
+  try {
+    const res: any = await request.post('/v1/national/cbam/cert/reports', { ...reportForm })
+    if (res?.code !== 0) throw new Error(res?.message || '登记失败')
+    ElMessage.success(`核查报告 ${res.data?.reportNo || ''} 已登记，可签发证书`)
+    reportVisible.value = false
+    await loadPendingReports()
+  } catch (e: any) {
+    ElMessage.error('登记失败：' + (e?.message || '请稍后重试'))
+  } finally {
+    reportSubmitting.value = false
+  }
+}
+
+function openIssue(row: PendingReport) {
+  issueRow.value = row
+  issueForm.productName = ''
+  issueForm.cnCode = ''
+  issueVisible.value = true
+}
+
+async function submitIssue() {
+  if (!issueRow.value) return
+  issueSubmitting.value = true
+  try {
+    const res: any = await request.post('/v1/national/cbam/cert/issue', {
+      reportId: issueRow.value.id,
+      productName: issueForm.productName || undefined,
+      cnCode: issueForm.cnCode || undefined
+    })
+    if (res?.code !== 0) throw new Error(res?.message || '签发失败')
+    issueVisible.value = false
+    ElMessage.success(`证书 ${res.data?.certNo} 已签发；验真码 ${res.data?.verifyCode}（仅本次显示，证书文件中可见）`)
+    await reloadCbam()
+  } catch (e: any) {
+    ElMessage.error('签发失败：' + (e?.message || '请稍后重试'))
+  } finally {
+    issueSubmitting.value = false
+  }
+}
+
+function openRevoke(row: CertRow) {
+  revokeRow.value = row
+  revokeReason.value = ''
+  revokeVisible.value = true
+}
+
+async function submitRevoke() {
+  if (!revokeRow.value) return
+  if (!revokeReason.value.trim()) { ElMessage.warning('请填写吊销原因'); return }
+  revokeSubmitting.value = true
+  try {
+    const res: any = await request.post(`/v1/national/cbam/cert/${revokeRow.value.id}/revoke`, { reason: revokeReason.value.trim() })
+    if (res?.code !== 0) throw new Error(res?.message || '吊销失败')
+    revokeVisible.value = false
+    ElMessage.success('证书已吊销')
+    await loadCerts()
+  } catch (e: any) {
+    ElMessage.error('吊销失败：' + (e?.message || '请稍后重试'))
+  } finally {
+    revokeSubmitting.value = false
+  }
+}
+
+function openCertVerify(row: CertRow) {
+  window.open(`/verify-cert?certNo=${encodeURIComponent(row.cert_no)}`, '_blank')
+}
+
 async function downloadCert(row: CertRow) {
   downloadingId.value = row.id
   try {
@@ -466,7 +689,7 @@ function goPublicVerify() {
 
 onMounted(async () => {
   publicBase.value = await publicOrigin()
-  await Promise.all([loadPending(), loadIssued(), loadCerts()])
+  await Promise.all([loadPending(), loadIssued(), loadCerts(), loadPendingReports()])
 })
 </script>
 
@@ -477,6 +700,9 @@ onMounted(async () => {
 .note-row { margin-top: 14px; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--qn-text-3); }
 .note-row.plain { margin: 0; }
 .cert-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.cert-actions { display: flex; gap: 8px; }
+.sub-title { margin: 14px 0 8px; font-size: 13px; font-weight: 700; color: var(--qn-text-2); }
+.mt12 { margin-top: 12px; }
 .reject-box { margin-top: 6px; }
 .issue-tip { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 10px; font-size: 13px; color: #0d7a5f; background: rgba(0, 181, 129, 0.08); border: 1px solid rgba(0, 181, 129, 0.2); }
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }

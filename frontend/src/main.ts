@@ -7,7 +7,7 @@ import 'element-plus/dist/index.css'
 import App from './App.vue'
 import router from './router'
 import './styles/index.scss'
-import { dictLabel, autoLabel, statusTagType } from './utils/statusDict'
+import { dictLabel, autoLabel, statusTagType, loadDictsFromBackend } from './utils/statusDict'
 
 const app = createApp(App)
 
@@ -74,3 +74,8 @@ if (typeof window !== 'undefined') {
 }
 
 app.mount('#app')
+
+// 已登录状态下启动时同步一次后端字典（管理端改字典后刷新页面即可生效）
+if (localStorage.getItem('qnct_token')) {
+  void loadDictsFromBackend()
+}

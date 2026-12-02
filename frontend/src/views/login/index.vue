@@ -58,6 +58,10 @@
           <a @click.prevent="router.push('/register')">企业 / 核查机构注册申请</a>
           <span class="re-tip">（省级 / 国家级账号由平台统一开通，不开放注册）</span>
         </div>
+        <div class="register-entry">
+          <span>持有 CBAM 证书？</span>
+          <a @click.prevent="router.push('/verify-cert')">证书验真</a>
+        </div>
 
         <el-divider class="quick-divider"><span>演示账号 · 一键进入</span></el-divider>
         <div class="quick-grid">

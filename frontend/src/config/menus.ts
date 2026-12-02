@@ -62,6 +62,7 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
     { path: '/admin/rbac', title: 'RBAC 权限控制中心', titleEn: 'RBAC Center', icon: 'Lock' },
     { path: '/admin/audit-center', title: '全链路操作审计与可信存证中心', titleEn: 'Audit & Evidence Center', icon: 'Document' },
     { path: '/admin/dict', title: '数据字典与基础配置', titleEn: 'Dictionary & Config', icon: 'Collection' },
+    { path: '/admin/api-key', title: '开放 API 管理', titleEn: 'Open API Keys', icon: 'Key' },
     { path: '/admin/monitor', title: '系统运行与接口监控', titleEn: 'Runtime & API Monitor', icon: 'Cpu' }
   ]
 }

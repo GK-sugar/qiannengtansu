@@ -32,6 +32,13 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/verify/index.vue'),
     meta: { public: true, title: '碳足迹护照 · 验真', wide: true }
   },
+  // CBAM 证书公开验真（编号 + 验真码）
+  {
+    path: '/verify-cert',
+    name: 'VerifyCert',
+    component: () => import('@/views/verify-cert/index.vue'),
+    meta: { public: true, title: 'CBAM 证书验真 · 黔能碳溯' }
+  },
   // 移动执法 H5 打卡（核查员手机打开，免登录 / 带任务令牌）
   {
     path: '/checkin/:taskId',
@@ -123,6 +130,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'rbac', name: 'AdmRbac', component: () => import('@/views/admin/rbac/index.vue'), meta: { title: 'RBAC 权限控制中心' } },
       { path: 'audit-center', name: 'AdmAuditCenter', component: () => import('@/views/admin/audit-center/index.vue'), meta: { title: '全链路操作审计与可信存证中心' } },
       { path: 'dict', name: 'AdmDict', component: () => import('@/views/admin/dict/index.vue'), meta: { title: '数据字典与基础配置' } },
+      { path: 'api-key', name: 'AdmApiKey', component: () => import('@/views/admin/api-key/index.vue'), meta: { title: '开放 API 管理' } },
       { path: 'monitor', name: 'AdmMonitor', component: () => import('@/views/admin/monitor/index.vue'), meta: { title: '系统运行与接口监控' } }
     ]
   },

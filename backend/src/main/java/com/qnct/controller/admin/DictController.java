@@ -63,7 +63,7 @@ public class DictController {
     }
 
     /** 全量字典项（前端按 dictCode 分组，避免逐类请求） */
-    @GetMapping("/items")
+    @GetMapping({"/items", "/allItems"})
     public Result<List<SysDictItem>> allItems() {
         try {
             return Result.ok(itemMapper.selectList(new LambdaQueryWrapper<SysDictItem>()

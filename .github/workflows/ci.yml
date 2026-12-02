@@ -45,6 +45,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Type check (vue-tsc)
-        run: npm run type-check || true  # 有历史遗留错误先报告不阻塞
+        run: npm run type-check
       - name: Build
         run: npm run build

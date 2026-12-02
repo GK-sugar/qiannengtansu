@@ -17,8 +17,8 @@
 - **省厅监管端**（监管 9 页，移动执法 H5 另计）：态势感知大屏（贵州 GeoJSON 热力图 F12、滚动数字、行业排行）、智能初审台（与历史/行业基准比对，异常标红 + 预警原因 F6）、核查派单、因子库管理（省级因子版本）、注册审批（企业/核查机构申请初审，通过后转报国家）、电子签章（盖章叠审批单）、移动执法 H5（GPS 定位校验是否在企业范围内，打卡 F9）。
 - **第三方核查机构端**（国际合规复核，3 页）：出海数据包接收与下载、国际标准复核（核对方法学/因子/边界，通过或退回）、复核结论提交（推送国家级终审）。
 - **国家级审批部门端**（终审发证，6 页）：终审与发证中心（护照编号 → 哈希链 F10 → 防伪二维码 F11）、注册终审（企业/机构账号终审开通，写 REGISTER 哈希链）、跨国互认监控（海外扫码回流趋势/来源国 Top5/异常令牌预警）、宏观预测驾驶舱（全国排放历史回放 + 2030 情景内生外推 + 省域排行 + 达峰结论）、国际关税预警（欧盟 CBAM 规则库与影响测算 F13）、企业黑名单通报（跨省通报、权限冻结/解除、留痕审计）。
-- **超级管理员端**（系统运营，5 页）：RBAC 权限控制中心（用户/角色/菜单，四级数据隔离 `data_scope`）、全链路操作审计与可信存证中心（全量操作日志 + 修改前后字段级快照比对 + SHA-256 哈希校验异常标红）、系统数据字典与基础配置、系统运行与接口监控（服务器负载/API 频率/健康度）、运营看板。
-- **公开验真页**（无需登录）：扫码验真，展示护照信息、核算汇总、存证哈希、是否被篡改。
+- **超级管理员端**（系统运营，6 页）：RBAC 权限控制中心（用户/角色/菜单，四级数据隔离 `data_scope`）、全链路操作审计与可信存证中心（全量操作日志 + 修改前后字段级快照比对 + SHA-256 哈希校验异常标红）、系统数据字典与基础配置、开放 API 管理（Key 签发/吊销 + scope/限流配置）、系统运行与接口监控（服务器负载/API 频率/健康度）、运营看板。
+- **公开验真页**（无需登录）：护照扫码验真（护照信息、核算汇总、存证哈希、是否被篡改）；CBAM 证书验真（证书编号 + 验真码复算 verify_hash，展示存证区块与吊销状态）。
 - **公开注册页**（无需登录）：企业 / 第三方核查机构在线提交注册申请与证照，省级初审 → 国家终审 → 审批通过自动开通账号；省级、国家级监管账号不开放注册；申请单号 + 预留手机号可查进度。
 
 ## 文档汇总（单一入口）
@@ -29,9 +29,9 @@
 
 | 指标 | 数值 | 说明 |
 |------|------|------|
-| 前端页面文件 | 45 个 `.vue` | 企业 16 + 省厅 9 + 核查 3 + 国家 6 + 超管 5 + 公共/通用 6（其中标准与政策库页被企业/省厅/国家三端复用） |
-| 后端控制器 | 45 个 | `backend/.../controller` 下 `*Controller.java` |
-| REST 接口 | 164 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
+| 前端页面文件 | 47 个 `.vue` | 企业 16 + 省厅 9 + 核查 3 + 国家 6 + 超管 6 + 公共/通用 7（标准与政策库页被企业/省厅/国家三端复用） |
+| 后端控制器 | 46 个 | `backend/.../controller` 下 `*Controller.java` |
+| REST 接口 | 170 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
 | 数据库表 | 72 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3（CEADS）+ V6 3（标准库）+ V7 6（CBAM/API Key 等） |
 | 排放因子 | 19 条生效 | 能源燃烧 6 / 材料隐含 4 / 工业过程 5 / 运输 4（`emission_factor`，版本化扩展） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
@@ -39,7 +39,7 @@
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
-**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 68 块全 OK + 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator/Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI、CBAM CN 基准 27 条、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）。
+**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 68 块全 OK + 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator/Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（前后端类型检查均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）。
 
 **后期可优化 8 项（v7 已全部落地）**：① CBAM 证书文件生成与下载；② 排放因子年度更新脚本（`sql/update_emission_factor_yearly.sql`）；③ 方法学库扩至 24 条；④ 合规日历扩至 10 条；⑤ 演示数据清理脚本（`sql/cleanup_demo_data.sql`，默认不执行）；⑥ 履约自动对账；⑦ ESG 三栏披露；⑧ AI 碳管家轻量 RAG。
 
@@ -47,9 +47,6 @@
 
 | 能力 | 实际状态 |
 |------|----------|
-| CBAM 证书验真 | 已生成 verify_hash + 哈希链存证；**暂无公开验真接口**（`/public/verify` 仅支持护照 token） |
-| 开放 API | `/open/**` + X-API-Key 校验可用（2 条演示 Key）；**暂无签发接口/页面**，新 Key 需直接写 `sys_api_key`（存 SHA-256） |
-| 字典动态加载 | `loadDictsFromBackend()` 工具函数存在，但**未接线**；前端当前使用内置字典（18 处 `$dict/$auto/$tag`） |
 | 能效对标 | `energy_benchmark` 9 条 + `/api/v1/energy/*` 3 个接口可用，**无前端页面入口** |
 | Scope 3 分摊 | `sc_scope3_rule` 7 条规则种子已建，**分摊计算尚未接入业务代码** |
 | 多式联运手工航点 | `POST /enterprise/logistics/trips/manual` 可用，**前端物流页未接**（使用普通运单） |
@@ -130,7 +127,7 @@
 │  ├─ .env                          真实密钥（DASHSCOPE_API_KEY 等，已被 Git 忽略）
 │  └─ src/main/
 │     ├─ java/com/qnct/
-│     │  ├─ controller/             45 个控制器、164 个接口（五端 + 公开 + 注册 + 开放 API）
+│     │  ├─ controller/             46 个控制器、170 个接口（五端 + 公开 + 注册 + 开放 API）
 │     │  ├─ service/                业务服务（核算引擎 / 哈希链 / AI 网关 / 视觉网关 / 降级）
 │     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（72 张业务表）
 │     │  ├─ config/                 SecurityConfig（JWT + URL 角色隔离 + SSE ASYNC 放行）
@@ -145,7 +142,7 @@
 │  ├─ package.json  vite.config.ts  /api 代理到 8082
 │  ├─ .env.development / .env.production   VITE_API_BASE_URL / VITE_AMAP_JS_KEY
 │  └─ src/
-│     ├─ views/                     45 个页面文件（企业 16 + 省厅 9 + 核查 3 + 国家 6 + 超管 5 + 公共/通用 6）
+│     ├─ views/                     47 个页面文件（企业 16 + 省厅 9 + 核查 3 + 国家 6 + 超管 6 + 公共/通用 7）
 │     ├─ components/ layout/        StatCard / EmptyState / 主布局
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
@@ -286,8 +283,8 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 - **省厅监管端**：态势大屏、市州碳排放详情、智能初审台、核查派单、核查工作台、因子库管理、意见书回传、注册审批、标准与政策库、移动执法 H5（`/checkin`）。
 - **核查机构端**：数据看板、数据包接收、国际标准复核、护照签发。
 - **国家级审批部门端**：终审与发证中心、注册终审、跨国互认监控、宏观预测驾驶舱、国际关税预警、企业黑名单通报。
-- **超级管理员端**：运营看板、RBAC 权限控制、审计与可信存证中心、数据字典、系统运行与接口监控。
-- **公开页**：扫码验真（`/verify`）、注册申请与进度查询（`/register`），均无需登录。
+- **超级管理员端**：运营看板、RBAC 权限控制、审计与可信存证中心、数据字典、开放 API 管理、系统运行与接口监控。
+- **公开页**：护照扫码验真（`/verify`）、CBAM 证书验真（`/verify-cert`）、注册申请与进度查询（`/register`），均无需登录。
 
 ## 推荐演示路线
 
@@ -323,13 +320,13 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 
 ## API 一览
 
-共 **45 个控制器、164 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
+共 **46 个控制器、170 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
 
 | 端 | 控制器 | 前缀 | 接口数 | 主要职责 |
 | --- | --- | --- | --- | --- |
 | 认证 / 公开 | AuthController | `/auth` | 3 | 登录 / 当前用户 / 登出 |
 | 公开 / 注册 | RegisterController | `/auth/register` | 3 | 注册申请 / 进度查询 / 证照上传 |
-| 认证 / 公开 | PublicController | `/public` | 3 | 扫码验真（免登录） |
+| 认证 / 公开 | PublicController | `/public` | 4 | 护照扫码验真 + CBAM 证书验真（免登录） |
 | 通用 | FileController | `/files` | 2 | 交付物与证照鉴权下载 |
 | 通用 | NotificationController | `/notify` | 4 | 站内通知列表 / 未读数 / 已读 |
 | 通用 | StandardsController | `/standards` | 3 | 方法学库 + 政策库 + 合规日历查询（V6） |
@@ -366,10 +363,11 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 | 国家级端 | NationalForecastController | `/national/forecast` | 2 | 宏观预测驾驶舱 |
 | 国家级端 | NationalTariffController | `/national/tariff` | 3 | 国际关税预警（CBAM） |
 | 国家级端 | NationalBlacklistController | `/national/blacklist` | 4 | 企业黑名单通报 |
-| 国家级端 | CbamCertController | `/national/cbam/cert` | 5 | CBAM 证书签发 / 列表 / 文件 / 吊销（v7；签发暂为接口能力） |
+| 国家级端 | CbamCertController | `/national/cbam/cert` | 7 | CBAM 核查报告登记 / 待签发 / 签发 / 列表 / 文件 / 吊销（v7+v9） |
 | 超管端 | RbacController | `/admin/rbac` | 7 | 用户 / 角色 / 菜单 / 四级隔离 |
 | 超管端 | AuditCenterController | `/admin/audit-center` | 5 | 操作审计 / 快照比对 / 验链 |
 | 超管端 | DictController | `/admin/dict` | 9 | 数据字典 / 基础配置 |
+| 超管端 | AdminApiKeyController | `/admin/api-key` | 3 | 开放 API Key 签发 / 列表 / 吊销（v9） |
 | 超管端 | MonitorController | `/admin/monitor` | 5 | 系统运行 / 接口监控 |
 | 开放 API | OpenApiController | `/open` | 5 | X-API-Key 鉴权 + 身份 / 护照 / 核算报告 / 因子 / CN 产品查询（V7） |
 
@@ -421,12 +419,12 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 ## 测试
 
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（配置 `DASHSCOPE_API_KEY` 后使用 qwen3-vl-plus，字段精确匹配）→ 确认入库 → AI 碳管家流式回答 → 核算标准切换（国标 / 行标 / 团标联动）→ 物流地图（配置 `AMAP_WEB_KEY` 后真实底图渲染，否则 Canvas 兜底）。
-- **接口冒烟**：164 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
+- **接口冒烟**：170 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
 - **注册链路**：13/13 接口端到端 + 重启冒烟 7/7，企业与核查机构各开通 1 个账号，哈希链 460—464 对账 0 处不一致。
 - **自动化回归**：后端 `mvn test`（10 个测试类：核算/CBAM、AI 数据隔离、哈希链、RBAC、Screen、安全工具等）；前端 `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时返回明确错误或空状态，不注入演示数据，页面不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
-- **页面走查**：五端 45 个页面文件全角色回归（推荐演示路线即回归清单）。
+- **页面走查**：五端 47 个页面文件全角色回归（推荐演示路线即回归清单）。
 
 ## AI 使用说明
 
