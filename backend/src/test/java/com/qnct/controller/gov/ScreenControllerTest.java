@@ -29,8 +29,10 @@ class ScreenControllerTest {
     @Test
     void summaryUsesDatabaseMetricsAndYearlyRow() throws Exception {
         ScreenController controller = new ScreenController(jdbc);
-        when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(12L, 8L, 3L, 1L);
-        when(jdbc.queryForObject(anyString(), eq(BigDecimal.class))).thenReturn(new BigDecimal("1234.5"));
+        when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class)))
+                .thenReturn(12L, 8L, 3L, 1L);
+        when(jdbc.queryForObject(anyString(), eq(BigDecimal.class), any(Object[].class)))
+                .thenReturn(new BigDecimal("1234.5"));
         when(jdbc.queryForObject(anyString(), ArgumentMatchers.<RowMapper<BigDecimal[]>>any(), any(), any()))
                 .thenAnswer(invocation -> {
                     ResultSet resultSet = mock(ResultSet.class);
