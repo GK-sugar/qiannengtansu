@@ -15,22 +15,52 @@ export interface MenuItem {
 export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
   enterprise: [
     { path: '/enterprise/dashboard', title: '数据看板', titleEn: 'Dashboard', icon: 'Odometer' },
-    { path: '/enterprise/data-entry', title: '碳数据填报', titleEn: 'Data Entry', icon: 'EditPen' },
-    { path: '/enterprise/lab-report', title: '化验单识别', titleEn: 'Lab Report OCR', icon: 'Camera' },
-    { path: '/enterprise/calc-report', title: '碳排核算与报告', titleEn: 'Calculation & Report', icon: 'TrendCharts' },
-    { path: '/enterprise/rectify', title: '整改计划与预算', titleEn: 'Rectification Plan', icon: 'DocumentChecked' },
-    { path: '/enterprise/vam', title: '瓦斯与合规', titleEn: 'VAM & Compliance', icon: 'WindPower' },
-    { path: '/enterprise/carbon-account', title: '碳账户与履约', titleEn: 'Carbon Account', icon: 'Wallet' },
-    { path: '/enterprise/footprint', title: '产品碳足迹', titleEn: 'Product Footprint', icon: 'Box' },
-    { path: '/enterprise/cbam', title: 'CBAM 申报', titleEn: 'CBAM Declaration', icon: 'Ship' },
-    { path: '/enterprise/ai', title: 'AI 碳管家', titleEn: 'AI Assistant', icon: 'ChatDotRound' },
-    { path: '/enterprise/passport', title: '护照申请', titleEn: 'Passport', icon: 'Stamp' },
-    { path: '/enterprise/supply', title: '供应链协同', titleEn: 'Supply Chain', icon: 'Connection' },
-    { path: '/enterprise/logistics', title: '物流追踪', titleEn: 'Logistics', icon: 'Van' },
-    { path: '/enterprise/finance', title: '绿色金融', titleEn: 'Green Finance', icon: 'Money' },
-    { path: '/enterprise/esg', title: 'ESG 披露', titleEn: 'ESG Disclosure', icon: 'DataAnalysis' },
-    { path: '/enterprise/export', title: '出海数据包', titleEn: 'Export Package', icon: 'Download' },
-    { path: '/enterprise/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
+    {
+      path: '#data', title: '数据与核算', titleEn: 'Data & Calculation', icon: 'EditPen',
+      children: [
+        { path: '/enterprise/data-entry', title: '碳数据填报', titleEn: 'Data Entry', icon: 'EditPen' },
+        { path: '/enterprise/lab-report', title: '化验单识别', titleEn: 'Lab Report OCR', icon: 'Camera' },
+        { path: '/enterprise/calc-report', title: '碳排核算与报告', titleEn: 'Calculation & Report', icon: 'TrendCharts' }
+      ]
+    },
+    {
+      path: '#compliance', title: '合规与履约', titleEn: 'Compliance', icon: 'DocumentChecked',
+      children: [
+        { path: '/enterprise/vam', title: '瓦斯与合规', titleEn: 'VAM & Compliance', icon: 'WindPower' },
+        { path: '/enterprise/rectify', title: '整改计划与预算', titleEn: 'Rectification Plan', icon: 'DocumentChecked' },
+        { path: '/enterprise/carbon-account', title: '碳账户与履约', titleEn: 'Carbon Account', icon: 'Wallet' }
+      ]
+    },
+    {
+      path: '#products', title: '产品与出口', titleEn: 'Products & Export', icon: 'Box',
+      children: [
+        { path: '/enterprise/footprint', title: '产品碳足迹', titleEn: 'Product Footprint', icon: 'Box' },
+        { path: '/enterprise/cbam', title: 'CBAM 申报', titleEn: 'CBAM Declaration', icon: 'Ship' },
+        { path: '/enterprise/passport', title: '护照申请', titleEn: 'Passport', icon: 'Stamp' },
+        { path: '/enterprise/export', title: '出海数据包', titleEn: 'Export Package', icon: 'Download' }
+      ]
+    },
+    {
+      path: '#supply', title: '供应链与物流', titleEn: 'Supply Chain & Logistics', icon: 'Connection',
+      children: [
+        { path: '/enterprise/supply', title: '供应链协同', titleEn: 'Supply Chain', icon: 'Connection' },
+        { path: '/enterprise/logistics', title: '物流追踪', titleEn: 'Logistics', icon: 'Van' }
+      ]
+    },
+    {
+      path: '#finance', title: '金融与披露', titleEn: 'Finance & Disclosure', icon: 'Money',
+      children: [
+        { path: '/enterprise/finance', title: '绿色金融', titleEn: 'Green Finance', icon: 'Money' },
+        { path: '/enterprise/esg', title: 'ESG 披露', titleEn: 'ESG Disclosure', icon: 'DataAnalysis' }
+      ]
+    },
+    {
+      path: '#tools', title: '智能与工具', titleEn: 'Tools', icon: 'ChatDotRound',
+      children: [
+        { path: '/enterprise/ai', title: 'AI 碳管家', titleEn: 'AI Assistant', icon: 'ChatDotRound' },
+        { path: '/enterprise/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
+      ]
+    }
   ],
   gov: [
     { path: '/gov/dashboard', title: '监管工作台', titleEn: 'Supervision', icon: 'Monitor' },

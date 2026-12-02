@@ -16,8 +16,19 @@
       </div>
 
       <el-scrollbar class="aside-menu">
-        <template v-for="m in menus" :key="m.path">
-          <div class="menu-item"
+        <template v-for="m in menus" :key="m.path || m.title">
+          <template v-if="m.children && m.children.length">
+            <div v-show="!asideCollapsed" class="menu-group">{{ menuTitle(m) }}</div>
+            <div v-for="c in m.children" :key="c.path"
+                 class="menu-item sub"
+                 :class="{ active: isActive(c.path) }"
+                 @click="onClickMenu(c)">
+              <el-icon :size="17"><component :is="c.icon" /></el-icon>
+              <span v-show="!asideCollapsed" class="menu-label">{{ menuTitle(c) }}</span>
+              <span v-show="!asideCollapsed && c.badge" class="menu-badge">{{ c.badge }}</span>
+            </div>
+          </template>
+          <div v-else class="menu-item"
                :class="{ active: isActive(m.path) }"
                @click="onClickMenu(m)">
             <el-icon :size="18"><component :is="m.icon" /></el-icon>
@@ -279,6 +290,21 @@ onBeforeUnmount(() => {
   .role-org { font-size: 11px; color: #5c6e8a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .aside-menu { flex: 1; padding: 0 10px; }
+.menu-group {
+  padding: 16px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: rgba(141, 160, 186, 0.72);
+  white-space: nowrap;
+  user-select: none;
+}
+.menu-item.sub {
+  height: 40px;
+  margin: 2px 0;
+  padding-left: 14px;
+  font-size: 13px;
+}
 .menu-item {
   display: flex;
   align-items: center;
