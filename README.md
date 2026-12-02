@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V18 连续迁移（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
+- 数据库设计：Flyway V1~V19 连续迁移（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -32,10 +32,10 @@
 | 前端页面文件 | 50 个 `.vue` | 企业 18 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 公共/通用 7（标准与政策库页被企业/省厅/国家三端复用） |
 | 后端控制器 | 48 个 | `backend/.../controller` 下 `*Controller.java` |
 | REST 接口 | 167 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
-| 数据库表 | 68 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6，V17 删除 4 张被取代的表 |
+| 数据库表 | 69 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6 + V19 1，V17 删除 4 张被取代的表 |
 | 排放因子 | 38 条生效 | 能源燃烧 20 / 材料隐含 4 / 工业过程 10 / 运输 4（`emission_factor`，版本化扩展；V18 新增 14 种燃料/煤气 + 5 种 F-gas） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
-| 测试 | 后端 11 个测试类（82 用例） + 前端 Vitest 5 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射；状态机全覆盖仍可继续补 |
+| 测试 | 后端 20 个测试类（96 用例） + 前端 Vitest 9 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射；状态机全覆盖仍可继续补 |
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
@@ -51,7 +51,7 @@
 | 煤质校验口径 | 化验单缺项按「缺失（不通过）」处理，避免漏检放行 |
 | 中英切换 | 菜单/顶栏/品牌/角色/时钟、Element Plus 组件文案，以及演示主链路 10 个页面正文（登录、公开验真、CBAM 证书验真、国家终审、省厅初审、企业看板/填报/核算报告/CBAM/护照）均已中英切换（持久化到 localStorage）；其余页面正文仍为中文 |
 
-**部署即插即用（0 代码改动）**：D-1 Prometheus 抓取、D-2 Grafana 大盘、D-3 SkyWalking（可选）、D-4 Loki 日志集中；C-1 钉钉/飞书/企微 Webhook、C-2 告警值班分级、C-3 自签名证书、C-4 Let's Encrypt 证书。环境变量见 `application.yml` 的 `app.alert.*` / `app.hash.*`。
+**部署即插即用（0 代码改动）**：D-1 Prometheus 抓取、D-2 Grafana 大盘、D-3 SkyWalking（可选）、D-4 Loki 日志集中；C-1 钉钉/飞书/企微 Webhook、C-2 告警值班分级、C-3 自签名证书、C-4 Let's Encrypt 证书。环境变量见 `application.yml` 的 `app.alert.*` / `app.hash.*` / `app.audit.*`（审计开关与请求/快照体上限）。
 
 **外部依赖项（不纳入交付范围）**：CEMS 小时级监测（需硬件）、碳市场交易 API（需部委授权）、CBAM 欧盟机构电子签（需 SGS/TÜV 协议）、铁路/港口真实运单（需商务授权）、可信时间戳 TSA（需付费 CA）、银行信贷直连（需逐家签约）、受信任 HTTPS 证书（部署时购买/申请）。均有替代能力（手工录入、哈希链时间戳、开放 API、手工配额等），不挡演示。
 
@@ -79,8 +79,8 @@
 | FR-11 | 政策库 / 合规日历 | ✅ 10 + 10 条 + 每日 08:00 站内提醒 |
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | 🟡 菜单/框架可切换，正文中文 |
-| FR-14 | 自动化测试 | 🟡 后端 11 类 82 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V18 + Docker Compose + README |
+| FR-14 | 自动化测试 | 🟡 后端 20 类 96 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V19 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -128,7 +128,7 @@
 │     ├─ java/com/qnct/
 │     │  ├─ controller/             48 个控制器、167 个接口（五端 + 公开 + 注册 + 开放 API）
 │     │  ├─ service/                业务服务（核算引擎 / 哈希链 / AI 网关 / 视觉网关 / 降级）
-│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（68 张业务表）
+│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（69 张业务表）
 │     │  ├─ config/                 SecurityConfig（JWT + URL 角色隔离 + SSE ASYNC 放行）
 │     │  ├─ security/               JwtAuthFilter / LoginUser
 │     │  └─ common/ task/ util/     统一响应体 / 定时采集 / 工具
@@ -146,7 +146,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V18 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V19 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置 + 5 端演示账号
 │   ├─ V3__demo_seed.sql                     演示业务记录（活动/护照/化验/供应链/物流）
@@ -189,9 +189,9 @@ mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf
 Get-Content -Raw -Encoding UTF8 sql\seed_ceads_emission_data.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct
 ```
 
-> **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V18 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 68 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V19 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 69 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
-> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V18 合并覆盖）。
+> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V19 合并覆盖）。
 
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
@@ -243,12 +243,12 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V18` | Flyway 迁移（18 个版本顺序执行） | 首次初始化，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V19` | Flyway 迁移（19 个版本顺序执行） | 首次初始化，自动创建 `flyway_schema_history` |
 | `sql/seed_ceads_emission_data.sql` | 国家 + 31 省年度 CO₂ 排放数据（1997-2022） | 来源中国碳核算数据库 CEADs（见下节） |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 
-Flyway V1~V18 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V19 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -270,6 +270,7 @@ Flyway V1~V18 迁移内容（按实际文件名，后端首次启动自动执行
 | V16 | `V16__evidence_demo_relink.sql` | 清理 V14 悬空重复行，改挂真实报告 5320/5314、护照 6004、足迹 4 |
 | V17 | `V17__drop_unused_tables.sql` | 删除已被取代且无读写的表：`gov_summary_snapshot` / `ocr_task` / `carbon_task` / `carbon_result_item` |
 | V18 | `V18__emission_factor_expansion.sql` | 排放因子扩充至 38 条：汽油/煤油/燃料油/LPG/原油/石脑油/石油焦、无烟煤/烟煤/次烟煤/褐煤、焦炉/高炉/转炉煤气、SF₆/HFC-134a/HFC-32/R410A/R404A（IPCC 2006 缺省值 × NCV、AR5 GWP100） |
+| V19 | `V19__audit_snapshot.sql` | 审计快照表 `sys_audit_snapshot`（写请求字段级前后快照，配合 `app.audit.*`：AUDIT_ENABLED / AUDIT_MAX_BODY_BYTES / AUDIT_MAX_SNAPSHOT_BYTES） |
 
 > **预留未接线表（保留）**：`ai_conversation` / `ai_message`（AI 会话历史）、`ent_facility`（设施档案）、`sc_supplier_contract`（供应链合同）、`sys_permission` / `sys_role_permission`（动态菜单权限底座）、`sys_verify_log`（验真日志）。这些表暂无代码读写，作为后续功能底座保留。
 
@@ -437,7 +438,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（配置 `DASHSCOPE_API_KEY` 后使用 qwen3-vl-plus，字段精确匹配）→ 确认入库 → AI 碳管家流式回答 → 核算标准切换（国标 / 行标 / 团标联动）→ 物流地图（配置 `AMAP_WEB_KEY` 后真实底图渲染，否则 Canvas 兜底）。
 - **接口冒烟**：167 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
 - **注册链路**：13/13 接口端到端 + 重启冒烟 7/7，企业与核查机构各开通 1 个账号，哈希链 460—464 对账 0 处不一致。
-- **自动化回归**：后端 `mvn test`（11 个测试类 82 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真 MockMvc、证据链隔离、Scope3 分摊、404 映射等）；前端 `npm run test`（Vitest 5 用例）+ `npm run type-check`。
+- **自动化回归**：后端 `mvn test`（20 个测试类 96 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真 MockMvc、证据链隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册等）；前端 `npm run test`（Vitest 9 用例）+ `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时返回明确错误或空状态，不注入演示数据，页面不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
 - **页面走查**：五端 50 个页面文件全角色回归（推荐演示路线即回归清单）。
@@ -457,7 +458,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V18；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V19；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏**：Canvas 先绘保底，高德脚本加载 + 底图双重门控成功后升级真实底图，失败自动回退 Canvas。
 

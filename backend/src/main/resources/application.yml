@@ -64,6 +64,11 @@ mybatis-plus:
 
 # ---------- 应用自定义参数 ----------
 app:
+  audit:
+    # 全量写请求审计 + 字段级快照；关闭后不写 sys_audit_log / sys_audit_snapshot
+    enabled: ${AUDIT_ENABLED:true}
+    max-body-bytes: ${AUDIT_MAX_BODY_BYTES:65536}
+    max-snapshot-bytes: ${AUDIT_MAX_SNAPSHOT_BYTES:65536}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5175,http://127.0.0.1:5175}
   jwt:

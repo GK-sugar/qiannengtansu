@@ -48,14 +48,21 @@
           </el-table-column>
           <el-table-column prop="module" label="模块" width="100" />
           <el-table-column prop="action" label="操作行为" min-width="180" show-overflow-tooltip />
-          <el-table-column label="请求 / 结果" min-width="230">
+          <el-table-column label="请求参数" min-width="260">
             <template #default="{ row }">
-              <div class="diff-cell" v-if="row.before !== '—'">
-                <span class="old mono">{{ row.before }}</span>
-                <el-icon><Right /></el-icon>
-                <span class="new mono">{{ row.after }}</span>
-              </div>
-              <span v-else class="mono dim">{{ row.after }}</span>
+              <el-popover placement="top-start" :width="460" trigger="hover" :show-after="250">
+                <template #reference>
+                  <span class="req-summary mono" :class="{ dim: row.before === '—' }">
+                    {{ formatRequest(row.before) }}
+                  </span>
+                </template>
+                <pre class="json-preview">{{ prettyJson(row.before) }}</pre>
+              </el-popover>
+            </template>
+          </el-table-column>
+          <el-table-column label="结果" width="96">
+            <template #default="{ row }">
+              <el-tag size="small" :type="resultTagType(row.after)" round>{{ row.after }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column prop="ip" label="IP" width="128"><template #default="{ row }"><span class="mono">{{ row.ip }}</span></template></el-table-column>
@@ -66,7 +73,9 @@
           </el-table-column>
           <el-table-column label="快照" width="84">
             <template #default="{ row }">
-              <el-button v-if="row.id != null" link type="primary" size="small" @click="openDiff(row.id)">比对</el-button>
+              <el-button v-if="row.id != null" link type="primary" size="small" @click="openDiff(row.id)">
+                {{ row.hasSnapshot ? '比对' : '查看' }}
+              </el-button>
               <span v-else class="dim">—</span>
             </template>
           </el-table-column>
@@ -92,18 +101,28 @@
             <el-option
               v-for="item in changes"
               :key="item.id"
-              :label="item.time + ' · ' + item.operator + ' · ' + item.module"
+              :label="item.time + ' · ' + item.operator + ' · ' + item.module + (item.hasSnapshot ? ' · 有快照' : ' · 无快照')"
               :value="item.id"
             />
           </el-select>
         </div>
         <el-alert v-if="changeError" :title="changeError" type="error" show-icon :closable="false" />
         <div v-if="changeLoading" class="pane-loading"><el-icon class="is-loading"><Loading /></el-icon>正在加载变更快照</div>
+        <div v-else-if="cur && !cur.snapshotAvailable" class="snapshot-empty">
+          <el-empty description="该记录未采集字段级快照" :image-size="80" />
+          <div class="snapshot-meta">
+            <div><span class="f-key">操作行为</span>{{ cur.action || '—' }}</div>
+            <div><span class="f-key">执行结果</span>{{ cur.result || '—' }} / {{ cur.responseStatus ?? '—' }}</div>
+            <div class="req-block-row"><span class="f-key">请求参数</span><pre class="json-block">{{ prettyJson(cur.requestParams) }}</pre></div>
+            <div v-if="cur.traceId"><span class="f-key">traceId</span><span class="mono">{{ cur.traceId }}</span></div>
+          </div>
+          <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ cur.message || '历史日志或非变更类操作（登录、导出、扫描等）不产生字段级快照。' }}</div>
+        </div>
         <div v-else-if="cur" class="snap-grid">
           <div class="snap-card before">
             <div class="sc-head"><el-icon><Clock /></el-icon>修改前快照<span class="sc-tag">before</span></div>
             <div v-for="key in diffKeys" :key="'before-' + key" class="field-row" :class="{ changed: isChanged(key) }">
-              <span class="f-key">{{ key }}</span><span class="f-val">{{ formatVal(cur.before[key]) }}</span>
+              <span class="f-key">{{ key }}</span><span class="f-val">{{ formatVal(cur.before?.[key]) }}</span>
               <span v-if="isChanged(key)" class="f-flag">已变更</span>
             </div>
             <el-empty v-if="!diffKeys.length" description="暂无修改前字段" :image-size="60" />
@@ -112,7 +131,7 @@
           <div class="snap-card after">
             <div class="sc-head"><el-icon><CircleCheck /></el-icon>修改后快照<span class="sc-tag">after</span></div>
             <div v-for="key in diffKeys" :key="'after-' + key" class="field-row" :class="{ changed: isChanged(key) }">
-              <span class="f-key">{{ key }}</span><span class="f-val">{{ formatVal(cur.after[key]) }}</span>
+              <span class="f-key">{{ key }}</span><span class="f-val">{{ formatVal(cur.after?.[key]) }}</span>
               <span v-if="isChanged(key)" class="f-flag">{{ arrowSign(key) }}</span>
             </div>
             <el-empty v-if="!diffKeys.length" description="暂无修改后字段" :image-size="60" />
@@ -177,6 +196,7 @@ interface AuditLog {
   ip?: string
   responseStatus?: number | null
   operateTime?: string
+  hasSnapshot?: boolean
 }
 
 interface AuditPage {
@@ -194,15 +214,26 @@ interface AuditRow {
   after: string
   ip: string
   status: number | null
+  hasSnapshot: boolean
 }
 
 interface ChangeSnapshot {
   id?: number
   module?: string
+  action?: string
   operator?: string
   time?: string
-  before: Record<string, unknown>
-  after: Record<string, unknown>
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  snapshotAvailable?: boolean
+  requestParams?: string
+  result?: string
+  responseStatus?: number | null
+  resourceType?: string
+  resourceKey?: string
+  operation?: string
+  traceId?: string
+  message?: string
   changedFields?: string[]
   hashChainSeq?: number
 }
@@ -269,6 +300,48 @@ function formatVal(value: unknown) {
   return String(value)
 }
 
+function shortValue(value: unknown) {
+  if (value === null || value === undefined) return '—'
+  if (typeof value === 'object') {
+    const text = JSON.stringify(value)
+    return text.length > 48 ? text.slice(0, 48) + '…' : text
+  }
+  const text = String(value)
+  return text.length > 48 ? text.slice(0, 48) + '…' : text
+}
+
+function formatRequest(value?: string) {
+  if (!value || value === '—') return '—'
+  try {
+    const parsed = JSON.parse(value)
+    if (Array.isArray(parsed)) {
+      return parsed.length ? `[${parsed.map(shortValue).join(', ')}]` : '[]'
+    }
+    if (parsed && typeof parsed === 'object') {
+      const entries = Object.entries(parsed)
+      return entries.length ? entries.map(([key, val]) => `${key}=${shortValue(val)}`).join(' · ') : '{}'
+    }
+    return shortValue(parsed)
+  } catch {
+    return value
+  }
+}
+
+function prettyJson(value?: string) {
+  if (!value || value === '—') return '—'
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2)
+  } catch {
+    return value
+  }
+}
+
+function resultTagType(result: string) {
+  if (result === 'SUCCESS') return 'success' as const
+  if (result === 'FAIL') return 'danger' as const
+  return 'info' as const
+}
+
 function statusTagType(status: number | null) {
   if (!status) return 'info' as const
   return status >= 400 ? 'danger' as const : 'success' as const
@@ -314,7 +387,8 @@ async function loadLogs() {
       before: row.requestParams || '—',
       after: row.result || '—',
       ip: row.ip || '—',
-      status: row.responseStatus ?? null
+      status: row.responseStatus ?? null,
+      hasSnapshot: !!row.hasSnapshot
     }))
     logsLoaded.value = true
   } catch {
@@ -374,8 +448,8 @@ async function loadChange() {
     if (!data) throw new Error('变更快照响应为空')
     cur.value = {
       ...data,
-      before: data.before && typeof data.before === 'object' ? data.before : {},
-      after: data.after && typeof data.after === 'object' ? data.after : {},
+      before: data.before && typeof data.before === 'object' ? data.before : null,
+      after: data.after && typeof data.after === 'object' ? data.after : null,
       changedFields: Array.isArray(data.changedFields) ? data.changedFields : []
     }
   } catch {
@@ -438,6 +512,10 @@ onMounted(() => {
 .diff-cell { display: flex; align-items: center; gap: 6px; font-size: 11.5px;
   .old { color: #f56c6c; background: #fff1f0; padding: 2px 6px; border-radius: 4px; }
   .new { color: #00a97e; background: #eefaf5; padding: 2px 6px; border-radius: 4px; } }
+.req-summary { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #40566d; }
+.json-preview { margin: 0; max-height: 320px; overflow: auto; font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; }
+.json-block { margin: 0; max-height: 220px; overflow: auto; font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; background: #f6f8fb; border-radius: 8px; padding: 8px 10px; flex: 1; }
+.req-block-row { align-items: flex-start !important; > .f-key { padding-top: 8px; } }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; &.dim { color: var(--qn-text-3); } &.red { color: #e04635; } }
 .hash-text { font-size: 11.5px; color: #4d6c89; word-break: break-all; }
 .dim { color: var(--qn-text-3); font-size: 12px; }
@@ -460,6 +538,9 @@ onMounted(() => {
 .snap-arrow { text-align: center; color: var(--qn-primary); display: flex; flex-direction: column; align-items: center; gap: 6px;
   span { font-size: 11px; color: var(--qn-text-3); } }
 .dim-note { margin-top: 12px; font-size: 11px; color: var(--qn-text-3); display: flex; align-items: flex-start; gap: 5px; line-height: 1.6; }
+.snapshot-empty { border: 1px dashed var(--qn-border); border-radius: 14px; padding: 10px 18px 16px; background: #fbfcfe; }
+.snapshot-meta { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px;
+  > div { display: flex; align-items: baseline; gap: 10px; font-size: 12.5px; color: var(--qn-text); word-break: break-all; } }
 
 .alarm-strip { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .alarm-item { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #e04635; background: #fff5f4; border: 1px solid #ffd6d2; border-radius: 10px; padding: 9px 14px;
