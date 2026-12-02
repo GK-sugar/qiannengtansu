@@ -125,4 +125,84 @@ public class GovVerificationController {
         }
         return Result.ok(Map.of("closed", true, "id", id));
     }
+
+    // ============================================================================
+    // EPD 核查闭环：EPD模板→企业生成→省厅核查→(CAP整改)→EPD签发
+    // ============================================================================
+
+    /** 待核查 EPD 声明列表（DECLARED 状态 + 已签发状态回显） */
+    @GetMapping("/epd-list")
+    public Result<List<Map<String, Object>>> epdList(
+            @RequestParam(required = false) String status) {
+        try {
+            String city = DataScopeContext.regionCity();
+            String sql = "SELECT f.id, f.product_name, f.functional_unit, f.period, f.output_qty, "
+                    + "f.total_co2e, f.per_unit, f.standard, f.boundary, f.epd_no, f.epd_status, "
+                    + "f.org_id, o.org_name, o.city, f.create_time "
+                    + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
+                    + "WHERE f.deleted=0 AND f.epd_status != 'DRAFT' "
+                    + "AND f.epd_status != 'NONE' "
+                    + (status != null && !status.isBlank() ? " AND f.epd_status=? " : "")
+                    + (city == null ? "" : " AND o.city=? ")
+                    + "ORDER BY f.create_time DESC LIMIT 100";
+            if (status != null && !status.isBlank() && city != null) {
+                return Result.ok(jdbc.queryForList(sql, status, city));
+            } else if (status != null && !status.isBlank()) {
+                return Result.ok(jdbc.queryForList(sql, status));
+            } else if (city != null) {
+                return Result.ok(jdbc.queryForList(sql, city));
+            }
+            return Result.ok(jdbc.queryForList(sql));
+        } catch (Exception e) {
+            return Result.ok(List.of());
+        }
+    }
+
+    /** EPD 审核通过 → VERIFIED，可进入签发环节 */
+    @PostMapping("/epd-approve")
+    public Result<Map<String, Object>> epdApprove(@RequestBody Map<String, Object> body) {
+        Object id = body.get("id");
+        if (id == null) return Result.fail(400, "id 不能为空");
+        String comment = body.get("comment") == null ? null : body.get("comment").toString();
+        try {
+            int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='VERIFIED' WHERE id=? AND deleted=0",
+                    ((Number) id).longValue());
+            if (n == 0) return Result.fail(404, "EPD 声明不存在");
+        } catch (Exception e) {
+            return Result.fail(500, "审核失败");
+        }
+        // 自动记一条核查结论到 gov_verification_finding（category=EPD_ISSUANCE 代表 EPD 整改场景）
+        try {
+            jdbc.update("INSERT INTO gov_verification_finding (task_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
+                            + "SELECT NULL,'EPD-'||?||'-'||id,o.org_name,'EPD_ISSUANCE','EPD_APPROVED',?, '低', NULL, NULL, 'CLOSED' "
+                            + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=?",
+                    ((Number) id).longValue(),
+                    comment == null ? "EPD 声明审核通过，可进入签发环节" : comment,
+                    ((Number) id).longValue());
+        } catch (Exception ignored) { /* finding_type 列不存在时忽略（幂等） */ }
+        return Result.ok(Map.of("approved", true, "id", id, "status", "VERIFIED"));
+    }
+
+    /** EPD 审核驳回 → REJECTED，可触发整改 */
+    @PostMapping("/epd-reject")
+    public Result<Map<String, Object>> epdReject(@RequestBody Map<String, Object> body) {
+        Object id = body.get("id");
+        if (id == null) return Result.fail(400, "id 不能为空");
+        String reason = body.get("reason") == null ? "省厅核查不通过" : body.get("reason").toString();
+        try {
+            int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='REJECTED' WHERE id=? AND deleted=0",
+                    ((Number) id).longValue());
+            if (n == 0) return Result.fail(404, "EPD 声明不存在");
+        } catch (Exception e) {
+            return Result.fail(500, "驳回失败");
+        }
+        // 驳回时自动生成一条 OPEN 状态的整改发现项（EPD_ISSUANCE）
+        try {
+            jdbc.update("INSERT INTO gov_verification_finding (task_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
+                            + "SELECT NULL,'EPD-REJECT-'||id,o.org_name,'EPD_ISSUANCE','EPD_REJECTED',?, '高', NULL, NULL, 'OPEN' "
+                            + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=?",
+                    reason, ((Number) id).longValue());
+        } catch (Exception ignored) {}
+        return Result.ok(Map.of("rejected", true, "id", id, "reason", reason, "status", "REJECTED"));
+    }
 }

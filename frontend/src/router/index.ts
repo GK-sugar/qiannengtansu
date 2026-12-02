@@ -64,10 +64,13 @@ const routes: RouteRecordRaw[] = [
       { path: 'ai', name: 'EntAi', component: () => import('@/views/enterprise/ai/index.vue'), meta: { title: 'AI 碳管家' } },
       { path: 'passport', name: 'EntPassport', component: () => import('@/views/enterprise/passport/index.vue'), meta: { title: '护照申请' } },
       { path: 'supply', name: 'EntSupply', component: () => import('@/views/enterprise/supply/index.vue'), meta: { title: '供应链协同' } },
+      { path: 'scope3', name: 'EntScope3', component: () => import('@/views/enterprise/scope3/index.vue'), meta: { title: 'Scope 3 分摊' } },
       { path: 'logistics', name: 'EntLogistics', component: () => import('@/views/enterprise/logistics/index.vue'), meta: { title: '物流追踪' } },
       { path: 'finance', name: 'EntFinance', component: () => import('@/views/enterprise/finance/index.vue'), meta: { title: '绿色金融' } },
       { path: 'esg', name: 'EntEsg', component: () => import('@/views/enterprise/esg/index.vue'), meta: { title: 'ESG 披露' } },
       { path: 'export', name: 'EntExport', component: () => import('@/views/enterprise/export/index.vue'), meta: { title: '出海数据包' } },
+      { path: 'evidence', name: 'EntEvidence', component: () => import('@/views/enterprise/evidence/index.vue'), meta: { title: '证据链管理' } },
+      { path: 'benchmark', name: 'EntBenchmark', component: () => import('@/views/agency/benchmark/index.vue'), meta: { title: '能效对标' } },
       { path: 'standards', name: 'EntStandards', component: () => import('@/views/standards/index.vue'), meta: { title: '标准与政策库' } }
     ]
   },
@@ -103,7 +106,8 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: 'dashboard', name: 'AgeDashboard', component: () => import('@/views/agency/dashboard/index.vue'), meta: { title: '数据包接收' } },
       { path: 'review', name: 'AgeReview', component: () => import('@/views/agency/review/index.vue'), meta: { title: '国际标准复核' } },
-      { path: 'passport', name: 'AgePassport', component: () => import('@/views/agency/passport/index.vue'), meta: { title: '护照签发' } }
+      { path: 'passport', name: 'AgePassport', component: () => import('@/views/agency/passport/index.vue'), meta: { title: '护照签发' } },
+      { path: 'benchmark', name: 'AgeBenchmark', component: () => import('@/views/agency/benchmark/index.vue'), meta: { title: '能效对标' } }
     ]
   },
   // ============ 超级管理员端 ============

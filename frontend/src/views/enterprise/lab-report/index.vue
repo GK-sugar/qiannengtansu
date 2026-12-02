@@ -57,6 +57,33 @@
             </div>
             <el-progress :percentage="formatConfidence(result.confidence)" :stroke-width="8" />
           </div>
+
+          <!-- FR-09 煤质合规面板：确认入库后自动显示 -->
+          <el-divider />
+          <div v-if="confirmResp" class="coal-panel" :class="confirmResp.compliance?.status === 'PASS' ? 'pass' : 'fail'">
+            <div class="coal-head">
+              <span class="coal-title">FR-09 煤质合规校验</span>
+              <el-tag :type="confirmResp.compliance?.status === 'PASS' ? 'success' : 'danger'" effect="dark" round>
+                {{ confirmResp.compliance?.status === 'PASS' ? '合规通过' : '不通过' }}
+              </el-tag>
+            </div>
+            <el-table v-if="confirmResp.compliance" :data="coalRows" size="small" border>
+              <el-table-column prop="label" label="指标" width="110" />
+              <el-table-column prop="actual" label="实测值" width="110" align="right">
+                <template #default="{ row }"><span :class="{ warn: !row.pass }">{{ row.actual }}</span></template>
+              </el-table-column>
+              <el-table-column prop="rule" label="阈值" width="160" />
+              <el-table-column prop="dev" label="结论说明" />
+            </el-table>
+            <div v-if="!confirmResp.compliance" class="coal-hint">
+              <el-alert type="warning" :closable="false" show-icon
+                title="当前数据库 sys_dict_item 未配置 COAL_NCV_MIN / COAL_ASH_MAX 等阈值字典项，请管理员在「系统监控 → 数据字典」配置后刷新页面生效" />
+            </div>
+            <div v-if="confirmResp.compliance?.status === 'FAIL'" class="coal-alert">
+              <el-alert type="error" :closable="false" show-icon
+                title="已自动写入 gov_anomaly_alert（FR-09 煤质异常告警），省厅监管端可实时监测" />
+            </div>
+          </div>
         </template>
       </div>
     </div>
@@ -64,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { UploadUserFile } from 'element-plus'
 import request from '@/utils/request'
@@ -86,9 +113,30 @@ const recognizing = ref(false)
 const confirming = ref(false)
 const recognizeError = ref('')
 const result = ref<LabResult | null>(null)
+const confirmResp = ref<any>(null)
+
+const coalRows = computed(() => {
+  const c = confirmResp.value?.compliance
+  if (!c) return []
+  const labelMap: Record<string, string> = {
+    ncv: '低位发热量',
+    ash: '灰分',
+    sulfur: '硫分',
+    moisture: '水分'
+  }
+  const unitMap: Record<string, string> = { ncv: 'GJ/t', ash: '%', sulfur: '%', moisture: '%' }
+  return ['ncv', 'ash', 'sulfur', 'moisture'].map((k) => ({
+    label: labelMap[k],
+    actual: c.actuals?.[k] != null ? `${c.actuals[k]} ${unitMap[k]}` : '未检测',
+    rule: c.rules?.[k] || '',
+    dev: c.deviations?.[k] || '',
+    pass: c.passMap?.[k] ?? false
+  }))
+})
 
 function onFileChange() {
   result.value = null
+  confirmResp.value = null
   recognizeError.value = ''
 }
 
@@ -111,6 +159,7 @@ async function onRecognize() {
   recognizing.value = true
   recognizeError.value = ''
   result.value = null
+  confirmResp.value = null
   try {
     const image = await file2dataUrl(file)
     const response: any = await request.post('/v1/enterprise/lab-report/recognize', { image })
@@ -156,13 +205,17 @@ function file2dataUrl(file: File): Promise<string> {
 async function onConfirm() {
   if (!result.value) return
   confirming.value = true
+  confirmResp.value = null
   try {
     const response: any = await request.post('/v1/enterprise/lab-report/confirm', {
       reportNo: result.value.reportNo,
       fields: result.value
     })
     if (!response?.data?.confirmed) throw new Error('后端未确认入库结果')
-    ElMessage.success('字段已确认入库' + (response.data.syncedToActivity ? '，低位发热量已同步当月原煤活动数据' : ''))
+    confirmResp.value = response.data
+    const pass = response.data.compliance?.status === 'PASS'
+    const coalTip = response.data.compliance ? `，煤质校验${pass ? '通过' : '未通过'}` : ''
+    ElMessage.success('字段已确认入库' + (response.data.syncedToActivity ? '，低位发热量已同步当月原煤活动数据' : '') + coalTip)
   } catch (error: any) {
     ElMessage.error('确认入库失败：' + (error?.message || '请稍后重试'))
   } finally {
@@ -180,5 +233,13 @@ async function onConfirm() {
 .recognize-bar { margin-top: 18px; display: flex; align-items: center; gap: 14px; }
 .confidence { margin-top: 20px; }
 .confidence-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: var(--qn-text-2); }
+.coal-panel { margin-top: 4px; padding: 14px; border-radius: 10px; border: 1px solid transparent;
+  &.pass { background: #f0fbf5; border-color: #b9ebd2; }
+  &.fail { background: #fff1f0; border-color: #ffccc7; }
+}
+.coal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.coal-title { font-size: 13.5px; font-weight: 600; }
+.coal-hint, .coal-alert { margin-top: 10px; }
+.warn { color: #cf1322; font-weight: 600; }
 @media (max-width: 1100px) { .lab-grid { grid-template-columns: 1fr; } }
 </style>

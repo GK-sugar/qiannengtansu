@@ -3,8 +3,10 @@ package com.qnct.controller.enterprise;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
+import com.qnct.service.McoalComplianceService;
 import com.qnct.service.StorageGateway;
 import com.qnct.service.VisionGateway;
+import com.qnct.service.impl.McoalComplianceServiceImpl.ComplianceResult;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -35,13 +37,16 @@ public class LabVisionController {
     private final StorageGateway storage;
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
+    private final McoalComplianceService coalService;
 
     public LabVisionController(VisionGateway vision, StorageGateway storage,
-                               JdbcTemplate jdbc, ObjectMapper objectMapper) {
+                               JdbcTemplate jdbc, ObjectMapper objectMapper,
+                               McoalComplianceService coalService) {
         this.vision = vision;
         this.storage = storage;
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
+        this.coalService = coalService;
     }
 
     /** 化验单照片(Base64 dataUrl) → 结构化字段（调用视觉模型真实读图，不可用时明确报错） */
@@ -160,11 +165,39 @@ public class LabVisionController {
             out.put("coalFactor", factorValue);
             out.put("syncedToActivity", synced == 1);
             out.put("period", period);
+            // FR-09 煤质合规校验
+            ComplianceResult compliance = null;
+            if (reportId > 0) {
+                try {
+                    compliance = coalService.check(reportId);
+                } catch (Exception ignored) {}
+            }
+            out.put("compliance", compliance == null ? null : Map.of(
+                    "status", compliance.status,
+                    "thresholds", compliance.thresholds,
+                    "actuals", compliance.actuals,
+                    "deviations", compliance.deviations,
+                    "passMap", compliance.passMap));
             out.put("toCalc", "化验单已入库，低位发热量已同步当月原煤活动数据");
             return Result.ok(out);
         } catch (Exception e) {
             return Result.fail(500, "化验单入库失败，请稍后重试");
         }
+    }
+
+    /** FR-09 煤质合规校验（单独查询） */
+    @GetMapping("/{id}/coal-check")
+    public Result<Map<String, Object>> coalCheck(@PathVariable Long id) {
+        ComplianceResult r = coalService.check(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("reportId", id);
+        out.put("status", r.status);
+        out.put("thresholds", r.thresholds);
+        out.put("actuals", r.actuals);
+        out.put("deviations", r.deviations);
+        out.put("rules", r.rules);
+        out.put("passMap", r.passMap);
+        return Result.ok(out);
     }
 
     private void addItem(List<Object[]> items, long reportId, String name, BigDecimal value, String unit,

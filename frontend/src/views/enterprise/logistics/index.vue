@@ -73,13 +73,28 @@
       <div class="page-card">
         <div class="page-card-title"><h3>运输任务登记</h3></div>
         <el-form label-width="90px" label-position="left">
-          <el-form-item label="车牌号"><el-input v-model="form.plate" placeholder="请输入车牌号" /></el-form-item>
+          <el-form-item label="运输方式">
+            <el-select v-model="form.mode" style="width: 100%">
+              <el-option label="公路" value="ROAD" />
+              <el-option label="铁路" value="RAIL" />
+              <el-option label="水运" value="WATER" />
+              <el-option label="航空" value="AIR" />
+              <el-option label="管道" value="PIPELINE" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="车牌号 / 承运人"><el-input v-model="form.plate" placeholder="公路填车牌号，其它可填承运人或班次号" /></el-form-item>
           <el-form-item label="起点">
             <div class="route-input">
               <el-select v-model="form.from" style="width: 100%" clearable placeholder="请选择起点" @change="gpsStart = null">
                 <el-option v-for="city in cities" :key="city.name" :label="city.name" :value="city.name" />
               </el-select>
-              <el-button link type="primary" :loading="locating" @click="useCurrentLocation">使用当前位置</el-button>
+              <el-button link type="primary" :loading="locating" @click="useCurrentLocation">GPS</el-button>
+            </div>
+          </el-form-item>
+          <el-form-item v-if="form.mode !== 'ROAD'" label="起点坐标">
+            <div class="coord-row">
+              <el-input-number v-model="form.startLng" :precision="4" :step="0.01" :min="73" :max="135" controls-position="right" placeholder="经度" />
+              <el-input-number v-model="form.startLat" :precision="4" :step="0.01" :min="3" :max="54" controls-position="right" placeholder="纬度" />
             </div>
           </el-form-item>
           <el-form-item label="终点">
@@ -87,8 +102,18 @@
               <el-option v-for="city in cities" :key="city.name" :label="city.name" :value="city.name" />
             </el-select>
           </el-form-item>
+          <el-form-item v-if="form.mode !== 'ROAD'" label="终点坐标">
+            <div class="coord-row">
+              <el-input-number v-model="form.endLng" :precision="4" :step="0.01" :min="73" :max="135" controls-position="right" placeholder="经度" />
+              <el-input-number v-model="form.endLat" :precision="4" :step="0.01" :min="3" :max="54" controls-position="right" placeholder="纬度" />
+            </div>
+          </el-form-item>
+          <el-form-item v-if="form.mode !== 'ROAD'" label="手动里程">
+            <el-input-number v-model="form.mileageKm" :min="0" :step="1" controls-position="right" placeholder="可选，后端将按坐标自动计算" />
+            <span class="unit">km</span>
+          </el-form-item>
           <el-form-item label="货物 / 载重">
-            <el-input-number v-model="form.weight" :min="0.01" :max="1000" style="width: 60%" controls-position="right" />
+            <el-input-number v-model="form.weight" :min="0.01" :max="5000" style="width: 60%" controls-position="right" />
             <span class="unit">t</span>
           </el-form-item>
           <el-form-item>
@@ -180,7 +205,7 @@ const cities: City[] = [
   { name: '黔南州', lng: 107.52, lat: 26.26 }
 ]
 
-const form = reactive({ plate: '', from: '', to: '', weight: 1 })
+const form = reactive({ mode: 'ROAD', plate: '', from: '', to: '', weight: 1, startLng: 106.63, startLat: 26.65, endLng: 106.93, endLat: 27.73, mileageKm: null as number | null })
 const planning = ref(false)
 const saving = ref(false)
 const locating = ref(false)
@@ -382,31 +407,84 @@ function copyWaybill() {
 }
 
 async function onSave() {
-  if (!plannedRoute.value.length || plannedRoute.value.length < 2 || planned.mileage == null) {
-    ElMessage.warning('请先使用真实坐标规划起终点')
+  if (!form.plate.trim()) {
+    ElMessage.warning('请填写车牌号或承运人')
     return
   }
-  if (!form.plate.trim() || !form.to) {
-    ElMessage.warning('请填写车牌号与终点')
+  if (!form.from && !gpsStart.value) {
+    ElMessage.warning('请选择起点')
     return
   }
+  if (!form.to) {
+    ElMessage.warning('请选择终点')
+    return
+  }
+
   saving.value = true
   try {
-    const res: any = await request.post('/v1/enterprise/logistics/trips', {
-      plateNo: form.plate.trim(),
-      transportMode: '公路',
-      startName: gpsStart.value ? '当前位置' : form.from,
-      endName: form.to,
-      mileageKm: planned.mileage,
-      route: plannedRoute.value
-    })
-    if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || '后端未确认运输记录入库结果')
-    ElMessage.success('运输记录已入库' + (res.data?.tripNo ? '：' + res.data.tripNo : ''))
+    // 公路：走真实道路规划接口 /trips
+    if (form.mode === 'ROAD') {
+      const ends = routeEndpoints()
+      if (!ends) {
+        ElMessage.warning('请先规划起终点')
+        saving.value = false
+        return
+      }
+      const res: any = await request.post('/v1/enterprise/logistics/trips', {
+        plateNo: form.plate.trim(),
+        transportMode: '公路',
+        startName: gpsStart.value ? '当前位置' : form.from,
+        endName: form.to,
+        fromLng: ends.a[0],
+        fromLat: ends.a[1],
+        toLng: ends.b[0],
+        toLat: ends.b[1],
+        weightT: form.weight
+      })
+      if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || '后端未确认运输记录入库结果')
+      ElMessage.success('运输记录已入库' + (res.data?.tripNo ? '：' + res.data.tripNo : ''))
+    } else {
+      // 多式联运：走手工航点接口 /trips/manual
+      // waypoints：优先用表单里的坐标，没有则回退到城市选点
+      const starts: [number, number] = [Number(form.startLng), Number(form.startLat)]
+      const ends: [number, number] = [Number(form.endLng), Number(form.endLat)]
+      if (!starts.every(Number.isFinite) || !ends.every(Number.isFinite)) {
+        ElMessage.warning('请填写有效的起终点经纬度')
+        saving.value = false
+        return
+      }
+      const waypoints: { lng: number; lat: number; name: string }[] = [
+        { lng: starts[0], lat: starts[1], name: form.from || '起点' },
+        { lng: ends[0], lat: ends[1], name: form.to || '终点' }
+      ]
+      const res: any = await request.post('/v1/enterprise/logistics/trips/manual', {
+        transportMode: modeLabel(form.mode),
+        plateNo: form.plate.trim(),
+        startName: form.from || '起点',
+        endName: form.to || '终点',
+        weightT: form.weight,
+        mileageKm: form.mileageKm,
+        waypoints
+      })
+      if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || '后端未确认运输记录入库结果')
+      ElMessage.success(`${modeLabel(form.mode)}运输记录已入库（${res.data?.tripNo || ''}）`)
+    }
     await loadTrips(true)
   } catch (e: any) {
     ElMessage.error('运输记录入库失败：' + (e?.message || '请稍后重试'))
   } finally {
     saving.value = false
+  }
+}
+
+function modeLabel(code: string) {
+  switch (code) {
+    case 'ROAD': return '公路'
+    case 'RAIL': return '铁路'
+    case 'WATER': return '水运'
+    case 'AIR': return '航空'
+    case 'PIPELINE': return '管道'
+    default: return code
   }
 }
 
@@ -671,6 +749,8 @@ onBeforeUnmount(() => {
 .route-input { display: flex; align-items: center; gap: 8px; }
 .route-input :deep(.el-select) { flex: 1; }
 .unit { margin-left: 10px; color: var(--qn-text-2); font-size: 12px; }
+.coord-row { display: flex; gap: 10px; width: 100%; }
+.coord-row :deep(.el-input-number) { flex: 1; }
 .ghost-btn { background: #fff; border: 1px solid var(--qn-primary); color: #00795c; }
 .result-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 18px; font-size: 13px; color: var(--qn-text-2);
   .rb-row b { margin-left: 8px; color: var(--qn-text); &.green { color: #00795c; } } }

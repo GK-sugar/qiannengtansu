@@ -59,6 +59,15 @@ public class ReportController {
         return Result.ok(build(period, orgName, orgId, rows, all));
     }
 
+    /** 本企业报告归档列表（证据链等页面选择业务对象用；字面量优先于 /{period}） */
+    @GetMapping("/list")
+    public Result<List<Map<String, Object>>> list() {
+        return Result.ok(jdbc.queryForList(
+                "SELECT id, report_no, report_name, period, total_co2e, status, generate_time "
+                        + "FROM carbon_report WHERE org_id=? AND deleted=0 ORDER BY id DESC LIMIT 100",
+                SecurityUtils.orgId()));
+    }
+
     private Map<String, Object> build(String period, String orgName, Long orgId,
                                       List<EntActivityData> rows, List<EntActivityData> all) {
         BigDecimal totalKg = sum(rows);

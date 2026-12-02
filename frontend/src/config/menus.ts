@@ -20,7 +20,8 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
       children: [
         { path: '/enterprise/data-entry', title: '碳数据填报', titleEn: 'Data Entry', icon: 'EditPen' },
         { path: '/enterprise/lab-report', title: '化验单识别', titleEn: 'Lab Report OCR', icon: 'Camera' },
-        { path: '/enterprise/calc-report', title: '碳排核算与报告', titleEn: 'Calculation & Report', icon: 'TrendCharts' }
+        { path: '/enterprise/calc-report', title: '碳排核算与报告', titleEn: 'Calculation & Report', icon: 'TrendCharts' },
+        { path: '/enterprise/benchmark', title: '能效对标', titleEn: 'Energy Benchmark', icon: 'DataLine' }
       ]
     },
     {
@@ -28,7 +29,8 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
       children: [
         { path: '/enterprise/vam', title: '瓦斯与合规', titleEn: 'VAM & Compliance', icon: 'WindPower' },
         { path: '/enterprise/rectify', title: '整改计划与预算', titleEn: 'Rectification Plan', icon: 'DocumentChecked' },
-        { path: '/enterprise/carbon-account', title: '碳账户与履约', titleEn: 'Carbon Account', icon: 'Wallet' }
+        { path: '/enterprise/carbon-account', title: '碳账户与履约', titleEn: 'Carbon Account', icon: 'Wallet' },
+        { path: '/enterprise/evidence', title: '证据链管理', titleEn: 'Evidence Chain', icon: 'Files' }
       ]
     },
     {
@@ -44,6 +46,7 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
       path: '#supply', title: '供应链与物流', titleEn: 'Supply Chain & Logistics', icon: 'Connection',
       children: [
         { path: '/enterprise/supply', title: '供应链协同', titleEn: 'Supply Chain', icon: 'Connection' },
+        { path: '/enterprise/scope3', title: 'Scope 3 分摊', titleEn: 'Scope 3 Allocation', icon: 'PieChart' },
         { path: '/enterprise/logistics', title: '物流追踪', titleEn: 'Logistics', icon: 'Van' }
       ]
     },
@@ -76,7 +79,8 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
   agency: [
     { path: '/agency/dashboard', title: '数据包接收', titleEn: 'Package Inbox', icon: 'Box' },
     { path: '/agency/review', title: '国际标准复核', titleEn: 'International Review', icon: 'Checked' },
-    { path: '/agency/passport', title: '护照签发', titleEn: 'Passport Issuing', icon: 'Medal' }
+    { path: '/agency/passport', title: '护照签发', titleEn: 'Passport Issuing', icon: 'Medal' },
+    { path: '/agency/benchmark', title: '能效对标', titleEn: 'Energy Benchmark', icon: 'DataLine' }
   ],
   national: [
     { path: '/national/issuance', title: '终审与发证中心', titleEn: 'Final Review & Issuing', icon: 'Medal' },

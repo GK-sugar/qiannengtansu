@@ -51,7 +51,8 @@ public class PassportController {
                        COALESCE(cp.status, a.status) AS status,
                        COALESCE(cp.issue_time, a.issued_time, a.submit_time, a.create_time) AS applyTime,
                        cp.passport_no AS passportNo, cp.intensity, cp.total_co2e AS totalCo2e,
-                       cp.verify_token AS verifyToken, cp.signer_name AS signerName
+                       cp.verify_token AS verifyToken, cp.signer_name AS signerName,
+                       cp.id AS passportId
                 FROM passport_application a
                 LEFT JOIN ent_product p ON p.id = a.product_id AND p.deleted = 0
                 LEFT JOIN carbon_passport cp ON cp.application_id = a.id

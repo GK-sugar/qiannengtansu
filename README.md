@@ -6,16 +6,16 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V11 连续迁移（见 `backend/src/main/resources/db/migration/`）；生产库 `qnct` / 演示库 `qnct_demo`
+- 数据库设计：Flyway V1~V16 连续迁移（见 `backend/src/main/resources/db/migration/`）；生产库 `qnct` / 演示库 `qnct_demo`
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
 
 系统按角色隔离功能入口，五端 + 公开验真 / 注册页：
 
-- **企业端**（煤矿 / 新能源材料工厂，16 页）：碳数据填报（按范围一/二/三存储）、化验单识别（多模态读图抽出灰分/硫分/低位发热量等字段，人工确认后入库；**需配置 DASHSCOPE_API_KEY，未配时明确提示 503**）、碳排核算与报告（F1~F5 汇总，ECharts 饼/柱/趋势图，**国标 / 行标 / 团标切换全页联动重算**，一键生成可下载报告并写哈希链）、AI 碳管家（带企业上下文的流式问答，未配 Key 走知识库降级）、护照申请（状态机：填报 → 省审 → 复核 → 终审 → 发证）、供应链协同、物流追踪（高德真实底图绘轨迹，未配 Key 自动切 Canvas 自绘，F4 折算范围三排放）、绿色金融（信誉分雷达图 + 预授信额度）、ESG 披露（E/S/G 三栏实时聚合）、出海数据包（按 CBAM 模板拼装 Excel）、整改计划与预算（AI 生成整改措施 + 分项预算，含 10% 预备费）、瓦斯与合规（GB 21522）、CBAM 正式期申报、碳账户与履约（含履约自动对账）、产品碳足迹与 EPD、数据看板、标准与政策库。
+- **企业端**（煤矿 / 新能源材料工厂，18 页）：碳数据填报（按范围一/二/三存储）、化验单识别（多模态读图抽出灰分/硫分/低位发热量等字段，人工确认后入库，并按商品煤阈值自动校验；**需配置 DASHSCOPE_API_KEY，未配时明确提示 503**）、碳排核算与报告（F1~F5 汇总，ECharts 饼/柱/趋势图，**国标 / 行标 / 团标切换全页联动重算**，一键生成可下载报告并写哈希链）、能效对标（9 条国标限额 + 实际值四档判定）、AI 碳管家（带企业上下文的流式问答，未配 Key 走知识库降级）、护照申请（状态机：填报 → 省审 → 复核 → 终审 → 发证）、供应链协同、Scope 3 分摊（7 条规则 + 物料流计算）、物流追踪（高德真实底图绘轨迹，未配 Key 自动切 Canvas 自绘，F4 折算；支持公路/铁路/水运/航空/管道多式联运手工航点）、绿色金融（信誉分雷达图 + 预授信额度）、ESG 披露（E/S/G 三栏实时聚合）、出海数据包（按 CBAM 模板拼装 Excel）、整改计划与预算（AI 生成整改措施 + 分项预算，含 10% 预备费）、瓦斯与合规（GB 21522）、CBAM 正式期申报、碳账户与履约（含履约自动对账）、产品碳足迹与 EPD、证据链管理（发票/磅单/运单/化验单/照片逐条挂接）、数据看板、标准与政策库。
 - **省厅监管端**（监管 9 页，移动执法 H5 另计）：态势感知大屏（贵州 GeoJSON 热力图 F12、滚动数字、行业排行）、智能初审台（与历史/行业基准比对，异常标红 + 预警原因 F6）、核查派单、因子库管理（省级因子版本）、注册审批（企业/核查机构申请初审，通过后转报国家）、电子签章（盖章叠审批单）、移动执法 H5（GPS 定位校验是否在企业范围内，打卡 F9）。
-- **第三方核查机构端**（国际合规复核，3 页）：出海数据包接收与下载、国际标准复核（核对方法学/因子/边界，通过或退回）、复核结论提交（推送国家级终审）。
+- **第三方核查机构端**（国际合规复核，4 页）：出海数据包接收与下载、国际标准复核（核对方法学/因子/边界，通过或退回）、复核结论提交（推送国家级终审）、能效对标（同企业端基准库）。
 - **国家级审批部门端**（终审发证，6 页）：终审与发证中心（护照编号 → 哈希链 F10 → 防伪二维码 F11）、注册终审（企业/机构账号终审开通，写 REGISTER 哈希链）、跨国互认监控（海外扫码回流趋势/来源国 Top5/异常令牌预警）、宏观预测驾驶舱（全国排放历史回放 + 2030 情景内生外推 + 省域排行 + 达峰结论）、国际关税预警（欧盟 CBAM 规则库与影响测算 F13）、企业黑名单通报（跨省通报、权限冻结/解除、留痕审计）。
 - **超级管理员端**（系统运营，6 页）：RBAC 权限控制中心（用户/角色/菜单，四级数据隔离 `data_scope`）、全链路操作审计与可信存证中心（全量操作日志 + 修改前后字段级快照比对 + SHA-256 哈希校验异常标红）、系统数据字典与基础配置、开放 API 管理（Key 签发/吊销 + scope/限流配置）、系统运行与接口监控（服务器负载/API 频率/健康度）、运营看板。
 - **公开验真页**（无需登录）：护照扫码验真（护照信息、核算汇总、存证哈希、是否被篡改）；CBAM 证书验真（证书编号 + 验真码复算 verify_hash，展示存证区块与吊销状态）。
@@ -29,9 +29,9 @@
 
 | 指标 | 数值 | 说明 |
 |------|------|------|
-| 前端页面文件 | 47 个 `.vue` | 企业 16 + 省厅 9 + 核查 3 + 国家 6 + 超管 6 + 公共/通用 7（标准与政策库页被企业/省厅/国家三端复用） |
-| 后端控制器 | 46 个 | `backend/.../controller` 下 `*Controller.java` |
-| REST 接口 | 170 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
+| 前端页面文件 | 50 个 `.vue` | 企业 18 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 公共/通用 7（标准与政策库页被企业/省厅/国家三端复用） |
+| 后端控制器 | 48 个 | `backend/.../controller` 下 `*Controller.java` |
+| REST 接口 | 182 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
 | 数据库表 | 72 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3（CEADS）+ V6 3（标准库）+ V7 6（CBAM/API Key 等） |
 | 排放因子 | 19 条生效 | 能源燃烧 6 / 材料隐含 4 / 工业过程 5 / 运输 4（`emission_factor`，版本化扩展） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
@@ -39,7 +39,7 @@
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
-**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 68 块全 OK + 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator/Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（前后端类型检查均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）。
+**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 69 块全 OK + 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator/Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（前后端类型检查均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）、能效对标页面、Scope 3 分摊计算、多式联运手工航点、煤质合规校验（字典可配）、证据链管理（上传/下载 + 机构隔离）、EPD 核查 Tab。
 
 **后期可优化 8 项（v7 已全部落地）**：① CBAM 证书文件生成与下载；② 排放因子年度更新脚本（`sql/update_emission_factor_yearly.sql`）；③ 方法学库扩至 24 条；④ 合规日历扩至 10 条；⑤ 演示数据清理脚本（`sql/cleanup_demo_data.sql`，默认不执行）；⑥ 履约自动对账；⑦ ESG 三栏披露；⑧ AI 碳管家轻量 RAG。
 
@@ -47,9 +47,8 @@
 
 | 能力 | 实际状态 |
 |------|----------|
-| 能效对标 | `energy_benchmark` 9 条 + `/api/v1/energy/*` 3 个接口可用，**无前端页面入口** |
-| Scope 3 分摊 | `sc_scope3_rule` 7 条规则种子已建，**分摊计算尚未接入业务代码** |
-| 多式联运手工航点 | `POST /enterprise/logistics/trips/manual` 可用，**前端物流页未接**（使用普通运单） |
+| Scope 3 分摊口径 | 按物料类型 + 规则默认因子估算，未接入供应商级实测排放 |
+| 煤质校验口径 | 化验单缺项按「缺失（不通过）」处理，避免漏检放行 |
 | 中英切换 | 登录页与菜单仍保留 中/EN 与 `titleEn`；页面正文为中文 |
 
 **部署即插即用（0 代码改动）**：D-1 Prometheus 抓取、D-2 Grafana 大盘、D-3 SkyWalking（可选）、D-4 Loki 日志集中；C-1 钉钉/飞书/企微 Webhook、C-2 告警值班分级、C-3 自签名证书、C-4 Let's Encrypt 证书。环境变量见 `application.yml` 的 `app.alert.*` / `app.hash.*`。
@@ -75,13 +74,13 @@
 | FR-06 | 碳账户 / 碳市场 | 🟡 手工配额 + 自动对账闭环；交易 API 不在范围 |
 | FR-07 | 产品足迹 / EPD | 🟡 计算与声明页已做，EPD 模板较简 |
 | FR-08 | 核查工作台 | 🟡 抽样/发现/CAP/声明主流程可用 |
-| FR-09 | 煤质合规 | 🟡 字典已备，自动校验未做 |
-| FR-10 | 能效对标 | 🟡 数据 + API，无页面入口 |
+| FR-09 | 煤质合规 | ✅ 化验单录入/确认时按字典阈值校验（灰分 30% / 硫分 1.0% / 发热量 18MJ/kg，可配） |
+| FR-10 | 能效对标 | ✅ 企业端/核查端页面 + 实际值对标计算 |
 | FR-11 | 政策库 / 合规日历 | ✅ 10 + 10 条 + 每日 08:00 站内提醒 |
-| FR-12 | 证据链 | ❌ 发票/磅单/运单/照片逐条关联未实现 |
+| FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | 🟡 菜单/框架可切换，正文中文 |
 | FR-14 | 自动化测试 | 🟡 10 个测试类；接口/状态机集成待补 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V11 + Docker Compose + README |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V16 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -127,7 +126,7 @@
 │  ├─ .env                          真实密钥（DASHSCOPE_API_KEY 等，已被 Git 忽略）
 │  └─ src/main/
 │     ├─ java/com/qnct/
-│     │  ├─ controller/             46 个控制器、170 个接口（五端 + 公开 + 注册 + 开放 API）
+│     │  ├─ controller/             48 个控制器、182 个接口（五端 + 公开 + 注册 + 开放 API）
 │     │  ├─ service/                业务服务（核算引擎 / 哈希链 / AI 网关 / 视觉网关 / 降级）
 │     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（72 张业务表）
 │     │  ├─ config/                 SecurityConfig（JWT + URL 角色隔离 + SSE ASYNC 放行）
@@ -142,12 +141,12 @@
 │  ├─ package.json  vite.config.ts  /api 代理到 8082
 │  ├─ .env.development / .env.production   VITE_API_BASE_URL / VITE_AMAP_JS_KEY
 │  └─ src/
-│     ├─ views/                     47 个页面文件（企业 16 + 省厅 9 + 核查 3 + 国家 6 + 超管 6 + 公共/通用 7）
+│     ├─ views/                     50 个页面文件（企业 18 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 公共/通用 7）
 │     ├─ components/ layout/        StatCard / EmptyState / 主布局
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V11 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V16 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置 + 5 端演示账号
 │   ├─ V3__demo_seed.sql                     演示业务记录（活动/护照/化验/供应链/物流）
@@ -158,12 +157,16 @@
 │   ├─ V8__standards_calendar_expansion.sql  方法学/政策/合规日历扩种 + CEA 参考价配置
 │   ├─ V9__hash_chain_payload_text.sql       哈希链 payload 改 LONGTEXT（指纹稳定性修复）
 │   ├─ V10__city_coverage_seed.sql           市州覆盖演示数据（黔西南/黔东南企业 + 4 州活动数据）
-│   └─ V11__activity_2025_backfill.sql       2025 年度活动数据回填（同比口径）
+│   ├─ V11__activity_2025_backfill.sql       2025 年度活动数据回填（同比口径）
+│   ├─ V12__evidence_chain.sql               证据链表 ent_evidence_chain（FR-12）
+│   ├─ V13__epd_verification.sql             EPD 核查：发现项 finding_type 列
+│   ├─ V14__evidence_chain_demo.sql          证据链演示数据（V16 重挂真实业务对象）
+│   ├─ V15__coal_threshold_seed.sql          商品煤质量阈值字典（灰分/硫分/发热量/水分）
+│   └─ V16__evidence_demo_relink.sql         证据链演示数据改挂真实报告/护照/足迹
 ├─ sql/                             初始化 / 数据脚本（CEADS、因子年度更新、演示数据清理等）
 ├─ README.md                        唯一文档入口（含文档汇总 / 需求状态 / 审计状态）
 ├─ deploy/                                   docker-compose.yml + nginx.conf + .env.example
 ├─ scripts/                         gen-assets.mjs / build-backend.ps1 / start-backend.ps1
-└─ README.md
 ```
 
 ## 环境要求
@@ -184,9 +187,9 @@ mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf
 Get-Content -Raw -Encoding UTF8 sql\seed_ceads_emission_data.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct
 ```
 
-> **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V11 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 72 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、19 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V16 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 72 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、19 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
-> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V11 合并覆盖）。
+> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V16 合并覆盖）。
 
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
@@ -238,12 +241,12 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V11` | Flyway 迁移（11 个版本顺序执行） | 生产 / demo 首次初始化，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V16` | Flyway 迁移（16 个版本顺序执行） | 生产 / demo 首次初始化，自动创建 `flyway_schema_history` |
 | `sql/seed_ceads_emission_data.sql` | 国家 + 31 省年度 CO₂ 排放数据（1997-2022） | 来源中国碳核算数据库 CEADs（见下节） |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 
-Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V16 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -258,6 +261,11 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 | V9 | `V9__hash_chain_payload_text.sql` | `sys_hash_chain.payload_json` 改 LONGTEXT，消除 JSON 规范化导致的指纹漂移 |
 | V10 | `V10__city_coverage_seed.sql` | 黔西南/黔东南演示企业 + 4 个市州 2025/2026 月度活动数据（大屏全覆盖） |
 | V11 | `V11__activity_2025_backfill.sql` | 2025 年度活动数据回填（同比口径一致，约 +8.4%） |
+| V12 | `V12__evidence_chain.sql` | 证据链表 `ent_evidence_chain`（FR-12 逐条关联） |
+| V13 | `V13__epd_verification.sql` | 核查发现项增加 `finding_type`（EPD 整改 / CAP / 抽样等） |
+| V14 | `V14__evidence_chain_demo.sql` | 证据链演示数据（V16 修正为真实业务对象） |
+| V15 | `V15__coal_threshold_seed.sql` | 商品煤质量阈值字典（可配置，默认 灰分30%/硫分1.0%/发热量18MJ/kg/水分15%） |
+| V16 | `V16__evidence_demo_relink.sql` | 清理 V14 悬空重复行，改挂真实报告 5320/5314、护照 6004、足迹 4 |
 
 启动后端时，Flyway 自动检测版本并依次执行（幂等，已执行过的不重复）。
 
@@ -279,9 +287,9 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 
 三层权限控制：前端路由 `meta.roles` → 侧边栏菜单过滤 → 后端 Spring Security URL 级角色隔离（`/api/v1/{admin,gov,agency,enterprise,national}/**`）+ JWT 无状态鉴权；数据按 `data_scope` / `org_id` 做国家—省—市—企业四级隔离。
 
-- **企业端**：数据看板、碳数据填报、化验单识别、碳排核算与报告、AI 碳管家、护照申请、供应链协同、物流追踪、绿色金融、ESG 披露、出海数据包、整改计划与预算、碳账户与履约、产品碳足迹、CBAM 申报、标准与政策库。
+- **企业端**：数据看板、碳数据填报、化验单识别、碳排核算与报告、能效对标、AI 碳管家、护照申请、供应链协同、Scope 3 分摊、物流追踪（含多式联运）、绿色金融、ESG 披露、出海数据包、整改计划与预算、碳账户与履约、产品碳足迹、CBAM 申报、证据链管理、标准与政策库。
 - **省厅监管端**：态势大屏、市州碳排放详情、智能初审台、核查派单、核查工作台、因子库管理、意见书回传、注册审批、标准与政策库、移动执法 H5（`/checkin`）。
-- **核查机构端**：数据看板、数据包接收、国际标准复核、护照签发。
+- **核查机构端**：数据看板、数据包接收、国际标准复核、护照签发、能效对标。
 - **国家级审批部门端**：终审与发证中心、注册终审、跨国互认监控、宏观预测驾驶舱、国际关税预警、企业黑名单通报。
 - **超级管理员端**：运营看板、RBAC 权限控制、审计与可信存证中心、数据字典、开放 API 管理、系统运行与接口监控。
 - **公开页**：护照扫码验真（`/verify`）、CBAM 证书验真（`/verify-cert`）、注册申请与进度查询（`/register`），均无需登录。
@@ -320,7 +328,7 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 
 ## API 一览
 
-共 **46 个控制器、170 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
+共 **48 个控制器、182 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
 
 | 端 | 控制器 | 前缀 | 接口数 | 主要职责 |
 | --- | --- | --- | --- | --- |
@@ -331,13 +339,15 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 | 通用 | NotificationController | `/notify` | 4 | 站内通知列表 / 未读数 / 已读 |
 | 通用 | StandardsController | `/standards` | 3 | 方法学库 + 政策库 + 合规日历查询（V6） |
 | 企业端 | EnergyDataController | `/enterprise/energy-data` | 3 | 碳数据填报 |
-| 企业端 | LabVisionController | `/enterprise/lab-report` | 2 | 化验单多模态识别 / 确认入库 |
+| 企业端 | LabVisionController | `/enterprise/lab-report` | 3 | 化验单多模态识别 / 确认入库 / 煤质合规校验 |
 | 企业端 | CarbonCalcController | `/enterprise/calc` | 2 | 碳排核算 |
-| 企业端 | ReportController | `/enterprise/report` | 2 | 核算报告生成 / 存证 |
+| 企业端 | ReportController | `/enterprise/report` | 3 | 核算报告生成 / 存证 / 归档列表 |
 | 企业端 | AiController | `/enterprise/ai` | 1 | AI 碳管家流式问答（SSE） |
 | 企业端 | PassportController | `/enterprise/passport` | 3 | 护照申请状态机 |
 | 企业端 | SupplierController | `/enterprise/supply` | 6 | 供应链协同 |
-| 企业端 | LogisticsController | `/enterprise/logistics` | 6 | 物流轨迹 / 规划 / 里程 / 手工航点（规划与手工航点暂无页面入口） |
+| 企业端 | LogisticsController | `/enterprise/logistics` | 6 | 物流轨迹 / 规划 / 里程 / 多式联运手工航点 |
+| 企业端 | Scope3Controller | `/enterprise/scope3` | 2 | Scope 3 分摊汇总 / 重算（V12） |
+| 企业端 | EvidenceController | `/enterprise/evidence` | 5 | 证据链新增/查询/删除（V12） |
 | 企业端 | FinanceController | `/enterprise/finance` | 3 | 绿色金融信誉分 / 授信 |
 | 企业端 | PackageController | `/enterprise/package` | 2 | 出海数据包（CBAM） |
 | 企业端 | RectifyController | `/enterprise/rectify` | 4 | 整改计划 / 预算预估 / 提交 |
@@ -352,11 +362,11 @@ Flyway V1~V11 迁移内容（按实际文件名，后端首次启动自动执行
 | 省厅端 | CheckinController | `/gov/checkin` | 1 | 移动执法 GPS 打卡 |
 | 省厅端 | FactorController | `/gov/factors` | 5 | 省级因子库管理 |
 | 省厅端 | SealController | `/gov/seal` | 3 | 电子签章 / 盖章回传 |
-| 省厅端 | GovVerificationController | `/gov/verification` | 5 | 核查工作台 / 发现项 / 整改 |
+| 省厅端 | GovVerificationController | `/gov/verification` | 8 | 核查工作台 / 发现项 / 整改 / EPD 核查（V13） |
 | 省厅端 | GovRegisterController | `/gov/register` | 3 | 注册申请初审 / 通过 / 驳回 |
 | 核查机构端 | AgencyPackageController | `/agency/packages` | 2 | 数据包接收 / 下载 |
 | 核查机构端 | AgencyReviewController | `/agency/review` | 3 | 国际标准复核 / 结论提交 |
-| 通用 | EnergyBenchmarkController | `/energy` | 3 | 能效对标查询 / 分级 / 计算（V7，**暂无前端页面入口**） |
+| 通用 | EnergyBenchmarkController | `/energy` | 3 | 能效对标查询 / 分级 / 计算（企业端 + 核查端页面已接入） |
 | 国家级端 | NationalFinalIssueController | `/national/issuance` | 3 | 终审发证 / 哈希链 / 二维码 |
 | 国家级端 | NationalRegisterController | `/national/register` | 3 | 注册终审 / 自动开通账号 / 驳回 |
 | 国家级端 | NationalMonitorController | `/national/monitor` | 5 | 跨国互认监控 |
@@ -419,12 +429,12 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 ## 测试
 
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（配置 `DASHSCOPE_API_KEY` 后使用 qwen3-vl-plus，字段精确匹配）→ 确认入库 → AI 碳管家流式回答 → 核算标准切换（国标 / 行标 / 团标联动）→ 物流地图（配置 `AMAP_WEB_KEY` 后真实底图渲染，否则 Canvas 兜底）。
-- **接口冒烟**：170 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
+- **接口冒烟**：182 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
 - **注册链路**：13/13 接口端到端 + 重启冒烟 7/7，企业与核查机构各开通 1 个账号，哈希链 460—464 对账 0 处不一致。
 - **自动化回归**：后端 `mvn test`（10 个测试类：核算/CBAM、AI 数据隔离、哈希链、RBAC、Screen、安全工具等）；前端 `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时返回明确错误或空状态，不注入演示数据，页面不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
-- **页面走查**：五端 47 个页面文件全角色回归（推荐演示路线即回归清单）。
+- **页面走查**：五端 50 个页面文件全角色回归（推荐演示路线即回归清单）。
 
 ## AI 使用说明
 
@@ -441,7 +451,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V11；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V16；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏**：Canvas 先绘保底，高德脚本加载 + 底图双重门控成功后升级真实底图，失败自动回退 Canvas。
 
@@ -477,7 +487,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 
 > 每条基准都有四档阈值：`benchmark_value`（限额值）→ `upper_alert`（关注，默认 1.0×）→ `upper_warning`（预警，默认 1.2×）→ `upper_blacklist`（黑名单，默认 1.5×）。系统自动计算企业实际值属于哪档，映射到 `ENERGY_LEVEL` 字典（BENCHMARK/ATTENTION/WARNING/BLACKLIST）。
 >
-> **说明**：能效对标目前仅提供后端接口（`/api/v1/energy/*`），暂无前端页面入口。
+> **说明**：能效对标已提供企业端 / 核查端页面，输入实际值即可调用 `/api/v1/energy/benchmark/calc` 输出四档判定。
 
 | 行业 | 产品 | 指标 | 单位 | 限额值 | 标准号 |
 |------|------|------|------|--------|--------|
@@ -531,7 +541,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 
 > 每条规则指定具体物料/服务类别 + 分摊方法（PHYSICAL 按重量/ECONOMIC 按金额/USER_ACTIVITY 按活动量/AVERAGE 用默认因子）+ ISO 14067 Scope 3 子类别编号（1~15）。贵州省电网默认排放因子 0.5703 kgCO₂e/kWh（EF-ELEC-GZ-2026）已预置。
 >
-> **说明**：Scope 3 目前为规则库（7 条种子），分摊计算尚未接入业务代码。
+> **说明**：Scope 3 已接入分摊计算（`POST /enterprise/scope3/calculate`），按物料流 + 规则默认因子估算；供应商级实测排放仍为后续深化项。
 
 | 物料/服务类别 | 分摊方法 | Scope 3 子类别 | 规则公式 |
 |---------------|----------|----------------|----------|
