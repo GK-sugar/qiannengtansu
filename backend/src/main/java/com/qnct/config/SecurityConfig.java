@@ -1,6 +1,8 @@
 package com.qnct.config;
 
+import com.qnct.audit.AuditLogFilter;
 import com.qnct.security.JwtAuthFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -10,6 +12,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
@@ -24,10 +27,24 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
     private final APIKeyAuthFilter apiKeyAuthFilter;
+    private final AuditLogFilter auditLogFilter;
 
-    public SecurityConfig(JwtAuthFilter jwtAuthFilter, APIKeyAuthFilter apiKeyAuthFilter) {
+    public SecurityConfig(JwtAuthFilter jwtAuthFilter, APIKeyAuthFilter apiKeyAuthFilter,
+                          AuditLogFilter auditLogFilter) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.apiKeyAuthFilter = apiKeyAuthFilter;
+        this.auditLogFilter = auditLogFilter;
+    }
+
+    /**
+     * AuditLogFilter 只挂在 SecurityFilterChain 上（授权之后），
+     * 禁止 Spring Boot 再按普通 Servlet Filter 自动注册，避免重复执行。
+     */
+    @Bean
+    public FilterRegistrationBean<AuditLogFilter> auditLogFilterRegistration(AuditLogFilter filter) {
+        FilterRegistrationBean<AuditLogFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean
@@ -76,7 +93,9 @@ public class SecurityConfig {
             )
             // Filter 顺序：APIKeyAuthFilter(仅 /open/**) → JwtAuthFilter(其余所有) → UsernamePasswordAuthenticationFilter
             .addFilterBefore(apiKeyAuthFilter, UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+            // 审计过滤器放在授权之后：未通过 URL 授权的请求不会触发快照查询
+            .addFilterAfter(auditLogFilter, AuthorizationFilter.class);
         return http.build();
     }
 
