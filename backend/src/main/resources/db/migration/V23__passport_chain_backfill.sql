@@ -1,11 +1,11 @@
--- V21：为全部演示护照补写真实哈希链存证（承接 V20 锚点对账）
--- V20 仅对齐了「已有链上区块」的护照；其余 33 张护照无链上区块，公开验真如实显示差异。
+-- V23：为全部演示护照补写真实哈希链存证（承接 V22 锚点对账）
+-- V22 仅对齐了「已有链上区块」的护照；其余 33 张护照无链上区块，公开验真如实显示差异。
 -- 本迁移按全局链尾顺序为其补写 PASSPORT 区块：
 --   h(i) = SHA256(salt ‖ h(i-1) ‖ SHA256(payload_i ‖ salt))，与后端 HashChainServiceImpl 完全一致，
 --   payload 与 V3 种子格式相同（signer / status / total_co2e），随后统一对齐 hash_value 锚点。
-DROP PROCEDURE IF EXISTS v21_append_passport_blocks;
+DROP PROCEDURE IF EXISTS v23_append_passport_blocks;
 
-CREATE PROCEDURE v21_append_passport_blocks()
+CREATE PROCEDURE v23_append_passport_blocks()
 BEGIN
     DECLARE v_done INT DEFAULT 0;
     DECLARE v_pid BIGINT;
@@ -41,8 +41,8 @@ BEGIN
     CLOSE cur;
 END;
 
-CALL v21_append_passport_blocks();
-DROP PROCEDURE v21_append_passport_blocks;
+CALL v23_append_passport_blocks();
+DROP PROCEDURE v23_append_passport_blocks;
 
 UPDATE carbon_passport p
 JOIN (
