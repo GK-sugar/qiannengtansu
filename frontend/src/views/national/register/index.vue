@@ -238,7 +238,10 @@ async function onApprove(row: ApplyRow) {
     ).catch(() => {})
     detailVisible.value = false
     await loadAll()
-  } catch { /* 拦截器已提示 */ }
+  } catch (e: any) {
+    // 409 = 状态已被其他请求改变；刷新列表，避免继续操作旧状态
+    if (e?.response?.status === 409) await loadAll()
+  }
 }
 
 async function onReject(row: ApplyRow) {
@@ -260,7 +263,9 @@ async function onReject(row: ApplyRow) {
     ElMessage.success(t('已驳回该注册申请', 'Registration application has been rejected'))
     detailVisible.value = false
     await loadAll()
-  } catch { /* 拦截器已提示 */ }
+  } catch (e: any) {
+    if (e?.response?.status === 409) await loadAll()
+  }
 }
 
 onMounted(loadAll)

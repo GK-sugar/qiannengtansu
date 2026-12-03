@@ -229,7 +229,10 @@ async function onApprove(row: ApplyRow) {
     ElMessage.success(t('已通过省级初审，转入国家终审', 'Provincial approved, sent to national') + `（#${d.hashChainSeq ?? '-'}）`)
     detailVisible.value = false
     await loadAll()
-  } catch { /* 拦截器已提示 */ }
+  } catch (e: any) {
+    // 409 = 状态已被其他请求改变；刷新列表，避免继续操作旧状态
+    if (e?.response?.status === 409) await loadAll()
+  }
 }
 
 async function onReject(row: ApplyRow) {
@@ -251,7 +254,9 @@ async function onReject(row: ApplyRow) {
     ElMessage.success(t('已驳回该注册申请', 'Registration rejected'))
     detailVisible.value = false
     await loadAll()
-  } catch { /* 拦截器已提示 */ }
+  } catch (e: any) {
+    if (e?.response?.status === 409) await loadAll()
+  }
 }
 
 onMounted(loadAll)

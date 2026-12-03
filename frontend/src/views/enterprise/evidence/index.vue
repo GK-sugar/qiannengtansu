@@ -37,7 +37,7 @@
       </div>
       <div v-else class="biz-select">
         <el-input v-model="selectedBizIdStr" :placeholder="t('请手动输入业务主表 ID（该列表暂未实现）', 'Enter business ID (list not implemented)')" style="width:320px" />
-        <el-button size="small" type="primary" :disabled="!selectedBizIdStr" @click="selectedBizId = Number(selectedBizIdStr)">{{ t('确定', 'OK') }}</el-button>
+        <el-button size="small" type="primary" :disabled="!selectedBizIdStr" @click="applyCalcId">{{ t('确定', 'OK') }}</el-button>
       </div>
 
       <el-divider />
@@ -231,6 +231,16 @@ async function onTabChange() {
   if (activeTab.value === 'REPORT') loadReports()
   if (activeTab.value === 'DECLARATION') loadFootprints()
   if (activeTab.value === 'PASSPORT') loadPassports()
+}
+
+/** CALC 批次暂无列表，手工输入只接受正整数业务主表 ID */
+function applyCalcId() {
+  const id = Number(selectedBizIdStr.value)
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    ElMessage.warning(t('请输入正整数业务主表 ID', 'Enter a positive integer business ID'))
+    return
+  }
+  selectedBizId.value = id
 }
 
 watch(selectedBizId, async () => {
