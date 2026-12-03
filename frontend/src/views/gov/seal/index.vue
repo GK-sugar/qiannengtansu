@@ -1,30 +1,30 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">审批意见书回传</div>
-      <div class="sub">下载初审意见书 → 打印后加盖实体公章并签字 → 扫描为 PDF 上传回传；回传文件落库并做 SHA-256 哈希存证，刷新不丢失</div>
+      <div class="title">{{ t('审批意见书回传', 'Opinion Letter Return') }}</div>
+      <div class="sub">{{ t('下载初审意见书 → 打印后加盖实体公章并签字 → 扫描为 PDF 上传回传；回传文件落库并做 SHA-256 哈希存证，刷新不丢失', 'Download → Print & Seal → Scan PDF → Upload; SHA-256 hash stored') }}</div>
     </div>
 
     <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="list-error" />
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>待处理审批意见书</h3>
-        <el-tag size="small" round type="warning">{{ pendingCount }} 份待回传</el-tag>
-        <el-tag size="small" round type="success" class="src-tag">数据来自 gov_approval_letter</el-tag>
+        <h3>{{ t('待处理审批意见书', 'Pending Letters') }}</h3>
+        <el-tag size="small" round type="warning">{{ pendingCount }} {{ t('份待回传', 'pending') }}</el-tag>
+        <el-tag size="small" round type="success" class="src-tag">{{ t('数据来自 gov_approval_letter', 'from gov_approval_letter') }}</el-tag>
       </div>
-      <el-table :data="docs" size="small" v-loading="loading" empty-text="暂无真实审批意见书">
-        <el-table-column prop="no" label="意见书编号" width="160" />
-        <el-table-column prop="company" label="企业" min-width="180" />
-        <el-table-column prop="period" label="核算期" width="90" />
-        <el-table-column prop="reviewer" label="初审人" width="100" />
-        <el-table-column prop="time" label="初审时间" width="130" />
-        <el-table-column label="状态" width="100">
+      <el-table :data="docs" size="small" v-loading="loading" :empty-text="t('暂无真实审批意见书', 'No opinion letters')">
+        <el-table-column prop="no" :label="t('意见书编号', 'Letter No.')" width="160" />
+        <el-table-column prop="company" :label="t('企业', 'Enterprise')" min-width="180" />
+        <el-table-column prop="period" :label="t('核算期', 'Period')" width="90" />
+        <el-table-column prop="reviewer" :label="t('初审人', 'Reviewer')" width="100" />
+        <el-table-column prop="time" :label="t('初审时间', 'Review Time')" width="130" />
+        <el-table-column :label="t('状态', 'Status')" width="100">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.returned ? 'success' : 'warning'" round>{{ row.returned ? '已回传' : '待回传' }}</el-tag>
+            <el-tag size="small" :type="row.returned ? 'success' : 'warning'" round>{{ row.returned ? t('已回传', 'Returned') : t('待回传', 'Pending') }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="盖章文件" min-width="200">
+        <el-table-column :label="t('盖章文件', 'Sealed File')" min-width="200">
           <template #default="{ row }">
             <div v-if="row.fileName" class="file-cell">
               <el-link type="primary" :underline="false" class="file-name" @click="downloadStamped(row)">
@@ -32,19 +32,19 @@
               </el-link>
               <span v-if="row.fileHash" class="file-hash mono">#{{ row.fileHash }}</span>
             </div>
-            <span v-else class="dim">尚未上传</span>
+            <span v-else class="dim">{{ t('尚未上传', 'Not Uploaded') }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150">
+        <el-table-column :label="t('操作', 'Actions')" width="150">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :icon="Download" @click="downloadDoc(row)">下载</el-button>
-            <el-button link type="success" size="small" :icon="Upload" @click="openUpload(row)">上传</el-button>
+            <el-button link type="primary" size="small" :icon="Download" @click="downloadDoc(row)">{{ t('下载', 'Download') }}</el-button>
+            <el-button link type="success" size="small" :icon="Upload" @click="openUpload(row)">{{ t('上传', 'Upload') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
       <div class="flow-tip">
         <el-icon><InfoFilled /></el-icon>
-        下载后请在打印窗口选择「另存为 PDF」，完成纸质盖章扫描后再上传；上传文件由后端存入 sys_file，SHA-256 写入哈希链（F10）并回写意见书记录，点击文件名可下载盖章件。
+        {{ t('下载后请在打印窗口选择「另存为 PDF」，完成纸质盖章扫描后再上传；上传文件由后端存入 sys_file，SHA-256 写入哈希链（F10）并回写意见书记录，点击文件名可下载盖章件。', 'After download, "Save as PDF" in print dialog; upload scanned sealed copy; SHA-256 stored in hash chain (F10).') }}
       </div>
       <input ref="fileInput" type="file" accept=".pdf,application/pdf" class="hidden-input" @change="onFilePicked" />
     </div>
@@ -57,6 +57,7 @@ import { ElMessage } from 'element-plus'
 import { Download, InfoFilled, Upload } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { downloadFileById } from '@/utils/file'
+import { t } from '@/utils/i18n'
 
 interface Doc {
   id?: number
@@ -166,7 +167,7 @@ async function downloadDoc(row: Doc) {
     try {
       iframe.contentWindow?.focus()
       iframe.contentWindow?.print()
-      ElMessage.info('请在打印窗口选择「另存为 PDF」，打印盖章后再上传扫描件')
+      ElMessage.info(t('请在打印窗口选择「另存为 PDF」，打印盖章后再上传扫描件', 'Save as PDF in print dialog, then upload'))
     } catch {
       fallbackDownload(row, html)
     } finally {
@@ -183,17 +184,17 @@ function fallbackDownload(row: Doc, html: string) {
   anchor.download = `${row.no}-意见书.html`
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
-  ElMessage.warning('打印窗口不可用，已下载意见书文件；打开后可用浏览器「另存为 PDF」')
+  ElMessage.warning(t('打印窗口不可用，已下载意见书文件；打开后可用浏览器「另存为 PDF」', 'Print unavailable; file downloaded, "Save as PDF" in browser'))
 }
 
 function downloadStamped(row: Doc) {
   if (!row.fileId) {
-    ElMessage.info('尚未上传可下载的盖章件')
+    ElMessage.info(t('尚未上传可下载的盖章件', 'No stamped file uploaded yet'))
     return
   }
   downloadFileById(row.fileId, row.fileName || `${row.no}-盖章件.pdf`)
-    .then(() => ElMessage.success('盖章扫描件已下载'))
-    .catch(() => ElMessage.error('盖章件下载失败，请确认登录状态'))
+    .then(() => ElMessage.success(t('盖章扫描件已下载', 'Stamped file downloaded')))
+    .catch(() => ElMessage.error(t('盖章件下载失败，请确认登录状态', 'Download failed, check login')))
 }
 
 function openUpload(row: Doc) {
@@ -207,12 +208,12 @@ async function onFilePicked(event: Event) {
   const row = uploadRow.value
   if (!file || !row) return
   if (!(file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
-    ElMessage.warning('请上传盖章后的 PDF 文件')
+    ElMessage.warning(t('请上传盖章后的 PDF 文件', 'Upload a sealed PDF file'))
     input.value = ''
     return
   }
   if (!row.id) {
-    ElMessage.error('该意见书未落库，无法回传盖章件')
+    ElMessage.error(t('该意见书未落库，无法回传盖章件', 'Letter not persisted, cannot return'))
     uploadRow.value = null
     input.value = ''
     return
@@ -227,7 +228,7 @@ async function onFilePicked(event: Event) {
       row.fileName = response.data.fileName
       row.fileHash = String(response.data.sha256).slice(0, 16)
       row.fileId = Number(response.data.fileId)
-      ElMessage.success(`盖章件已回传落库（区块 #${response.data.blockSeq} · SHA-256 ${row.fileHash}…），刷新后仍可下载`)
+      ElMessage.success(t('盖章件已回传落库', 'Stamped file returned') + `（区块 #${response.data.blockSeq} · SHA-256 ${row.fileHash}…），${t('刷新后仍可下载', 'still downloadable after refresh')}`)
     }
   } catch {
     /* 拦截器已提示 */

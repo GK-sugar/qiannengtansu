@@ -14,18 +14,18 @@
       <!-- ======== 左侧品牌区 ======== -->
       <div class="brand-panel">
         <div class="brand-top">
-          <img src="@/assets/logo/logo-mark.svg" class="brand-logo" alt="黔能碳溯" />
-          <span class="brand-ver">V2.0 · 双轨合规</span>
+          <img src="@/assets/logo/logo-mark.svg" class="brand-logo" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
+          <span class="brand-ver">V2.0 · {{ t('双轨合规', 'Dual-track Compliance') }}</span>
         </div>
         <h1 class="brand-title">
-          黔能<span class="grad-text">碳溯</span>
+          {{ t('黔能', 'Qian-Neng') }}<span class="grad-text">{{ t('碳溯', 'Carbon Trace') }}</span>
         </h1>
-        <p class="brand-slogan">贵州省重点产业碳足迹双轨合规与多级溯源智能系统</p>
+        <p class="brand-slogan">{{ t('贵州省重点产业碳足迹双轨合规与多级溯源智能系统', 'Guizhou Key Industry Carbon Footprint Dual-Track Compliance and Multi-Level Traceability Intelligent System') }}</p>
         <div class="chip-row">
-          <span class="chip">双轨合规</span>
-          <span class="chip">多级溯源</span>
-          <span class="chip">AI 核算引擎</span>
-          <span class="chip">哈希链存证</span>
+          <span class="chip">{{ t('双轨合规', 'Dual-Track Compliance') }}</span>
+          <span class="chip">{{ t('多级溯源', 'Multi-Level Traceability') }}</span>
+          <span class="chip">{{ t('AI 核算引擎', 'AI Accounting Engine') }}</span>
+          <span class="chip">{{ t('哈希链存证', 'Hash Chain Evidentiary') }}</span>
         </div>
         <div class="brand-foot">GUIZHOU PROVINCE · CARBON FOOTPRINT GOVERNANCE PLATFORM</div>
       </div>
@@ -33,37 +33,37 @@
       <!-- ======== 右侧玻璃登录卡 ======== -->
       <div class="login-card">
         <div class="card-head">
-          <div class="card-title">欢迎登录</div>
+          <div class="card-title">{{ t('欢迎登录', 'Welcome') }}</div>
           <div class="card-sub">Sign in to QNCT Platform</div>
         </div>
 
         <el-form :model="form" size="large" @keyup.enter="onLogin">
           <el-form-item>
-            <el-input v-model="form.username" placeholder="请输入账号" :prefix-icon="User" />
+            <el-input v-model="form.username" :placeholder="t('请输入账号', 'Enter your account')" :prefix-icon="User" />
           </el-form-item>
           <el-form-item>
-            <el-input v-model="form.password" type="password" show-password placeholder="请输入密码" :prefix-icon="Lock" />
+            <el-input v-model="form.password" type="password" show-password :placeholder="t('请输入密码', 'Enter your password')" :prefix-icon="Lock" />
           </el-form-item>
           <div class="card-options">
-            <el-checkbox v-model="remember">记住我</el-checkbox>
-            <a class="forget" @click.prevent="hint">忘记密码？请联系平台管理员</a>
+            <el-checkbox v-model="remember">{{ t('记住我', 'Remember me') }}</el-checkbox>
+            <a class="forget" @click.prevent="hint">{{ t('忘记密码？请联系平台管理员', 'Forgot password? Please contact platform admin') }}</a>
           </div>
           <el-button type="primary" class="login-btn" :loading="loading" @click="onLogin">
-            登 录
+            {{ t('登 录', 'SIGN IN') }}
           </el-button>
         </el-form>
 
         <div class="register-entry">
-          <span>还没有账号？</span>
-          <a @click.prevent="router.push('/register')">企业 / 核查机构注册申请</a>
-          <span class="re-tip">（省级 / 国家级账号由平台统一开通，不开放注册）</span>
+          <span>{{ t('还没有账号？', 'No account yet?') }}</span>
+          <a @click.prevent="router.push('/register')">{{ t('企业 / 核查机构注册申请', 'Enterprise / Verifier Registration') }}</a>
+          <span class="re-tip">{{ t('（省级 / 国家级账号由平台统一开通，不开放注册）', '(Provincial / National accounts are issued by platform)') }}</span>
         </div>
         <div class="register-entry">
-          <span>持有 CBAM 证书？</span>
-          <a @click.prevent="router.push('/verify-cert')">证书验真</a>
+          <span>{{ t('持有 CBAM 证书？', 'Holding a CBAM certificate?') }}</span>
+          <a @click.prevent="router.push('/verify-cert')">{{ t('证书验真', 'Certificate Verification') }}</a>
         </div>
 
-        <el-divider class="quick-divider"><span>演示账号 · 一键进入</span></el-divider>
+        <el-divider class="quick-divider"><span>{{ t('演示账号 · 一键进入', 'Demo Accounts · One-Click Entry') }}</span></el-divider>
         <div class="quick-grid">
           <button v-for="account in QUICK_ACCOUNTS" :key="account.key" class="quick-btn"
                   :style="{ '--c': account.color }" :disabled="loading" @click="quickLogin(account)">
@@ -75,28 +75,28 @@
 
         <div class="card-foot">
           <el-icon><Lock /></el-icon>
-          <span>数据经 SHA-256 哈希链存证 · 登录行为纳入审计日志</span>
+          <span>{{ t('数据经 SHA-256 哈希链存证 · 登录行为纳入审计日志', 'Data stored in SHA-256 hash chain · Login audited') }}</span>
         </div>
       </div>
     </div>
 
     <!-- 找回密码说明弹窗 -->
-    <el-dialog v-model="hintVisible" title="找回密码" width="480px" class="forget-dialog">
+    <el-dialog v-model="hintVisible" :title="t('找回密码', 'Reset Password')" width="480px" class="forget-dialog">
       <div class="forget-body">
-        <div class="fb-line">当前环境未开通短信 / 邮箱找回，请联系系统管理员重置密码。</div>
-        <div class="fb-line">正式环境找回流程：</div>
+        <div class="fb-line">{{ t('当前环境未开通短信 / 邮箱找回，请联系系统管理员重置密码。', 'SMS / Email recovery is not enabled. Please contact admin to reset.') }}</div>
+        <div class="fb-line">{{ t('正式环境找回流程：', 'Production workflow:') }}</div>
         <ol class="fb-steps">
-          <li>联系所在单位系统管理员，核实身份后由管理员在「RBAC 权限控制中心 → 用户管理」中重置密码；</li>
-          <li>或联系平台运营方（贵州省生态环境厅信息化中心）提交书面重置申请；</li>
-          <li>重置成功后首次登录将强制修改密码，操作全程写入审计日志。</li>
+          <li>{{ t('联系所在单位系统管理员，核实身份后由管理员在「RBAC 权限控制中心 → 用户管理」中重置密码；', 'Contact your org admin, they reset password in RBAC → User Management') }}</li>
+          <li>{{ t('或联系平台运营方（贵州省生态环境厅信息化中心）提交书面重置申请；', 'Or submit a written request to platform operator (Guizhou Eco-Env Info Center)') }}</li>
+          <li>{{ t('重置成功后首次登录将强制修改密码，操作全程写入审计日志。', 'First login after reset forces password change, full audit logged.') }}</li>
         </ol>
       </div>
       <template #footer>
-        <el-button type="primary" @click="hintVisible = false">知道了</el-button>
+        <el-button type="primary" @click="hintVisible = false">{{ t('知道了', 'Got it') }}</el-button>
       </template>
     </el-dialog>
 
-    <div class="page-foot">© 2026 黔能碳溯 · 贵州省重点产业碳足迹治理平台</div>
+    <div class="page-foot">© 2026 {{ t('黔能碳溯', 'Qian-Neng Carbon Trace') }} · {{ t('贵州省重点产业碳足迹治理平台', 'Guizhou Key Industry Carbon Footprint Governance Platform') }}</div>
   </div>
 </template>
 
@@ -106,6 +106,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { t } from '@/utils/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -115,26 +116,26 @@ const form = reactive({ username: '', password: '' })
 const remember = ref(true)
 const loading = ref(false)
 const QUICK_ACCOUNTS = [
-  { key: 'enterprise', label: '企业端', desc: '煤矿 / 新能源材料', username: 'enterprise', password: 'ent888', color: '#00b581' },
-  { key: 'gov', label: '省厅监管端', desc: '省级审批部门', username: 'gov', password: 'gov888', color: '#4da3ff' },
-  { key: 'agency', label: '核查机构端', desc: '国际合规复核', username: 'agency', password: 'agency888', color: '#a06bff' },
-  { key: 'national', label: '国家级审批端', desc: '终审发证 · 跨国互认', username: 'national', password: 'nat888', color: '#ff5f56' },
-  { key: 'admin', label: '超级管理员', desc: '平台运维与安全', username: 'superadmin', password: 'admin888', color: '#ffb020' }
+  { key: 'enterprise', label: t('企业端', 'Enterprise'), desc: t('煤矿 / 新能源材料', 'Coal / New Energy Materials'), username: 'enterprise', password: 'ent888', color: '#00b581' },
+  { key: 'gov', label: t('省厅监管端', 'Provincial Regulator'), desc: t('省级审批部门', 'Provincial Approval Dept'), username: 'gov', password: 'gov888', color: '#4da3ff' },
+  { key: 'agency', label: t('核查机构端', 'Verifier Agency'), desc: t('国际合规复核', 'International Compliance Review'), username: 'agency', password: 'agency888', color: '#a06bff' },
+  { key: 'national', label: t('国家级审批端', 'National Approver'), desc: t('终审发证 · 跨国互认', 'Final Certification · Mutual Recognition'), username: 'national', password: 'nat888', color: '#ff5f56' },
+  { key: 'admin', label: t('超级管理员', 'Super Admin'), desc: t('平台运维与安全', 'Platform Ops & Security'), username: 'superadmin', password: 'admin888', color: '#ffb020' }
 ]
 
 async function onLogin() {
   if (loading.value) return
   if (!form.username || !form.password) {
-    ElMessage.warning('请输入账号与密码')
+    ElMessage.warning(t('请输入账号与密码', 'Please enter account and password'))
     return
   }
   loading.value = true
   try {
     const user = await auth.login(form.username, form.password)
-    ElMessage.success(`欢迎回来，${user.realName}`)
+    ElMessage.success(t('欢迎回来，', 'Welcome back, ') + user.realName)
     router.push((route.query.redirect as string) || user.homePath)
   } catch (e: any) {
-    ElMessage.error(e?.message || '登录失败')
+    ElMessage.error(e?.message || t('登录失败', 'Login failed'))
   } finally {
     loading.value = false
   }

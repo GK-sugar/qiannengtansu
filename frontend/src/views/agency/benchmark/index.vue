@@ -1,23 +1,23 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">能效对标</div>
-      <div class="sub">按行业单位产品能耗限额（GB 21251 / GB 21346 / GB 21253 等），输入企业实际值即可输出 标杆 / 关注 / 预警 / 黑名单 四档判定</div>
+      <div class="title">{{ t('能效对标', 'Energy Efficiency Benchmark') }}</div>
+      <div class="sub">{{ t('按行业单位产品能耗限额（GB 21251 / GB 21346 / GB 21253 等），输入企业实际值即可输出 标杆 / 关注 / 预警 / 黑名单 四档判定', 'Per industry unit energy consumption limits (GB 21251 etc.), enter actual value to get Benchmark / Attention / Warning / Blacklist judgement') }}</div>
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>基准筛选</h3>
+        <h3>{{ t('基准筛选', 'Benchmark Filter') }}</h3>
         <div class="filters">
-          <el-select v-model="filterIndustry" size="small" clearable placeholder="全部行业" style="width:200px">
+          <el-select v-model="filterIndustry" size="small" clearable :placeholder="t('全部行业', 'All Industries')" style="width:200px">
             <el-option v-for="i in industries" :key="i.value" :label="i.label" :value="i.value" />
           </el-select>
-          <el-input v-model="filterProduct" size="small" clearable placeholder="产品关键字" style="width:180px" />
-          <el-button size="small" type="primary" :loading="loading" @click="loadAll">查询</el-button>
+          <el-input v-model="filterProduct" size="small" clearable :placeholder="t('产品关键字', 'Product Keyword')" style="width:180px" />
+          <el-button size="small" type="primary" :loading="loading" @click="loadAll">{{ t('查询', 'Query') }}</el-button>
         </div>
       </div>
 
-      <el-empty v-if="!filtered.length" description="暂无能效基准，可先在 energy_benchmark 表配置" :image-size="90" />
+      <el-empty v-if="!filtered.length" :description="t('暂无能效基准，可先在 energy_benchmark 表配置', 'No benchmarks yet, configure in energy_benchmark table')" :image-size="90" />
       <el-row v-else :gutter="16">
         <el-col v-for="c in filtered" :key="c.id" :xs="24" :sm="12" :md="8" :lg="6">
           <div class="bench-card">
@@ -29,11 +29,11 @@
             <div class="bc-metric">{{ c.metric }}（{{ c.unit }}）</div>
             <div class="bc-values">
               <div class="bc-item">
-                <div class="bc-k">行业标准值</div>
+                <div class="bc-k">{{ t('行业标准值', 'Standard Value') }}</div>
                 <div class="bc-v">{{ c.benchmark_value }} <span class="unit">{{ c.unit }}</span></div>
               </div>
               <div class="bc-item">
-                <div class="bc-k">关注 / 预警 / 黑名单阈值</div>
+                <div class="bc-k">{{ t('关注 / 预警 / 黑名单阈值', 'Attention / Warning / Blacklist Thresholds') }}</div>
                 <div class="bc-v thresholds">
                   <span class="t-ok">{{ c.upper_alert ?? c.benchmark_value }}</span>
                   <span class="t-warn">{{ c.upper_warning ?? (c.benchmark_value * 1.2).toFixed(1) }}</span>
@@ -51,22 +51,22 @@
     </div>
 
     <div class="page-card" v-if="filtered.length">
-      <div class="page-card-title"><h3>实际值对标（录入企业实测值）</h3></div>
+      <div class="page-card-title"><h3>{{ t('实际值对标（录入企业实测值）', 'Actual Value Benchmarking') }}</h3></div>
       <div class="calc-bar">
-        <el-select v-model="calcMetricId" size="small" style="width: 300px" placeholder="选择对标指标">
+        <el-select v-model="calcMetricId" size="small" style="width: 300px" :placeholder="t('选择对标指标', 'Select Benchmark Metric')">
           <el-option v-for="c in filtered" :key="c.id" :label="c.product_name + ' · ' + c.metric" :value="c.id" />
         </el-select>
-        <el-input-number v-model="calcActual" :min="0" :step="1" :precision="3" placeholder="企业实际值" style="width: 180px" />
+        <el-input-number v-model="calcActual" :min="0" :step="1" :precision="3" :placeholder="t('企业实际值', 'Actual Value')" style="width: 180px" />
         <span class="unit-hint">{{ calcMetric?.unit || '' }}</span>
-        <el-button type="primary" size="small" :loading="calcLoading" :disabled="calcActual == null" @click="doCalc">对标计算</el-button>
+        <el-button type="primary" size="small" :loading="calcLoading" :disabled="calcActual == null" @click="doCalc">{{ t('对标计算', 'Calculate') }}</el-button>
       </div>
       <div v-if="calcResult" class="calc-result">
         <el-tag :type="levelTagType(calcResult.level)" size="large" round effect="dark">{{ calcResult.levelLabel || levelLabel(calcResult.level) }}</el-tag>
         <span class="cr-text">
-          实际值 {{ calcResult.actual }} {{ calcMetric?.unit || '' }}，
-          标准值 {{ calcResult.benchmark_value ?? '—' }}；
+          {{ t('实际值', 'Actual') }} {{ calcResult.actual }} {{ calcMetric?.unit || '' }}，
+          {{ t('标准值', 'Standard') }} {{ calcResult.benchmark_value ?? '—' }}；
           <template v-if="calcResult.exceed_ratio != null">
-            超出标准 {{ (calcResult.exceed_ratio * 100).toFixed(1) }}%
+            {{ t('超出标准', 'Exceeding') }} {{ (calcResult.exceed_ratio * 100).toFixed(1) }}%
           </template>
         </span>
         <span class="dim">{{ calcResult.msg || '' }}</span>
@@ -75,7 +75,7 @@
 
     <div class="page-card" v-if="filtered.length">
       <div class="page-card-title">
-        <h3>阈值对比图</h3>
+        <h3>{{ t('阈值对比图', 'Threshold Comparison Chart') }}</h3>
         <div class="filters">
           <el-select v-model="chartMetricId" size="small" style="width:230px">
             <el-option v-for="c in filtered" :key="c.id" :label="c.product_name + ' · ' + c.metric" :value="c.id" />
@@ -92,6 +92,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import * as echarts from 'echarts'
+import { t } from '@/utils/i18n'
 
 const filterIndustry = ref('')
 const filterProduct = ref('')
@@ -105,16 +106,16 @@ const calcActual = ref<number | undefined>(undefined)
 const calcLoading = ref(false)
 const calcResult = ref<any>(null)
 
-const industries = [
-  { value: 'COAL_MINING', label: '煤炭采选' },
-  { value: 'COKING', label: '炼焦' },
-  { value: 'ALUMINUM', label: '电解铝' },
-  { value: 'STEEL', label: '钢铁' },
-  { value: 'CEMENT', label: '水泥' },
-  { value: 'POWER', label: '火力发电' },
-  { value: 'PHOS_CHEM', label: '磷化工' },
-  { value: 'NEW_MATERIAL', label: '新能源材料' }
-]
+const industries = computed(() => [
+  { value: 'COAL_MINING', label: t('煤炭采选', 'Coal Mining') },
+  { value: 'COKING', label: t('炼焦', 'Coking') },
+  { value: 'ALUMINUM', label: t('电解铝', 'Electrolytic Aluminum') },
+  { value: 'STEEL', label: t('钢铁', 'Steel') },
+  { value: 'CEMENT', label: t('水泥', 'Cement') },
+  { value: 'POWER', label: t('火力发电', 'Thermal Power') },
+  { value: 'PHOS_CHEM', label: t('磷化工', 'Phosphorus Chemical') },
+  { value: 'NEW_MATERIAL', label: t('新能源材料', 'New Energy Materials') }
+])
 
 const filtered = computed(() => {
   let list = raw.value
@@ -129,7 +130,13 @@ const filtered = computed(() => {
 const calcMetric = computed(() => filtered.value.find((r) => r.id === calcMetricId.value))
 
 function levelLabel(s: string) {
-  const m: Record<string, string> = { BENCHMARK: '标杆达标', ATTENTION: '关注告警', WARNING: '预警超标', BLACKLIST: '黑名单', NO_BENCHMARK: '无基准' }
+  const m: Record<string, string> = {
+    BENCHMARK: t('标杆达标', 'Benchmark Met'),
+    ATTENTION: t('关注告警', 'Attention Warning'),
+    WARNING: t('预警超标', 'Warning Exceeded'),
+    BLACKLIST: t('黑名单', 'Blacklist'),
+    NO_BENCHMARK: t('无基准', 'No Benchmark')
+  }
   return m[s] || s || '—'
 }
 function levelTagType(s: string): any {
@@ -141,7 +148,7 @@ function levelColor(s: string) {
   return m[s] || '#409eff'
 }
 function industryLabel(v: string) {
-  return industries.find((i) => i.value === v)?.label || v || '—'
+  return industries.value.find((i) => i.value === v)?.label || v || '—'
 }
 
 async function loadAll() {
@@ -156,13 +163,13 @@ async function loadAll() {
       calcMetricId.value = filtered.value[0].id
     }
   } catch (e: any) {
-    ElMessage.error('基准加载失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('基准加载失败：', 'Failed to load benchmarks: ') + (e?.message || t('请稍后重试', 'Please try again')))
   } finally { loading.value = false }
 }
 
 async function doCalc() {
   const m = calcMetric.value
-  if (!m || calcActual.value == null) { ElMessage.warning('请选择指标并填写实际值'); return }
+  if (!m || calcActual.value == null) { ElMessage.warning(t('请选择指标并填写实际值', 'Please select metric and enter actual value')); return }
   calcLoading.value = true
   try {
     const r: any = await request.post('/v1/energy/benchmark/calc', {
@@ -171,11 +178,11 @@ async function doCalc() {
       metric: m.metric,
       actual: calcActual.value
     })
-    if (r?.code !== 0) throw new Error(r?.message || '计算失败')
+    if (r?.code !== 0) throw new Error(r?.message || t('计算失败', 'Calculation failed'))
     calcResult.value = r.data
-    if (!r.data.hit) ElMessage.warning(r.data.msg || '该指标未配置基准')
+    if (!r.data.hit) ElMessage.warning(r.data.msg || t('该指标未配置基准', 'No benchmark configured for this metric'))
   } catch (e: any) {
-    ElMessage.error('对标计算失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('对标计算失败：', 'Calculation failed: ') + (e?.message || t('请稍后重试', 'Please try again')))
   } finally { calcLoading.value = false }
 }
 
@@ -188,7 +195,7 @@ async function renderChart() {
   if (!chart) chart = echarts.init(chartRef.value)
   const b = Number(metric.benchmark_value)
   const unit = metric.unit
-  const categories = ['行业标准值', '关注阈值', '预警阈值', '黑名单阈值']
+  const categories = [t('行业标准值', 'Standard'), t('关注阈值', 'Attention'), t('预警阈值', 'Warning'), t('黑名单阈值', 'Blacklist')]
   const values: any[] = [
     { value: b, itemStyle: { color: '#409eff' } },
     { value: metric.upper_alert ?? b, itemStyle: { color: '#00a97e' } },
@@ -196,7 +203,7 @@ async function renderChart() {
     { value: metric.upper_blacklist ?? b * 1.5, itemStyle: { color: '#c62828' } }
   ]
   if (calcResult.value && calcMetric.value?.id === metric.id) {
-    categories.splice(1, 0, '企业实际值')
+    categories.splice(1, 0, t('企业实际值', 'Actual'))
     values.splice(1, 0, { value: calcResult.value.actual, itemStyle: { color: levelColor(calcResult.value.level) } })
   }
   chart.setOption({

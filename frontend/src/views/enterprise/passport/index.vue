@@ -1,48 +1,48 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">碳足迹护照</div>
-      <div class="sub">按「填报 → 省审 → 复核 → 终审 → 发证」状态机流转，申请与签发数据均来自后端接口</div>
+      <div class="title">{{ t('碳足迹护照', 'Carbon Footprint Passport') }}</div>
+      <div class="sub">{{ t('按「填报 → 省审 → 复核 → 终审 → 发证」状态机流转，申请与签发数据均来自后端接口', 'Follows "Report → Provincial Review → Verification → Final Review → Issuance" workflow. Data from backend APIs') }}</div>
     </div>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="loadError" class="load-error" />
 
     <div class="pp-grid">
       <div v-if="issued" class="issued-card">
-        <div class="ic-ribbon">CARBON FOOTPRINT PASSPORT · 双轨合规认证</div>
+        <div class="ic-ribbon">CARBON FOOTPRINT PASSPORT · {{ t('双轨合规认证', 'Dual-track Compliance') }}</div>
         <div class="ic-main">
           <div class="ic-info">
-            <div class="ic-title">碳足迹护照</div>
-            <div class="ic-sub">贵州省重点产业 · 多级溯源防伪</div>
-            <div class="ic-row"><label>护照编号</label><b class="mono">{{ issued.no }}</b></div>
-            <div class="ic-row"><label>产品</label><b>{{ issued.product }}</b></div>
-            <div class="ic-row"><label>核算期</label><b>{{ issued.period || '—' }}</b></div>
-            <div class="ic-row"><label>碳足迹</label><b class="carbon">{{ issued.carbon || '—' }}</b></div>
-            <div class="ic-row"><label>签发日期</label><b>{{ issued.time || '—' }}</b></div>
-            <el-button v-if="issued.token" class="ic-btn" @click="goVerify(issued)">打开公开验真页</el-button>
+            <div class="ic-title">{{ t('碳足迹护照', 'Carbon Footprint Passport') }}</div>
+            <div class="ic-sub">{{ t('贵州省重点产业 · 多级溯源防伪', 'Guizhou Key Industry · Multi-level Traceability') }}</div>
+            <div class="ic-row"><label>{{ t('护照编号', 'Passport No.') }}</label><b class="mono">{{ issued.no }}</b></div>
+            <div class="ic-row"><label>{{ t('产品', 'Product') }}</label><b>{{ issued.product }}</b></div>
+            <div class="ic-row"><label>{{ t('核算期', 'Period') }}</label><b>{{ issued.period || '—' }}</b></div>
+            <div class="ic-row"><label>{{ t('碳足迹', 'Carbon Footprint') }}</label><b class="carbon">{{ issued.carbon || '—' }}</b></div>
+            <div class="ic-row"><label>{{ t('签发日期', 'Issued') }}</label><b>{{ issued.time || '—' }}</b></div>
+            <el-button v-if="issued.token" class="ic-btn" @click="goVerify(issued)">{{ t('打开公开验真页', 'Open Public Verify Page') }}</el-button>
           </div>
           <div class="ic-qr">
             <template v-if="issued.token">
               <qrcode-vue :value="verifyUrlFor(issued)" :size="120" level="M" render-as="svg" :margin="1" class="qr-svg" />
-              <div class="ic-qr-tip">扫码验真</div>
+              <div class="ic-qr-tip">{{ t('扫码验真', 'Scan to Verify') }}</div>
               <div class="ic-qr-token mono">{{ issued.token.slice(0, 16) }}</div>
-              <div v-if="isLocalOrigin" class="ic-qr-lan">手机需与电脑同一 Wi-Fi</div>
+              <div v-if="isLocalOrigin" class="ic-qr-lan">{{ t('手机需与电脑同一 Wi-Fi', 'Phone must be on same Wi-Fi') }}</div>
               <div v-if="isLocalOrigin" class="ic-qr-host mono">{{ baseHost }}</div>
-              <el-button v-if="isLocalOrigin" link size="small" class="ic-qr-set" @click="lanVisible = true">手机扫不开？设置地址</el-button>
+              <el-button v-if="isLocalOrigin" link size="small" class="ic-qr-set" @click="lanVisible = true">{{ t('手机扫不开？设置地址', 'QR not working? Set address') }}</el-button>
             </template>
-            <div v-else class="ic-qr-empty">后端未提供验真令牌</div>
+            <div v-else class="ic-qr-empty">{{ t('后端未提供验真令牌', 'Backend did not provide verify token') }}</div>
           </div>
         </div>
         <div class="ic-foot">
-          <span>签发：{{ issued.signer || '—' }}</span>
-          <span>标准：{{ issued.standard || '—' }}</span>
+          <span>{{ t('签发', 'Issuer') }}：{{ issued.signer || '—' }}</span>
+          <span>{{ t('标准', 'Standard') }}：{{ issued.standard || '—' }}</span>
         </div>
       </div>
-      <div v-else class="page-card issued-empty"><el-empty description="暂无已签发护照" /></div>
+      <div v-else class="page-card issued-empty"><el-empty :description="t('暂无已签发护照', 'No issued passport')" /></div>
 
       <div v-if="current" class="page-card flow-card">
         <div class="page-card-title">
-          <h3>当前申请进度</h3>
+          <h3>{{ t('当前申请进度', 'Current Application Progress') }}</h3>
           <el-tag round size="small" :type="$tag('APPLY_STATUS', current.status)">{{ $dict('APPLY_STATUS', current.status) }}</el-tag>
         </div>
         <div class="fc-meta">
@@ -51,37 +51,37 @@
           <span>{{ current.period || '—' }}</span>
         </div>
         <el-steps :active="activeStep" finish-status="success" align-center class="fc-steps">
-          <el-step title="填报" />
-          <el-step title="省审" />
-          <el-step title="复核" />
-          <el-step title="终审" />
-          <el-step title="发证" />
+          <el-step :title="t('填报', 'Report')" />
+          <el-step :title="t('省审', 'Provincial Review')" />
+          <el-step :title="t('复核', 'Verification')" />
+          <el-step :title="t('终审', 'Final Review')" />
+          <el-step :title="t('发证', 'Issuance')" />
         </el-steps>
         <div class="fc-tip"><el-icon><InfoFilled /></el-icon>{{ stageTip }}</div>
-        <el-button type="primary" :icon="Plus" class="fc-btn" @click="applyVisible = true">发起新申请</el-button>
+        <el-button type="primary" :icon="Plus" class="fc-btn" @click="applyVisible = true">{{ t('发起新申请', 'New Application') }}</el-button>
       </div>
-      <div v-else class="page-card flow-card"><el-empty description="暂无护照申请" /></div>
+      <div v-else class="page-card flow-card"><el-empty :description="t('暂无护照申请', 'No passport applications')" /></div>
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>申请记录</h3>
+        <h3>{{ t('申请记录', 'Application Records') }}</h3>
         <div class="rec-tags">
-          <el-tag round size="small" type="success" effect="plain">有效护照 {{ issuedCount }} 本</el-tag>
-          <el-tag round size="small" type="primary" effect="plain">流程在途 {{ inProgressCount }} 本</el-tag>
-          <el-tag round size="small" type="info" effect="plain">已退回 {{ returnedCount }} 本</el-tag>
+          <el-tag round size="small" type="success" effect="plain">{{ t('有效护照 ', 'Valid Passports ') }}{{ issuedCount }} {{ t('本', '') }}</el-tag>
+          <el-tag round size="small" type="primary" effect="plain">{{ t('流程在途 ', 'In Progress ') }}{{ inProgressCount }} {{ t('本', '') }}</el-tag>
+          <el-tag round size="small" type="info" effect="plain">{{ t('已退回 ', 'Returned ') }}{{ returnedCount }} {{ t('本', '') }}</el-tag>
         </div>
       </div>
       <div class="rec-scroll">
-        <el-table :data="apps" size="small" v-loading="loading" empty-text="暂无申请记录">
-          <el-table-column prop="no" label="申请编号" width="160">
+        <el-table :data="apps" size="small" v-loading="loading" :empty-text="t('暂无申请记录', 'No records')">
+          <el-table-column prop="no" :label="t('申请编号', 'App No.')" width="160">
             <template #default="{ row }"><span class="mono no-cell">{{ row.no }}</span></template>
           </el-table-column>
-          <el-table-column prop="period" label="核算期" width="96">
+          <el-table-column prop="period" :label="t('核算期', 'Period')" width="96">
             <template #default="{ row }">{{ row.period || '—' }}</template>
           </el-table-column>
-          <el-table-column prop="product" label="产品" min-width="130" />
-          <el-table-column label="流程状态" min-width="180">
+          <el-table-column prop="product" :label="t('产品', 'Product')" min-width="130" />
+          <el-table-column :label="t('流程状态', 'Status')" min-width="180">
             <template #default="{ row }">
               <div class="status-cell">
                 <el-tag size="small" round :type="$tag('APPLY_STATUS', row.status)">{{ $dict('APPLY_STATUS', row.status) }}</el-tag>
@@ -90,33 +90,33 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="time" label="更新时间" width="110">
+          <el-table-column prop="time" :label="t('更新时间', 'Updated')" width="110">
             <template #default="{ row }">{{ row.time || '—' }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="150">
+          <el-table-column :label="t('操作', 'Action')" width="150">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="onDetail(row)">详情</el-button>
-              <el-button v-if="row.token" link type="success" size="small" @click="goVerify(row)">验真</el-button>
+              <el-button link type="primary" size="small" @click="onDetail(row)">{{ t('详情', 'Detail') }}</el-button>
+              <el-button v-if="row.token" link type="success" size="small" @click="goVerify(row)">{{ t('验真', 'Verify') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
       </div>
     </div>
 
-    <el-dialog v-model="lanVisible" title="设置扫码使用的地址" width="500px">
-      <div class="lan-note">手机必须与这台电脑连接同一 Wi-Fi。系统已自动检测本机局域网地址，若扫码仍打不开，可手动填写：</div>
-      <el-input v-model="lanInput" placeholder="例如 http://192.168.1.8:5175" class="lan-input" />
-      <div class="lan-cur">当前二维码地址：<span class="mono">{{ baseOrigin }}</span></div>
+    <el-dialog v-model="lanVisible" :title="t('设置扫码使用的地址', 'Set QR Code Address')" width="500px">
+      <div class="lan-note">{{ t('手机必须与这台电脑连接同一 Wi-Fi。系统已自动检测本机局域网地址，若扫码仍打不开，可手动填写：', 'Phone must be on same Wi-Fi. Auto-detected LAN address; if QR still not working, enter manually:') }}</div>
+      <el-input v-model="lanInput" :placeholder="t('例如 http://192.168.1.8:5175', 'e.g. http://192.168.1.8:5175')" class="lan-input" />
+      <div class="lan-cur">{{ t('当前二维码地址：', 'Current QR address: ') }}<span class="mono">{{ baseOrigin }}</span></div>
       <template #footer>
-        <el-button @click="resetLan">恢复自动检测</el-button>
-        <el-button type="primary" @click="saveLan">保存</el-button>
+        <el-button @click="resetLan">{{ t('恢复自动检测', 'Reset Auto-detect') }}</el-button>
+        <el-button type="primary" @click="saveLan">{{ t('保存', 'Save') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="applyVisible" title="发起护照申请" width="560px">
+    <el-dialog v-model="applyVisible" :title="t('发起护照申请', 'New Passport Application')" width="560px">
       <el-form label-width="110px">
-        <el-form-item label="产品名称"><el-input v-model="newApp.product" placeholder="请输入申请护照的产品名称" /></el-form-item>
-        <el-form-item label="适用标准">
+        <el-form-item :label="t('产品名称', 'Product Name')"><el-input v-model="newApp.product" :placeholder="t('请输入申请护照的产品名称', 'Enter product name')" /></el-form-item>
+        <el-form-item :label="t('适用标准', 'Standard')">
           <el-select v-model="newApp.standard" style="width: 100%">
             <el-option label="ISO 14067" value="ISO 14067" />
             <el-option label="EU CBAM" value="EU CBAM" />
@@ -125,35 +125,35 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="applyVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="onApply">提交申请</el-button>
+        <el-button @click="applyVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="submitting" @click="onApply">{{ t('提交申请', 'Submit') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" :title="'申请详情 · ' + (detailRow?.no ?? '')" width="640px">
+    <el-dialog v-model="detailVisible" :title="t('申请详情', 'Application Detail') + ' · ' + (detailRow?.no ?? '')" width="640px">
       <template v-if="detailRow">
         <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="申请编号">{{ detailRow.no }}</el-descriptions-item>
-          <el-descriptions-item label="核算期">{{ detailRow.period || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="产品">{{ detailRow.product }}</el-descriptions-item>
-          <el-descriptions-item label="适用标准">{{ detailRow.standard || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="当前状态"><el-tag size="small" round :type="$tag('APPLY_STATUS', detailRow.status)">{{ $dict('APPLY_STATUS', detailRow.status) }}</el-tag></el-descriptions-item>
-          <el-descriptions-item label="流程进度">{{ detailRow.percent }}%</el-descriptions-item>
-          <el-descriptions-item label="更新时间">{{ detailRow.time || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('申请编号', 'App No.')">{{ detailRow.no }}</el-descriptions-item>
+          <el-descriptions-item :label="t('核算期', 'Period')">{{ detailRow.period || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('产品', 'Product')">{{ detailRow.product }}</el-descriptions-item>
+          <el-descriptions-item :label="t('适用标准', 'Standard')">{{ detailRow.standard || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('当前状态', 'Status')"><el-tag size="small" round :type="$tag('APPLY_STATUS', detailRow.status)">{{ $dict('APPLY_STATUS', detailRow.status) }}</el-tag></el-descriptions-item>
+          <el-descriptions-item :label="t('流程进度', 'Progress')">{{ detailRow.percent }}%</el-descriptions-item>
+          <el-descriptions-item :label="t('更新时间', 'Updated')">{{ detailRow.time || '—' }}</el-descriptions-item>
         </el-descriptions>
         <div class="attach-block">
-          <div class="attach-title">核验附件</div>
+          <div class="attach-title">{{ t('核验附件', 'Verification Attachments') }}</div>
           <template v-if="detailRow.attachments?.length">
             <div class="attach-item" v-for="f in detailRow.attachments" :key="f.name">
               <el-icon class="attach-icon"><Document /></el-icon>
               <span class="attach-name">{{ f.name }}</span>
-              <el-tag size="small" :type="f.ok ? 'success' : 'info'" round>{{ f.ok ? '已核验' : '待补充' }}</el-tag>
+              <el-tag size="small" :type="f.ok ? 'success' : 'info'" round>{{ f.ok ? t('已核验', 'Verified') : t('待补充', 'Pending') }}</el-tag>
             </div>
           </template>
-          <div v-else class="attach-empty">后端未返回附件信息</div>
+          <div v-else class="attach-empty">{{ t('后端未返回附件信息', 'Backend did not return attachment info') }}</div>
         </div>
       </template>
-      <template #footer><el-button type="primary" @click="detailVisible = false">关闭</el-button></template>
+      <template #footer><el-button type="primary" @click="detailVisible = false">{{ t('关闭', 'Close') }}</el-button></template>
     </el-dialog>
   </div>
 </template>
@@ -166,6 +166,7 @@ import { Plus, InfoFilled, Document } from '@element-plus/icons-vue'
 import QrcodeVue from 'qrcode.vue'
 import { getPublicOverride, isLocalOrigin, publicOrigin, setPublicOrigin } from '@/utils/publicUrl'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface Attachment { name: string; ok: boolean }
 interface AppRow {
@@ -205,12 +206,12 @@ function stepFor(status: string) { return STATUS_STEPS[status] ?? 1 }
 function progressFor(status: string) { return [0, 10, 30, 60, 85, 100][stepFor(status)] }
 const stageTip = computed(() => {
   const status = current.value?.status ?? ''
-  if (['ISSUED', 'VALID', '已发证'].includes(status)) return '护照已签发；后端提供验真令牌后可打开公开验真页。'
-  if (status.includes('NATIONAL') || status.includes('终审')) return '已通过核查机构复核，等待国家级终审与发证。'
-  if (status === 'PENDING_AGENCY' || status === '复核中') return '核查机构正在进行标准复核。'
-  if (status === 'PENDING_GOV' || status === '省审中') return '省厅智能初审中。'
-  if (['RETURNED', 'REJECTED', '已退回'].includes(status)) return '申请已退回，请按后端退回意见补充材料。'
-  return '申请已保存，提交后进入省厅初审队列。'
+  if (['ISSUED', 'VALID', '已发证'].includes(status)) return t('护照已签发；后端提供验真令牌后可打开公开验真页。', 'Passport issued; verify with backend token.')
+  if (status.includes('NATIONAL') || status.includes('终审')) return t('已通过核查机构复核，等待国家级终审与发证。', 'Agency verified, awaiting national review & issuance.')
+  if (status === 'PENDING_AGENCY' || status === '复核中') return t('核查机构正在进行标准复核。', 'Agency verifying standards.')
+  if (status === 'PENDING_GOV' || status === '省审中') return t('省厅智能初审中。', 'Provincial smart review in progress.')
+  if (['RETURNED', 'REJECTED', '已退回'].includes(status)) return t('申请已退回，请按后端退回意见补充材料。', 'Application returned; supplement materials per backend feedback.')
+  return t('申请已保存，提交后进入省厅初审队列。', 'Saved; enters provincial queue after submission.')
 })
 
 function formatTime(value: unknown) {
@@ -242,7 +243,7 @@ async function loadApps() {
     }).filter((row: AppRow) => row.no)
   } catch (e: any) {
     apps.value = []
-    loadError.value = '护照申请加载失败：' + (e?.message || '请稍后重试')
+    loadError.value = t('护照申请加载失败：', 'Failed to load passport apps: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
   }
@@ -250,7 +251,7 @@ async function loadApps() {
 
 async function onApply() {
   if (!newApp.product.trim()) {
-    ElMessage.warning('请输入产品名称')
+    ElMessage.warning(t('请输入产品名称', 'Enter product name'))
     return
   }
   submitting.value = true
@@ -260,20 +261,20 @@ async function onApply() {
       standard: newApp.standard
     })
     const no = created?.data?.no
-    if (created?.code !== 0 || !no) throw new Error(created?.message || '后端未返回申请编号')
+    if (created?.code !== 0 || !no) throw new Error(created?.message || t('后端未返回申请编号', 'Backend did not return app no.'))
     try {
       const submitted: any = await request.post('/v1/enterprise/passport/submit/' + encodeURIComponent(no))
-      if (submitted?.code !== 0 || !submitted?.data?.status) throw new Error(submitted?.message || '后端未确认省审提交结果')
-      ElMessage.success(submitted?.data?.msg || '护照申请已提交省厅初审')
+      if (submitted?.code !== 0 || !submitted?.data?.status) throw new Error(submitted?.message || t('后端未确认省审提交结果', 'Backend did not confirm submit'))
+      ElMessage.success(submitted?.data?.msg || t('护照申请已提交省厅初审', 'Submitted to provincial review'))
       applyVisible.value = false
       newApp.product = ''
     } catch (e: any) {
-      ElMessage.error('草稿已保存，但提交省审失败：' + (e?.message || '请稍后重试'))
+      ElMessage.error(t('草稿已保存，但提交省审失败：', 'Draft saved but provincial submit failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
       applyVisible.value = false
     }
     await loadApps()
   } catch (e: any) {
-    ElMessage.error('护照申请创建失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('护照申请创建失败：', 'Failed to create app: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     submitting.value = false
   }
@@ -292,18 +293,18 @@ function saveLan() {
   setPublicOrigin(lanInput.value)
   publicOrigin().then(value => { publicBase.value = value })
   lanVisible.value = false
-  ElMessage.success('扫码地址已更新')
+  ElMessage.success(t('扫码地址已更新', 'QR address updated'))
 }
 function resetLan() {
   setPublicOrigin('')
   lanInput.value = ''
   publicOrigin().then(value => { publicBase.value = value })
   lanVisible.value = false
-  ElMessage.info('已恢复自动检测的局域网地址')
+  ElMessage.info(t('已恢复自动检测的局域网地址', 'Auto-detected LAN address restored'))
 }
 function goVerify(row: AppRow) {
   if (!row.token) {
-    ElMessage.info('后端未提供该护照的验真令牌')
+    ElMessage.info(t('后端未提供该护照的验真令牌', 'Backend did not provide verify token for this passport'))
     return
   }
   router.push('/verify/' + encodeURIComponent(row.token))

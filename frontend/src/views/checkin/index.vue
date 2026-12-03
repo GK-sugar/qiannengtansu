@@ -5,28 +5,28 @@
 
     <div class="ci-shell">
       <div class="ci-head">
-        <img src="@/assets/logo/logo-mark.svg" class="ci-logo" alt="黔能碳溯" />
+        <img src="@/assets/logo/logo-mark.svg" class="ci-logo" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
         <div class="ci-head-txt">
-          <div class="ci-head-title">移动执法 · H5 打卡</div>
+          <div class="ci-head-title">{{ t('移动执法 · H5 打卡', 'Mobile Enforcement · H5 Check-in') }}</div>
           <div class="ci-head-sub">QNCT · MOBILE ENFORCEMENT CHECK-IN</div>
         </div>
       </div>
 
-      <el-result v-if="taskError" icon="error" title="核查任务加载失败" :sub-title="taskError" class="task-error" />
-      <el-empty v-else-if="!task && !loading" description="未找到核查任务" />
+      <el-result v-if="taskError" icon="error" :title="t('核查任务加载失败', 'Failed to load task')" :sub-title="taskError" class="task-error" />
+      <el-empty v-else-if="!task && !loading" :description="t('未找到核查任务', 'Task not found')" />
 
       <template v-if="task">
         <div class="ci-task">
-          <div class="ct-row"><label>核查任务</label><b class="mono">{{ task.taskNo }}</b></div>
-          <div class="ct-row"><label>核查事项</label><b>{{ task.title || '—' }}</b></div>
-          <div class="ct-row"><label>被核查企业</label><b>{{ task.company }}</b></div>
-          <div class="ct-row"><label>核查点坐标</label><b class="mono">{{ task.lat.toFixed(5) }}, {{ task.lng.toFixed(5) }}</b></div>
-          <div class="ct-row"><label>有效半径</label><b>≤ {{ task.radius }} m（现场核验）</b></div>
-          <div class="ct-row"><label>核查时段</label><b>{{ task.time || '—' }}</b></div>
+          <div class="ct-row"><label>{{ t('核查任务', 'Inspection Task') }}</label><b class="mono">{{ task.taskNo }}</b></div>
+          <div class="ct-row"><label>{{ t('核查事项', 'Inspection Item') }}</label><b>{{ task.title || '—' }}</b></div>
+          <div class="ct-row"><label>{{ t('被核查企业', 'Target Enterprise') }}</label><b>{{ task.company }}</b></div>
+          <div class="ct-row"><label>{{ t('核查点坐标', 'Checkpoint Coords') }}</label><b class="mono">{{ task.lat.toFixed(5) }}, {{ task.lng.toFixed(5) }}</b></div>
+          <div class="ct-row"><label>{{ t('有效半径', 'Valid Radius') }}</label><b>≤ {{ task.radius }} m（{{ t('现场核验', 'on-site') }}）</b></div>
+          <div class="ct-row"><label>{{ t('核查时段', 'Inspection Period') }}</label><b>{{ task.time || '—' }}</b></div>
         </div>
 
         <div class="ci-card">
-          <div class="ci-step"><i>1</i>现场定位（浏览器 Geolocation）</div>
+          <div class="ci-step"><i>1</i>{{ t('现场定位（浏览器 Geolocation）', 'On-site Location (Browser Geolocation)') }}</div>
           <div class="loc-row">
             <div class="loc-info">
               <div class="li-coords mono">{{ loc ? loc.lat.toFixed(6) + ', ' + loc.lng.toFixed(6) : '—' }}</div>
@@ -34,13 +34,13 @@
                 <i class="pulse-dot"></i>{{ locStateText }}
               </div>
             </div>
-            <el-button type="primary" round :loading="locating" @click="locate">重新定位</el-button>
+            <el-button type="primary" round :loading="locating" @click="locate">{{ t('重新定位', 'Relocate') }}</el-button>
           </div>
-          <div v-if="locState === 'denied'" class="loc-error">无法获取真实 GPS 坐标，不能使用模拟坐标或本地成功回执。</div>
+          <div v-if="locState === 'denied'" class="loc-error">{{ t('无法获取真实 GPS 坐标，不能使用模拟坐标或本地成功回执。', 'Cannot get real GPS, simulation or fake receipts not allowed.') }}</div>
         </div>
 
         <div class="ci-card">
-          <div class="ci-step"><i>2</i>离场判定（F9 · Haversine 球面距离）</div>
+          <div class="ci-step"><i>2</i>{{ t('离场判定（F9 · Haversine 球面距离）', 'Off-site Check (F9 · Haversine Spherical Distance)') }}</div>
           <div class="radar-box">
             <svg viewBox="0 0 280 212" class="radar">
               <circle cx="140" cy="106" :r="task.radius * rpx" fill="rgba(0,181,129,0.10)" stroke="rgba(0,230,162,0.4)" stroke-width="1.2" stroke-dasharray="5 4" />
@@ -48,19 +48,19 @@
               <circle cx="140" cy="106" :r="task.radius * 3 * rpx" fill="none" stroke="rgba(0,209,255,0.10)" stroke-width="1" />
               <line x1="140" y1="106" :x2="ux" :y2="uy" stroke="rgba(255,255,255,0.32)" stroke-width="1.4" stroke-dasharray="4 4" />
               <circle cx="140" cy="106" r="7" fill="#00d1ff" />
-              <text x="140" y="34" text-anchor="middle" fill="#8fb3d4" font-size="10">核查点</text>
+              <text x="140" y="34" text-anchor="middle" fill="#8fb3d4" font-size="10">{{ t('核查点', 'Checkpoint') }}</text>
               <template v-if="loc">
                 <circle :cx="ux" :cy="uy" r="8" :fill="inRange ? '#00e6a2' : '#ff4d3c'" />
-                <text :x="ux" :y="uy - 16" text-anchor="middle" :fill="inRange ? '#63e6b4' : '#ff8d80'" font-size="10">执法员</text>
+                <text :x="ux" :y="uy - 16" text-anchor="middle" :fill="inRange ? '#63e6b4' : '#ff8d80'" font-size="10">{{ t('执法员', 'Officer') }}</text>
               </template>
             </svg>
             <div class="radar-meta">
               <div class="rm-dist">
-                <span>实际距离</span>
+                <span>{{ t('实际距离', 'Actual Distance') }}</span>
                 <b :class="dist == null ? '' : inRange ? 'ok' : 'bad'">{{ dist == null ? '—' : dist.toFixed(1) }} m</b>
               </div>
               <div class="rm-formula mono">d = 2R·arcsin(√(sin²(Δφ/2) + cosφ₁·cosφ₂·sin²(Δλ/2)))</div>
-              <div class="rm-remark">R = 6 371 km ｜ φ=纬度 λ=经度</div>
+              <div class="rm-remark">R = 6 371 km ｜ φ={{ t('纬度', 'lat') }} λ={{ t('经度', 'lng') }}</div>
             </div>
           </div>
           <div class="verdict" :class="verdictClass">
@@ -74,46 +74,46 @@
         </div>
 
         <div class="ci-card">
-          <div class="ci-step"><i>3</i>现场照片（调用相机 / 相册）</div>
+          <div class="ci-step"><i>3</i>{{ t('现场照片（调用相机 / 相册）', 'On-site Photo (Camera / Album)') }}</div>
           <div class="cam-zone">
             <label class="cam-btn" :class="{ has: !!photo }">
               <input type="file" accept="image/*" capture="environment" class="cam-input" @change="onPhoto" />
               <template v-if="photo">
-                <img :src="photo" class="cam-preview" alt="现场照片" />
-                <span class="cam-overlay">点击更换照片</span>
+                <img :src="photo" class="cam-preview" :alt="t('现场照片', 'On-site Photo')" />
+                <span class="cam-overlay">{{ t('点击更换照片', 'Tap to replace') }}</span>
               </template>
               <template v-else>
                 <div class="cam-plus">+</div>
-                <div class="cam-tip">拍摄核查点现场实况照片</div>
-                <div class="cam-tip2">照片与 GPS 坐标提交至后端核查打卡接口</div>
+                <div class="cam-tip">{{ t('拍摄核查点现场实况照片', 'Take a photo of the checkpoint') }}</div>
+                <div class="cam-tip2">{{ t('照片与 GPS 坐标提交至后端核查打卡接口', 'Photo + GPS submitted to backend check-in API') }}</div>
               </template>
             </label>
           </div>
         </div>
 
         <div class="ci-submit">
-          <el-button type="primary" size="large" round class="ci-submit-btn" :loading="submitting" :disabled="!photoBase64 || locState !== 'ok' || taskEnded" @click="submit">提交打卡记录</el-button>
+          <el-button type="primary" size="large" round class="ci-submit-btn" :loading="submitting" :disabled="!photoBase64 || locState !== 'ok' || taskEnded" @click="submit">{{ t('提交打卡记录', 'Submit Check-in') }}</el-button>
           <div class="ci-submit-hint">{{ submitHint }}</div>
         </div>
       </template>
 
-      <el-dialog v-model="doneVisible" title="打卡回执" width="92%" class="ci-dialog" :show-close="false">
+      <el-dialog v-model="doneVisible" :title="t('打卡回执', 'Check-in Receipt')" width="92%" class="ci-dialog" :show-close="false">
         <div class="receipt">
-          <div class="rc-title">{{ doneResult?.pass ? '打卡成功 · 在场有效' : '打卡已记录 · 状态异常' }}</div>
+          <div class="rc-title">{{ doneResult?.pass ? t('打卡成功 · 在场有效', 'Check-in OK · On-site Valid') : t('打卡已记录 · 状态异常', 'Check-in Recorded · Abnormal') }}</div>
           <div class="rc-grid">
-            <span>任务编号</span><b class="mono">{{ task?.taskNo }}</b>
-            <span>打卡状态</span><b :class="doneResult?.pass ? 'rc-ok' : 'rc-bad'">{{ checkinStatusText }}</b>
-            <span>坐标快照</span><b class="mono">{{ loc ? loc.lat.toFixed(6) + ', ' + loc.lng.toFixed(6) : '—' }}</b>
-            <span>打卡时间</span><b class="mono">{{ doneTime }}</b>
-            <span>后端记录号</span><b class="mono">{{ doneResult?.id ?? '—' }}</b>
-            <span>后端距离</span><b class="mono">{{ doneResult?.distanceM ?? '—' }} m</b>
+            <span>{{ t('任务编号', 'Task No.') }}</span><b class="mono">{{ task?.taskNo }}</b>
+            <span>{{ t('打卡状态', 'Check-in Status') }}</span><b :class="doneResult?.pass ? 'rc-ok' : 'rc-bad'">{{ checkinStatusText }}</b>
+            <span>{{ t('坐标快照', 'Coord Snapshot') }}</span><b class="mono">{{ loc ? loc.lat.toFixed(6) + ', ' + loc.lng.toFixed(6) : '—' }}</b>
+            <span>{{ t('打卡时间', 'Check-in Time') }}</span><b class="mono">{{ doneTime }}</b>
+            <span>{{ t('后端记录号', 'Backend Record No.') }}</span><b class="mono">{{ doneResult?.id ?? '—' }}</b>
+            <span>{{ t('后端距离', 'Backend Distance') }}</span><b class="mono">{{ doneResult?.distanceM ?? '—' }} m</b>
           </div>
         </div>
-        <template #footer><el-button type="primary" round style="width:100%" @click="doneVisible = false">完成</el-button></template>
+        <template #footer><el-button type="primary" round style="width:100%" @click="doneVisible = false">{{ t('完成', 'Done') }}</el-button></template>
       </el-dialog>
     </div>
 
-    <div class="ci-foot">黔能碳溯 · 核查执法 H5 · 定位数据仅用于任务核验</div>
+    <div class="ci-foot">{{ t('黔能碳溯 · 核查执法 H5 · 定位数据仅用于任务核验', 'Qian-Neng Carbon Trace · Enforcement H5 · Location data only for task verification') }}</div>
   </div>
 </template>
 
@@ -122,6 +122,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface Task {
   id?: number
@@ -150,7 +151,7 @@ const submitting = ref(false)
 const doneVisible = ref(false)
 const doneResult = ref<CheckinResult | null>(null)
 
-const locStateText = computed(() => ({ none: '尚未定位', ok: 'GPS 定位成功', denied: '定位失败，请检查位置权限' }[locState.value]))
+const locStateText = computed(() => ({ none: t('尚未定位', 'Not located'), ok: t('GPS 定位成功', 'GPS Located'), denied: t('定位失败，请检查位置权限', 'Location denied, check permissions') }[locState.value]))
 const rpx = computed(() => 92 / Math.max(task.value?.radius ?? 1, 1))
 const ux = computed(() => loc.value && task.value ? 140 + ((loc.value.lng - task.value.lng) * 111320 * Math.cos(task.value.lat * Math.PI / 180) * rpx.value) : 140)
 const uy = computed(() => loc.value && task.value ? 106 - ((loc.value.lat - task.value.lat) * 110574 * rpx.value) : 106)
@@ -160,16 +161,16 @@ const dist = computed(() => {
 })
 const inRange = computed(() => locState.value === 'ok' && dist.value != null && dist.value <= (task.value?.radius ?? 0))
 const verdictClass = computed(() => locState.value === 'none' ? 'idle' : locState.value === 'denied' ? 'bad' : inRange.value ? 'ok' : 'bad')
-const verdictTitle = computed(() => locState.value === 'none' ? '尚未定位' : locState.value === 'denied' ? '无法获取真实位置' : inRange.value ? '在场有效 · 可正常打卡' : '超出半径 · 将记录离场异常')
-const taskEnded = computed(() => ['DONE', 'CANCELED', '已完成', '已取消'].includes(task.value?.status ?? ''))
+const verdictTitle = computed(() => locState.value === 'none' ? t('尚未定位', 'Not located') : locState.value === 'denied' ? t('无法获取真实位置', 'Cannot get real location') : inRange.value ? t('在场有效 · 可正常打卡', 'On-site · Ready') : t('超出半径 · 将记录离场异常', 'Out of radius · Off-site will be recorded'))
+const taskEnded = computed(() => ['DONE', 'CANCELED', t('已完成', 'DONE'), t('已取消', 'CANCELED')].includes(task.value?.status ?? ''))
 const submitHint = computed(() => {
-  if (taskEnded.value) return '任务已结束，不能继续打卡'
-  if (locState.value !== 'ok') return '需先完成真实 GPS 定位'
-  if (!photoBase64.value) return '需先拍摄现场照片'
-  return '坐标与照片将提交后端核验'
+  if (taskEnded.value) return t('任务已结束，不能继续打卡', 'Task ended, cannot check-in')
+  if (locState.value !== 'ok') return t('需先完成真实 GPS 定位', 'Need real GPS location first')
+  if (!photoBase64.value) return t('需先拍摄现场照片', 'Need on-site photo first')
+  return t('坐标与照片将提交后端核验', 'Coords + photo will be sent to backend')
 })
 const doneTime = computed(() => doneResult.value?.checkinTime ? String(doneResult.value.checkinTime).slice(0, 19).replace('T', ' ') : '')
-const checkinStatusText = computed(() => ({ VALID: '在场有效', OFFSITE: '离场异常', ABNORMAL: '定位异常' }[doneResult.value?.status ?? ''] ?? doneResult.value?.status ?? '—'))
+const checkinStatusText = computed(() => ({ VALID: t('在场有效', 'On-site Valid'), OFFSITE: t('离场异常', 'Off-site Abnormal'), ABNORMAL: t('定位异常', 'Location Abnormal') }[doneResult.value?.status ?? ''] ?? doneResult.value?.status ?? '—'))
 
 function haversine(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRad = (value: number) => value * Math.PI / 180
@@ -212,7 +213,7 @@ async function loadTask() {
   locState.value = 'none'
   try {
     const raw = String(route.params.taskId || '')
-    if (!raw) throw new Error('缺少任务 ID')
+    if (!raw) throw new Error(t('缺少任务 ID', 'Missing task ID'))
     let row: any = null
     if (/^\d+$/.test(raw)) {
       const res: any = await request.get('/v1/gov/inspection/' + raw)
@@ -223,10 +224,10 @@ async function loadTask() {
       row = records.find((item: any) => String(item.taskNo ?? item.task_no ?? '').toLowerCase() === raw.toLowerCase())
     }
     task.value = mapTask(row)
-    if (!task.value) throw new Error('任务不存在或缺少有效核查点坐标')
+    if (!task.value) throw new Error(t('任务不存在或缺少有效核查点坐标', 'Task not found or missing valid checkpoint coords'))
     locate()
   } catch (e: any) {
-    taskError.value = e?.message || '核查任务加载失败，请稍后重试'
+    taskError.value = e?.message || t('核查任务加载失败，请稍后重试', 'Failed to load task, please try again')
   } finally {
     loading.value = false
   }
@@ -240,7 +241,7 @@ function locate() {
   if (!('geolocation' in navigator)) {
     locating.value = false
     locState.value = 'denied'
-    ElMessage.error('当前设备不支持 Geolocation，无法获取真实定位')
+    ElMessage.error(t('当前设备不支持 Geolocation，无法获取真实定位', 'Device does not support Geolocation'))
     return
   }
   navigator.geolocation.getCurrentPosition(
@@ -250,18 +251,18 @@ function locate() {
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
         locating.value = false
         locState.value = 'denied'
-        ElMessage.error('GPS 返回了无效坐标')
+        ElMessage.error(t('GPS 返回了无效坐标', 'GPS returned invalid coords'))
         return
       }
       loc.value = { lat, lng, accuracy: position.coords.accuracy ?? 0 }
       locState.value = 'ok'
       locating.value = false
-      ElMessage.success('定位成功：' + lat.toFixed(5) + ', ' + lng.toFixed(5))
+      ElMessage.success(t('定位成功：', 'Located: ') + lat.toFixed(5) + ', ' + lng.toFixed(5))
     },
     error => {
       locating.value = false
       locState.value = 'denied'
-      const message = error.code === 1 ? '定位权限被拒绝，请允许访问位置后重试' : error.code === 3 ? '定位超时，请重试' : '暂时无法获取 GPS 位置，请检查设备定位设置'
+      const message = error.code === 1 ? t('定位权限被拒绝，请允许访问位置后重试', 'Location denied, please grant access') : error.code === 3 ? t('定位超时，请重试', 'Location timeout, please retry') : t('暂时无法获取 GPS 位置，请检查设备定位设置', 'Cannot get GPS, check device settings')
       ElMessage.error(message)
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
@@ -272,7 +273,7 @@ function onPhoto(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
   if (!file.type.startsWith('image/')) {
-    ElMessage.error('请选择图片文件')
+    ElMessage.error(t('请选择图片文件', 'Please select an image'))
     return
   }
   const reader = new FileReader()
@@ -280,7 +281,7 @@ function onPhoto(event: Event) {
     photoBase64.value = String(reader.result || '')
     photo.value = photoBase64.value
   }
-  reader.onerror = () => ElMessage.error('照片读取失败，请重试')
+  reader.onerror = () => ElMessage.error(t('照片读取失败，请重试', 'Failed to read photo, please retry'))
   reader.readAsDataURL(file)
 }
 
@@ -296,11 +297,11 @@ async function submit() {
       photo: photoBase64.value,
       deviceInfo: navigator.userAgent
     })
-    if (res?.code !== 0 || !res?.data || (!res.data.id && !res.data.status)) throw new Error(res?.message || '后端未返回有效打卡回执')
+    if (res?.code !== 0 || !res?.data || (!res.data.id && !res.data.status)) throw new Error(res?.message || t('后端未返回有效打卡回执', 'Backend did not return valid receipt'))
     doneResult.value = res.data
     doneVisible.value = true
   } catch (e: any) {
-    ElMessage.error('打卡提交失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('打卡提交失败：', 'Submit failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     submitting.value = false
   }

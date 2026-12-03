@@ -1,132 +1,132 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">终审与发证中心</div>
-      <div class="sub">终审决定与签发结果均由后端返回；接口失败时不生成护照号、防伪令牌或哈希</div>
+      <div class="title">{{ t('终审与发证中心', 'Final Review & Issuance Center') }}</div>
+      <div class="sub">{{ t('终审决定与签发结果均由后端返回；接口失败时不生成护照号、防伪令牌或哈希', 'Final review decisions and issuance results are returned by the backend. When API fails, no passport number, anti-counterfeit token or hash is generated.') }}</div>
     </div>
 
-    <el-alert v-if="pendingError" class="error-alert" title="待终审清单加载失败" type="error" show-icon :closable="false" />
-    <el-alert v-if="issuedError" class="error-alert" title="已签发护照加载失败" type="error" show-icon :closable="false" />
-    <el-alert v-if="certError" class="error-alert" title="CBAM 证书加载失败" type="error" show-icon :closable="false" />
+    <el-alert v-if="pendingError" class="error-alert" :title="t('待终审清单加载失败', 'Failed to load pending review list')" type="error" show-icon :closable="false" />
+    <el-alert v-if="issuedError" class="error-alert" :title="t('已签发护照加载失败', 'Failed to load issued passports')" type="error" show-icon :closable="false" />
+    <el-alert v-if="certError" class="error-alert" :title="t('CBAM 证书加载失败', 'Failed to load CBAM certificates')" type="error" show-icon :closable="false" />
 
     <div class="stat-grid">
-      <StatCard label="待终审申请" :value="pending.length" icon="DocumentChecked" tint="#ff5f56" suffix=" 件" :animated="false" />
-      <StatCard label="今日已签发" :value="todayIssued" icon="Medal" tint="#00b581" suffix=" 本" extra="按后端签发时间统计" :animated="false" />
-      <StatCard v-if="maxChainSeq !== null" label="当前列表最大存证区块" :value="maxChainSeq ?? 0" icon="Link" tint="#00d1ff" extra="来自已签发记录" :animated="false" />
-      <StatCard label="累计签发护照" :value="issuedList.length" icon="Stamp" tint="#ffb020" suffix=" 本" extra="当前签发接口返回值" :animated="false" />
+      <StatCard :label="t('待终审申请', 'Pending Review Applications')" :value="pending.length" icon="DocumentChecked" tint="#ff5f56" :suffix="t(' 件', ' items')" :animated="false" />
+      <StatCard :label="t('今日已签发', 'Issued Today')" :value="todayIssued" icon="Medal" tint="#00b581" :suffix="t(' 本', ' passports')" :extra="t('按后端签发时间统计', 'Counted by backend issue time')" :animated="false" />
+      <StatCard v-if="maxChainSeq !== null" :label="t('当前列表最大存证区块', 'Max BlockSeq in Current List')" :value="maxChainSeq ?? 0" icon="Link" tint="#00d1ff" :extra="t('来自已签发记录', 'From issued records')" :animated="false" />
+      <StatCard :label="t('累计签发护照', 'Total Passports Issued')" :value="issuedList.length" icon="Stamp" tint="#ffb020" :suffix="t(' 本', ' passports')" :extra="t('当前签发接口返回值', 'Current issuance API return')" :animated="false" />
     </div>
 
     <div class="page-card">
       <el-tabs v-model="tab">
-        <el-tab-pane label="待终审清单" name="pending">
-          <el-table :data="pending" size="small" v-loading="loading" empty-text="暂无待终审申请">
-            <el-table-column prop="applicationNo" label="申请单号" width="160">
+        <el-tab-pane :label="t('待终审清单', 'Pending Review List')" name="pending">
+          <el-table :data="pending" size="small" v-loading="loading" :empty-text="t('暂无待终审申请', 'No pending review applications')">
+            <el-table-column prop="applicationNo" :label="t('申请单号', 'Application No.')" width="160">
               <template #default="{ row }"><b class="mono">{{ row.applicationNo }}</b></template>
             </el-table-column>
-            <el-table-column prop="entName" label="申请企业" min-width="180" />
-            <el-table-column prop="productName" label="产品 / 声明单位" min-width="140" />
-            <el-table-column prop="period" label="核算期" width="110" />
-            <el-table-column label="碳足迹" width="130">
+            <el-table-column prop="entName" :label="t('申请企业', 'Applicant Enterprise')" min-width="180" />
+            <el-table-column prop="productName" :label="t('产品 / 声明单位', 'Product / Declared Unit')" min-width="140" />
+            <el-table-column prop="period" :label="t('核算期', 'Accounting Period')" width="110" />
+            <el-table-column :label="t('碳足迹', 'Carbon Footprint')" width="130">
               <template #default="{ row }"><b class="green">{{ row.totalCo2e || '—' }}</b><span class="dim"> tCO2e</span></template>
             </el-table-column>
-            <el-table-column label="复核结论" width="110">
+            <el-table-column :label="t('复核结论', 'Verifier Conclusion')" width="110">
               <template #default="{ row }">
                 <el-tag :type="row.agencyConclusion === 'PASSED' ? 'success' : row.agencyConclusion === 'REJECTED' ? 'danger' : 'info'" size="small" round>
-                  {{ row.agencyConclusion === 'PASSED' ? '复核通过' : row.agencyConclusion === 'REJECTED' ? '复核退回' : '暂无结论' }}
+                  {{ row.agencyConclusion === 'PASSED' ? t('复核通过', 'Verified Passed') : row.agencyConclusion === 'REJECTED' ? t('复核退回', 'Verified Returned') : t('暂无结论', 'No Conclusion Yet') }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="终审操作" width="220" fixed="right">
+            <el-table-column :label="t('终审操作', 'Final Review Action')" width="220" fixed="right">
               <template #default="{ row }">
-                <el-button link type="success" size="small" @click="openDecide(row, true)">通过并签发</el-button>
-                <el-button link type="danger" size="small" @click="openDecide(row, false)">驳回</el-button>
+                <el-button link type="success" size="small" @click="openDecide(row, true)">{{ t('通过并签发', 'Approve & Issue') }}</el-button>
+                <el-button link type="danger" size="small" @click="openDecide(row, false)">{{ t('驳回', 'Reject') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
           <div class="note-row">
             <el-icon><InfoFilled /></el-icon>
-            <span>签发编号、防伪令牌与哈希链信息仅展示后端 /api/v1/national/issuance/decide 的真实返回结果。</span>
+            <span>{{ t('签发编号、防伪令牌与哈希链信息仅展示后端 /api/v1/national/issuance/decide 的真实返回结果。', 'Issuance No., anti-counterfeit token and hash chain info only show the real response from /api/v1/national/issuance/decide.') }}</span>
           </div>
         </el-tab-pane>
 
-        <el-tab-pane label="已签发护照" name="issued">
-          <el-table :data="issuedList" size="small" v-loading="loading" empty-text="暂无已签发护照">
-            <el-table-column prop="applicationNo" label="申请单号" width="160">
+        <el-tab-pane :label="t('已签发护照', 'Issued Passports')" name="issued">
+          <el-table :data="issuedList" size="small" v-loading="loading" :empty-text="t('暂无已签发护照', 'No issued passports')">
+            <el-table-column prop="applicationNo" :label="t('申请单号', 'Application No.')" width="160">
               <template #default="{ row }"><b class="mono">{{ row.applicationNo }}</b></template>
             </el-table-column>
-            <el-table-column prop="passportNo" label="护照编号" width="170">
+            <el-table-column prop="passportNo" :label="t('护照编号', 'Passport No.')" width="170">
               <template #default="{ row }"><el-tag type="success" size="small" effect="plain" round>{{ row.passportNo || '—' }}</el-tag></template>
             </el-table-column>
-            <el-table-column prop="entName" label="持证企业" min-width="180" />
-            <el-table-column prop="productName" label="产品" min-width="130" />
-            <el-table-column label="存证区块" width="120">
+            <el-table-column prop="entName" :label="t('持证企业', 'Holder Enterprise')" min-width="180" />
+            <el-table-column prop="productName" :label="t('产品', 'Product')" min-width="130" />
+            <el-table-column :label="t('存证区块', 'Blockchain Seq')" width="120">
               <template #default="{ row }"><span class="mono">{{ row.chainSeq == null ? '—' : '#' + row.chainSeq }}</span></template>
             </el-table-column>
-            <el-table-column label="签发时间" width="160"><template #default="{ row }">{{ fmt(row.issueTime) }}</template></el-table-column>
-            <el-table-column label="验真" width="110" fixed="right">
+            <el-table-column :label="t('签发时间', 'Issue Time')" width="160"><template #default="{ row }">{{ fmt(row.issueTime) }}</template></el-table-column>
+            <el-table-column :label="t('验真', 'Verify')" width="110" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" :disabled="!row.verifyToken" @click="openVerify(row.verifyToken)">扫码验真</el-button>
+                <el-button link type="primary" size="small" :disabled="!row.verifyToken" @click="openVerify(row.verifyToken)">{{ t('扫码验真', 'Scan to Verify') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
 
-        <el-tab-pane label="CBAM 证书" name="cbamCert">
+        <el-tab-pane label="CBAM Certificates" name="cbamCert">
           <div class="cert-toolbar">
-            <span class="note-row plain">流程：登记核查报告 → 签发证书（自动渲染文件并上链）→ 下载 / 公开验真。验真码仅在签发时与证书文件中可见。</span>
+            <span class="note-row plain">{{ t('流程：登记核查报告 → 签发证书（自动渲染文件并上链）→ 下载 / 公开验真。验真码仅在签发时与证书文件中可见。', 'Process: register verifier report → issue certificate (auto-render file & chain upload) → download / public verification. Verify code only visible at issuance and in the certificate file.') }}</span>
             <div class="cert-actions">
-              <el-button size="small" type="primary" plain @click="openReport">登记核查报告</el-button>
-              <el-button size="small" :loading="certLoading || cbamPendingLoading" @click="reloadCbam">刷新</el-button>
+              <el-button size="small" type="primary" plain @click="openReport">{{ t('登记核查报告', 'Register Verifier Report') }}</el-button>
+              <el-button size="small" :loading="certLoading || cbamPendingLoading" @click="reloadCbam">{{ t('刷新', 'Refresh') }}</el-button>
             </div>
           </div>
 
-          <div class="sub-title">待签发核查报告（{{ pendingReports.length }}）</div>
-          <el-table :data="pendingReports" size="small" v-loading="cbamPendingLoading" empty-text="暂无待签发报告，请先登记核查报告">
-            <el-table-column prop="report_no" label="报告编号" width="170">
+          <div class="sub-title">{{ t('待签发核查报告', 'Pending Verifier Reports') }}（{{ pendingReports.length }}）</div>
+          <el-table :data="pendingReports" size="small" v-loading="cbamPendingLoading" :empty-text="t('暂无待签发报告，请先登记核查报告', 'No pending reports. Please register a verifier report first')">
+            <el-table-column prop="report_no" :label="t('报告编号', 'Report No.')" width="170">
               <template #default="{ row }"><b class="mono">{{ row.report_no }}</b></template>
             </el-table-column>
-            <el-table-column prop="org_name" label="企业" min-width="160" />
-            <el-table-column prop="period_year" label="年度" width="80" />
-            <el-table-column label="核查排放(kg)" width="130">
+            <el-table-column prop="org_name" :label="t('企业', 'Enterprise')" min-width="160" />
+            <el-table-column prop="period_year" :label="t('年度', 'Year')" width="80" />
+            <el-table-column :label="t('核查排放(kg)', 'Verified Emissions (kg)')" width="130">
               <template #default="{ row }">{{ Number(row.verified_co2e || 0).toLocaleString() }}</template>
             </el-table-column>
-            <el-table-column label="应购量(t)" width="110">
+            <el-table-column :label="t('应购量(t)', 'Required Purchase (t)')" width="110">
               <template #default="{ row }"><b class="green">{{ fmtVolume(row.purchased_co2e) }}</b></template>
             </el-table-column>
             <el-table-column prop="eua_price_eur" label="EUA(€/t)" width="100" />
-            <el-table-column label="操作" width="110" fixed="right">
+            <el-table-column :label="t('操作', 'Actions')" width="110" fixed="right">
               <template #default="{ row }">
-                <el-button link type="success" size="small" @click="openIssue(row)">签发证书</el-button>
+                <el-button link type="success" size="small" @click="openIssue(row)">{{ t('签发证书', 'Issue Certificate') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
 
-          <div class="sub-title">已签发证书（{{ certs.length }}）</div>
-          <el-table :data="certs" size="small" v-loading="certLoading" empty-text="暂无 CBAM 证书">
-            <el-table-column prop="cert_no" label="证书编号" width="200">
+          <div class="sub-title">{{ t('已签发证书', 'Issued Certificates') }}（{{ certs.length }}）</div>
+          <el-table :data="certs" size="small" v-loading="certLoading" :empty-text="t('暂无 CBAM 证书', 'No CBAM certificates')">
+            <el-table-column prop="cert_no" :label="t('证书编号', 'Certificate No.')" width="200">
               <template #default="{ row }"><b class="mono">{{ row.cert_no }}</b></template>
             </el-table-column>
-            <el-table-column prop="org_name" label="履约企业" min-width="170" />
-            <el-table-column prop="period_year" label="覆盖年度" width="90" />
-            <el-table-column label="产品 / CN 编码" min-width="150">
+            <el-table-column prop="org_name" :label="t('履约企业', 'Compliant Enterprise')" min-width="170" />
+            <el-table-column prop="period_year" :label="t('覆盖年度', 'Covered Year')" width="90" />
+            <el-table-column :label="t('产品 / CN 编码', 'Product / CN Code')" min-width="150">
               <template #default="{ row }">{{ row.product_name || '—' }}<span class="dim mono">{{ row.cn_code ? ' · ' + row.cn_code : '' }}</span></template>
             </el-table-column>
-            <el-table-column label="可抵销量" width="110">
+            <el-table-column :label="t('可抵销量', 'Deductible Volume')" width="110">
               <template #default="{ row }"><b class="green">{{ fmtVolume(row.volume_co2e) }}</b><span class="dim"> tCO₂e</span></template>
             </el-table-column>
-            <el-table-column label="状态" width="90">
+            <el-table-column :label="t('状态', 'Status')" width="90">
               <template #default="{ row }">
                 <el-tag :type="row.status === 'ISSUED' ? 'success' : row.status === 'REVOKED' ? 'danger' : 'info'" size="small" round>
                   {{ certStatusText(row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="签发时间" width="160"><template #default="{ row }">{{ fmt(row.issue_time) }}</template></el-table-column>
-            <el-table-column label="操作" width="220" fixed="right">
+            <el-table-column :label="t('签发时间', 'Issue Time')" width="160"><template #default="{ row }">{{ fmt(row.issue_time) }}</template></el-table-column>
+            <el-table-column :label="t('操作', 'Actions')" width="220" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" size="small" :loading="downloadingId === row.id" @click="downloadCert(row)">下载证书</el-button>
-                <el-button link type="primary" size="small" @click="openCertVerify(row)">验真页</el-button>
-                <el-button v-if="row.status === 'ISSUED'" link type="danger" size="small" @click="openRevoke(row)">吊销</el-button>
+                <el-button link type="primary" size="small" :loading="downloadingId === row.id" @click="downloadCert(row)">{{ t('下载证书', 'Download') }}</el-button>
+                <el-button link type="primary" size="small" @click="openCertVerify(row)">{{ t('验真页', 'Verify Page') }}</el-button>
+                <el-button v-if="row.status === 'ISSUED'" link type="danger" size="small" @click="openRevoke(row)">{{ t('吊销', 'Revoke') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -135,131 +135,131 @@
     </div>
 
     <!-- 登记核查报告 -->
-    <el-dialog v-model="reportVisible" title="登记 CBAM 核查报告（国家端演示）" width="560px">
+    <el-dialog v-model="reportVisible" :title="t('登记 CBAM 核查报告（国家端演示）', 'Register CBAM Verifier Report (National Demo)')" width="560px">
       <el-form label-width="130px" label-position="left">
-        <el-form-item label="企业">
-          <el-select v-model="reportForm.orgId" filterable placeholder="选择企业" style="width: 100%">
+        <el-form-item :label="t('企业', 'Enterprise')">
+          <el-select v-model="reportForm.orgId" filterable :placeholder="t('选择企业', 'Select Enterprise')" style="width: 100%">
             <el-option v-for="o in orgs" :key="o.id" :label="`${o.name}（${o.city || '—'}）`" :value="o.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="覆盖年度"><el-input-number v-model="reportForm.periodYear" :min="2024" :max="2040" /></el-form-item>
-        <el-form-item label="核查排放(kg)"><el-input-number v-model="reportForm.verifiedCo2e" :min="0" :step="1000" style="width: 90%" /></el-form-item>
-        <el-form-item label="行业基准(kg)"><el-input-number v-model="reportForm.benchmarkCo2e" :min="0" :step="1000" style="width: 90%" /></el-form-item>
-        <el-form-item label="免费配额比例"><el-input-number v-model="reportForm.freeQuotaPct" :min="0" :max="1" :step="0.005" :precision="3" /></el-form-item>
+        <el-form-item :label="t('覆盖年度', 'Covered Year')"><el-input-number v-model="reportForm.periodYear" :min="2024" :max="2040" /></el-form-item>
+        <el-form-item :label="t('核查排放(kg)', 'Verified Emissions (kg)')"><el-input-number v-model="reportForm.verifiedCo2e" :min="0" :step="1000" style="width: 90%" /></el-form-item>
+        <el-form-item :label="t('行业基准(kg)', 'Industry Benchmark (kg)')"><el-input-number v-model="reportForm.benchmarkCo2e" :min="0" :step="1000" style="width: 90%" /></el-form-item>
+        <el-form-item :label="t('免费配额比例', 'Free Quota Ratio')"><el-input-number v-model="reportForm.freeQuotaPct" :min="0" :max="1" :step="0.005" :precision="3" /></el-form-item>
         <el-form-item label="EUA(€/t)"><el-input-number v-model="reportForm.euaPriceEur" :min="0" :step="1" :precision="2" /></el-form-item>
-        <el-form-item label="产品名称"><el-input v-model="reportForm.productName" placeholder="如：钢坯/粗钢" /></el-form-item>
-        <el-form-item label="CN 编码"><el-input v-model="reportForm.cnCode" placeholder="如：7206900000" /></el-form-item>
+        <el-form-item :label="t('产品名称', 'Product Name')"><el-input v-model="reportForm.productName" :placeholder="t('如：钢坯/粗钢', 'e.g.: Billet / Crude Steel')" /></el-form-item>
+        <el-form-item label="CN 编码"><el-input v-model="reportForm.cnCode" :placeholder="t('如：7206900000', 'e.g.: 7206900000')" /></el-form-item>
       </el-form>
-      <div class="issue-tip"><el-icon><InfoFilled /></el-icon><span>应购量 = max(核查排放 − 行业基准, 0) × (1 − 免费配额比例)，登记后进入待签发列表。</span></div>
+      <div class="issue-tip"><el-icon><InfoFilled /></el-icon><span>{{ t('应购量 = max(核查排放 − 行业基准, 0) × (1 − 免费配额比例)，登记后进入待签发列表。', 'Required purchase = max(verified emissions − industry benchmark, 0) × (1 − free quota ratio). After registration it enters the pending issuance list.') }}</span></div>
       <template #footer>
-        <el-button @click="reportVisible = false">取消</el-button>
-        <el-button type="primary" :loading="reportSubmitting" @click="submitReport">登记</el-button>
+        <el-button @click="reportVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="reportSubmitting" @click="submitReport">{{ t('登记', 'Register') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 签发证书 -->
-    <el-dialog v-model="issueVisible" title="签发 CBAM 应购证书" width="520px">
+    <el-dialog v-model="issueVisible" :title="t('签发 CBAM 应购证书', 'Issue CBAM Purchase Certificate')" width="520px">
       <el-descriptions :column="2" border size="small" v-if="issueRow">
-        <el-descriptions-item label="报告编号">{{ issueRow.report_no }}</el-descriptions-item>
-        <el-descriptions-item label="企业">{{ issueRow.org_name }}</el-descriptions-item>
-        <el-descriptions-item label="年度">{{ issueRow.period_year }}</el-descriptions-item>
-        <el-descriptions-item label="应购量">{{ fmtVolume(issueRow.purchased_co2e) }} t</el-descriptions-item>
+        <el-descriptions-item :label="t('报告编号', 'Report No.')">{{ issueRow.report_no }}</el-descriptions-item>
+        <el-descriptions-item :label="t('企业', 'Enterprise')">{{ issueRow.org_name }}</el-descriptions-item>
+        <el-descriptions-item :label="t('年度', 'Year')">{{ issueRow.period_year }}</el-descriptions-item>
+        <el-descriptions-item :label="t('应购量', 'Required Purchase')">{{ fmtVolume(issueRow.purchased_co2e) }} t</el-descriptions-item>
       </el-descriptions>
       <el-form label-width="90px" label-position="left" class="mt12">
-        <el-form-item label="产品名称"><el-input v-model="issueForm.productName" placeholder="证书上展示的产品名" /></el-form-item>
-        <el-form-item label="CN 编码"><el-input v-model="issueForm.cnCode" placeholder="海关 CN 编码（可选）" /></el-form-item>
+        <el-form-item :label="t('产品名称', 'Product Name')"><el-input v-model="issueForm.productName" :placeholder="t('证书上展示的产品名', 'Product name shown on certificate')" /></el-form-item>
+        <el-form-item label="CN 编码"><el-input v-model="issueForm.cnCode" :placeholder="t('海关 CN 编码（可选）', 'Customs CN code (optional)')" /></el-form-item>
       </el-form>
       <div class="issue-tip">
         <el-icon><Medal /></el-icon>
-        <span>签发后自动生成证书编号、6 位验真码与 verify_hash，渲染证书文件并写入哈希链。</span>
+        <span>{{ t('签发后自动生成证书编号、6 位验真码与 verify_hash，渲染证书文件并写入哈希链。', 'After issuance, auto-generate certificate No., 6-digit verify code and verify_hash, render certificate file and write to hash chain.') }}</span>
       </div>
       <template #footer>
-        <el-button @click="issueVisible = false">取消</el-button>
-        <el-button type="primary" :loading="issueSubmitting" @click="submitIssue">确认签发</el-button>
+        <el-button @click="issueVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="issueSubmitting" @click="submitIssue">{{ t('确认签发', 'Confirm Issuance') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 吊销证书 -->
-    <el-dialog v-model="revokeVisible" title="吊销 CBAM 证书" width="480px">
+    <el-dialog v-model="revokeVisible" :title="t('吊销 CBAM 证书', 'Revoke CBAM Certificate')" width="480px">
       <el-descriptions :column="1" border size="small" v-if="revokeRow">
-        <el-descriptions-item label="证书编号">{{ revokeRow.cert_no }}</el-descriptions-item>
-        <el-descriptions-item label="企业">{{ revokeRow.org_name }}</el-descriptions-item>
+        <el-descriptions-item :label="t('证书编号', 'Certificate No.')">{{ revokeRow.cert_no }}</el-descriptions-item>
+        <el-descriptions-item :label="t('企业', 'Enterprise')">{{ revokeRow.org_name }}</el-descriptions-item>
       </el-descriptions>
-      <el-input v-model="revokeReason" type="textarea" :rows="3" class="mt12" placeholder="请填写吊销原因（将随证书状态留痕）" />
+      <el-input v-model="revokeReason" type="textarea" :rows="3" class="mt12" :placeholder="t('请填写吊销原因（将随证书状态留痕）', 'Please fill in revocation reason (will be recorded with certificate status)')" />
       <template #footer>
-        <el-button @click="revokeVisible = false">取消</el-button>
-        <el-button type="danger" :loading="revokeSubmitting" @click="submitRevoke">确认吊销</el-button>
+        <el-button @click="revokeVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="danger" :loading="revokeSubmitting" @click="submitRevoke">{{ t('确认吊销', 'Confirm Revoke') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 终审决定 -->
-    <el-dialog v-model="decideVisible" :title="decideApprove ? '终审通过与签发确认' : '终审驳回'" width="560px">
+    <el-dialog v-model="decideVisible" :title="decideApprove ? t('终审通过与签发确认', 'Final Approve & Issue Confirmation') : t('终审驳回', 'Final Reject')" width="560px">
       <el-descriptions :column="2" border size="small" v-if="current">
-        <el-descriptions-item label="申请单号">{{ current.applicationNo }}</el-descriptions-item>
-        <el-descriptions-item label="核算期">{{ current.period || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="申请企业" :span="2">{{ current.entName }}</el-descriptions-item>
-        <el-descriptions-item label="产品">{{ current.productName }}</el-descriptions-item>
-        <el-descriptions-item label="碳足迹">{{ current.totalCo2e || '—' }} tCO2e</el-descriptions-item>
+        <el-descriptions-item :label="t('申请单号', 'Application No.')">{{ current.applicationNo }}</el-descriptions-item>
+        <el-descriptions-item :label="t('核算期', 'Accounting Period')">{{ current.period || '—' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('申请企业', 'Applicant Enterprise')" :span="2">{{ current.entName }}</el-descriptions-item>
+        <el-descriptions-item :label="t('产品', 'Product')">{{ current.productName }}</el-descriptions-item>
+        <el-descriptions-item :label="t('碳足迹', 'Carbon Footprint')">{{ current.totalCo2e || '—' }} tCO2e</el-descriptions-item>
       </el-descriptions>
       <div v-if="!decideApprove" class="reject-box">
-        <el-input v-model="rejectReason" type="textarea" :rows="3" placeholder="请填写驳回原因（将退回核查机构并同步企业）" />
+        <el-input v-model="rejectReason" type="textarea" :rows="3" :placeholder="t('请填写驳回原因（将退回核查机构并同步企业）', 'Please fill in rejection reason (will return to verifier and notify enterprise)')" />
       </div>
       <div v-else class="issue-tip">
         <el-icon><Medal /></el-icon>
-        <span>确认后由后端完成护照编号生成、哈希链存证、防伪令牌与签发记录保存。</span>
+        <span>{{ t('确认后由后端完成护照编号生成、哈希链存证、防伪令牌与签发记录保存。', 'After confirmation, the backend will generate passport No., hash chain notarization, anti-counterfeit token and save issuance record.') }}</span>
       </div>
       <template #footer>
-        <el-button @click="decideVisible = false">取消</el-button>
+        <el-button @click="decideVisible = false">{{ t('取消', 'Cancel') }}</el-button>
         <el-button :type="decideApprove ? 'primary' : 'danger'" :loading="deciding" @click="doDecide">
-          {{ decideApprove ? '确认签发' : '确认驳回' }}
+          {{ decideApprove ? t('确认签发', 'Confirm Issue') : t('确认驳回', 'Confirm Reject') }}
         </el-button>
       </template>
     </el-dialog>
 
     <!-- 护照预览：仅使用后端签发响应 -->
-    <el-dialog v-model="ppVisible" width="820px" class="pp-dialog" title="碳足迹护照 · 已签发">
+    <el-dialog v-model="ppVisible" width="820px" class="pp-dialog" :title="t('碳足迹护照 · 已签发', 'Carbon Footprint Passport · Issued')">
       <div class="passport" :key="ppNonce">
         <div class="pp-left">
           <div class="pp-kicker">CARBON FOOTPRINT PASSPORT</div>
-          <div class="pp-title">碳足迹护照</div>
-          <div class="pp-sub">中国国家级终审签发 · 欧盟/国际互认</div>
-          <div class="pp-field"><label>护照编号</label><b>{{ pp.passportNo }}</b></div>
-          <div class="pp-field"><label>持证企业</label><b>{{ pp.entName }}</b></div>
-          <div class="pp-field"><label>产品 / 声明单位</label><b>{{ pp.productName }} · 1t</b></div>
-          <div class="pp-field"><label>签发日期</label><b>{{ fmt(pp.issuedAt) }}</b></div>
-          <div class="pp-field"><label>有效期至</label><b>{{ fmt(pp.validTo) }}</b></div>
-          <div class="pp-field"><label>存证区块</label><b class="big">{{ pp.chainSeq == null ? '—' : '#' + pp.chainSeq }}</b></div>
+          <div class="pp-title">{{ t('碳足迹护照', 'Carbon Footprint Passport') }}</div>
+          <div class="pp-sub">{{ t('中国国家级终审签发 · 欧盟/国际互认', 'Issued by China National Final Review · EU / International Mutual Recognition') }}</div>
+          <div class="pp-field"><label>{{ t('护照编号', 'Passport No.') }}</label><b>{{ pp.passportNo }}</b></div>
+          <div class="pp-field"><label>{{ t('持证企业', 'Holder Enterprise') }}</label><b>{{ pp.entName }}</b></div>
+          <div class="pp-field"><label>{{ t('产品 / 声明单位', 'Product / Declared Unit') }}</label><b>{{ pp.productName }} · 1t</b></div>
+          <div class="pp-field"><label>{{ t('签发日期', 'Issue Date') }}</label><b>{{ fmt(pp.issuedAt) }}</b></div>
+          <div class="pp-field"><label>{{ t('有效期至', 'Valid Until') }}</label><b>{{ fmt(pp.validTo) }}</b></div>
+          <div class="pp-field"><label>{{ t('存证区块', 'Blockchain Seq') }}</label><b class="big">{{ pp.chainSeq == null ? '—' : '#' + pp.chainSeq }}</b></div>
         </div>
         <div class="pp-right">
           <div class="qr-wrap">
             <qrcode-vue :value="verifyUrl" :size="180" level="M" render-as="svg" :margin="1" class="qr-svg" />
-            <div class="qr-tip">扫码验真 · 防伪令牌 {{ shortToken }}</div>
+            <div class="qr-tip">{{ t('扫码验真 · 防伪令牌', 'Scan to Verify · Anti-counterfeit Token') }} {{ shortToken }}</div>
           </div>
           <div class="pp-meta">
-            <div class="pm-row"><span>存证哈希</span><b class="mono">{{ pp.hashValue || '—' }}</b></div>
-            <div class="pm-row"><span>签发信息</span><b>{{ pp.signer || '—' }}</b></div>
+            <div class="pm-row"><span>{{ t('存证哈希', 'Blockchain Hash') }}</span><b class="mono">{{ pp.hashValue || '—' }}</b></div>
+            <div class="pm-row"><span>{{ t('签发信息', 'Issuer') }}</span><b>{{ pp.signer || '—' }}</b></div>
           </div>
           <img src="@/assets/seal/gov-seal.svg" class="pp-seal" alt="" />
         </div>
       </div>
       <template #footer>
-        <el-button @click="ppVisible = false">关闭</el-button>
-        <el-button type="primary" plain :disabled="!pp.verifyToken" @click="openVerify(pp.verifyToken)">打开公开验真页</el-button>
+        <el-button @click="ppVisible = false">{{ t('关闭', 'Close') }}</el-button>
+        <el-button type="primary" plain :disabled="!pp.verifyToken" @click="openVerify(pp.verifyToken)">{{ t('打开公开验真页', 'Open Public Verify Page') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 扫码验真 -->
-    <el-dialog v-model="verifyVisible" title="扫码验真 · 公开验真页" width="440px">
+    <el-dialog v-model="verifyVisible" :title="t('扫码验真 · 公开验真页', 'Scan to Verify · Public Verify Page')" width="440px">
       <div class="verify-box" v-if="verifyToken">
         <qrcode-vue :value="verifyUrlFor" :size="190" level="M" render-as="svg" :margin="1" class="qr-svg" />
-        <div class="verify-line">防伪令牌：<b class="mono">{{ verifyToken }}</b></div>
-        <div class="verify-line dim">验真地址：{{ verifyUrlFor }}</div>
-        <div class="verify-note">使用微信 / 浏览器扫码即可打开公开验真页，核验护照哈希与签发记录。</div>
-        <div v-if="isLocalOrigin" class="verify-note lan-tip">手机需与电脑连接同一 Wi-Fi；若扫码打不开，请配置可访问的公网或局域网地址。</div>
+        <div class="verify-line">{{ t('防伪令牌', 'Anti-counterfeit Token') }}：<b class="mono">{{ verifyToken }}</b></div>
+        <div class="verify-line dim">{{ t('验真地址', 'Verify URL') }}：{{ verifyUrlFor }}</div>
+        <div class="verify-note">{{ t('使用微信 / 浏览器扫码即可打开公开验真页，核验护照哈希与签发记录。', 'Scan with WeChat / browser to open the public verify page and check the passport hash and issuance record.') }}</div>
+        <div v-if="isLocalOrigin" class="verify-note lan-tip">{{ t('手机需与电脑连接同一 Wi-Fi；若扫码打不开，请配置可访问的公网或局域网地址。', 'Phone must be on the same Wi-Fi as the computer. If scanning fails, configure an accessible public or LAN address.') }}</div>
       </div>
       <template #footer>
-        <el-button @click="verifyVisible = false">关闭</el-button>
-        <el-button type="primary" :disabled="!verifyToken" @click="goPublicVerify">打开公开验真页</el-button>
+        <el-button @click="verifyVisible = false">{{ t('关闭', 'Close') }}</el-button>
+        <el-button type="primary" :disabled="!verifyToken" @click="goPublicVerify">{{ t('打开公开验真页', 'Open Public Verify Page') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -274,6 +274,7 @@ import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
 import { downloadFileById } from '@/utils/file'
 import { isLocalOrigin, publicOrigin } from '@/utils/publicUrl'
+import { t } from '@/utils/i18n'
 
 interface Row {
   id?: number
@@ -477,7 +478,7 @@ function openDecide(row: Row, approve: boolean) {
 async function doDecide() {
   if (!current.value) return
   if (!decideApprove.value && !rejectReason.value.trim()) {
-    ElMessage.warning('请填写驳回原因')
+    ElMessage.warning(t('请填写驳回原因', 'Please fill in rejection reason'))
     return
   }
 
@@ -496,11 +497,11 @@ async function doDecide() {
       intensity: String(application.intensity),
       rejectReason: approve ? undefined : reason
     }))
-    if (!data) throw new Error('终审接口未返回结果')
+    if (!data) throw new Error(t('终审接口未返回结果', 'Final review API returned no result'))
 
     if (approve) {
       if (data.status !== 'APPROVED' || !data.passportNo || !data.verifyToken) {
-        throw new Error('后端未返回完整签发结果')
+        throw new Error(t('后端未返回完整签发结果', 'Backend did not return complete issuance result'))
       }
       Object.assign(pp, {
         passportNo: data.passportNo,
@@ -516,16 +517,16 @@ async function doDecide() {
       decideVisible.value = false
       ppNonce.value += 1
       ppVisible.value = true
-      ElMessage.success('国家终审通过，后端已签发护照并写入哈希链存证')
+      ElMessage.success(t('国家终审通过，后端已签发护照并写入哈希链存证', 'National final review approved. Backend has issued passport and written to hash chain.'))
     } else {
-      if (data.status !== 'REJECTED') throw new Error('后端未确认驳回结果')
+      if (data.status !== 'REJECTED') throw new Error(t('后端未确认驳回结果', 'Backend did not confirm rejection result'))
       decideVisible.value = false
-      ElMessage.warning('已驳回：' + (data.rejectReason || reason))
+      ElMessage.warning(t('已驳回', 'Rejected') + '：' + (data.rejectReason || reason))
     }
 
     await Promise.all([loadPending(), loadIssued()])
   } catch (error: any) {
-    ElMessage.error('终审操作失败：' + (error?.message || '请稍后重试'))
+    ElMessage.error(t('终审操作失败', 'Final review operation failed') + '：' + (error?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     deciding.value = false
   }
@@ -533,7 +534,7 @@ async function doDecide() {
 
 function openVerify(token?: string | null) {
   if (!token) {
-    ElMessage.info('该记录暂无后端签发的防伪令牌')
+    ElMessage.info(t('该记录暂无后端签发的防伪令牌', 'This record has no anti-counterfeit token issued by backend'))
     return
   }
   verifyToken.value = token
@@ -541,7 +542,8 @@ function openVerify(token?: string | null) {
 }
 
 function certStatusText(status?: string) {
-  return ({ ISSUED: '已签发', REVOKED: '已吊销', PENDING: '待签发', EXPIRED: '已过期' } as Record<string, string>)[status || ''] || status || '—'
+  const map: Record<string, string> = { ISSUED: t('已签发', 'Issued'), REVOKED: t('已吊销', 'Revoked'), PENDING: t('待签发', 'Pending'), EXPIRED: t('已过期', 'Expired') }
+  return map[status || ''] || status || '—'
 }
 
 function fmtVolume(kg?: number | string) {
@@ -554,7 +556,7 @@ async function loadCerts() {
   certError.value = false
   try {
     const data = unwrapData<CertRow[]>(await request.get('/v1/national/cbam/cert/list'))
-    if (!Array.isArray(data)) throw new Error('证书响应格式不正确')
+    if (!Array.isArray(data)) throw new Error(t('证书响应格式不正确', 'Certificate response format is incorrect'))
     certs.value = data
   } catch {
     certs.value = []
@@ -568,7 +570,7 @@ async function loadPendingReports() {
   cbamPendingLoading.value = true
   try {
     const data = unwrapData<PendingReport[]>(await request.get('/v1/national/cbam/cert/pending'))
-    if (!Array.isArray(data)) throw new Error('待签发响应格式不正确')
+    if (!Array.isArray(data)) throw new Error(t('待签发响应格式不正确', 'Pending issuance response format is incorrect'))
     pendingReports.value = data
   } catch {
     pendingReports.value = []
@@ -596,17 +598,17 @@ function openReport() {
 }
 
 async function submitReport() {
-  if (!reportForm.orgId) { ElMessage.warning('请选择企业'); return }
-  if (!reportForm.periodYear) { ElMessage.warning('请填写覆盖年度'); return }
+  if (!reportForm.orgId) { ElMessage.warning(t('请选择企业', 'Please select enterprise')); return }
+  if (!reportForm.periodYear) { ElMessage.warning(t('请填写覆盖年度', 'Please fill in covered year')); return }
   reportSubmitting.value = true
   try {
     const res: any = await request.post('/v1/national/cbam/cert/reports', { ...reportForm })
-    if (res?.code !== 0) throw new Error(res?.message || '登记失败')
-    ElMessage.success(`核查报告 ${res.data?.reportNo || ''} 已登记，可签发证书`)
+    if (res?.code !== 0) throw new Error(res?.message || t('登记失败', 'Registration failed'))
+    ElMessage.success(t('核查报告 {no} 已登记，可签发证书', 'Verifier report {no} registered, can now issue certificate').replace('{no}', res.data?.reportNo || ''))
     reportVisible.value = false
     await loadPendingReports()
   } catch (e: any) {
-    ElMessage.error('登记失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('登记失败', 'Registration failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     reportSubmitting.value = false
   }
@@ -628,12 +630,12 @@ async function submitIssue() {
       productName: issueForm.productName || undefined,
       cnCode: issueForm.cnCode || undefined
     })
-    if (res?.code !== 0) throw new Error(res?.message || '签发失败')
+    if (res?.code !== 0) throw new Error(res?.message || t('签发失败', 'Issuance failed'))
     issueVisible.value = false
-    ElMessage.success(`证书 ${res.data?.certNo} 已签发；验真码 ${res.data?.verifyCode}（仅本次显示，证书文件中可见）`)
+    ElMessage.success(t('证书 {no} 已签发；验真码 {code}（仅本次显示，证书文件中可见）', 'Certificate {no} issued; verify code {code} (shown only this time, visible in certificate file)').replace('{no}', res.data?.certNo).replace('{code}', res.data?.verifyCode))
     await reloadCbam()
   } catch (e: any) {
-    ElMessage.error('签发失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('签发失败', 'Issuance failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     issueSubmitting.value = false
   }
@@ -647,16 +649,16 @@ function openRevoke(row: CertRow) {
 
 async function submitRevoke() {
   if (!revokeRow.value) return
-  if (!revokeReason.value.trim()) { ElMessage.warning('请填写吊销原因'); return }
+  if (!revokeReason.value.trim()) { ElMessage.warning(t('请填写吊销原因', 'Please fill in revocation reason')); return }
   revokeSubmitting.value = true
   try {
     const res: any = await request.post(`/v1/national/cbam/cert/${revokeRow.value.id}/revoke`, { reason: revokeReason.value.trim() })
-    if (res?.code !== 0) throw new Error(res?.message || '吊销失败')
+    if (res?.code !== 0) throw new Error(res?.message || t('吊销失败', 'Revocation failed'))
     revokeVisible.value = false
-    ElMessage.success('证书已吊销')
+    ElMessage.success(t('证书已吊销', 'Certificate revoked'))
     await loadCerts()
   } catch (e: any) {
-    ElMessage.error('吊销失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('吊销失败', 'Revocation failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     revokeSubmitting.value = false
   }
@@ -670,12 +672,12 @@ async function downloadCert(row: CertRow) {
   downloadingId.value = row.id
   try {
     const res: any = await request.post(`/v1/national/cbam/cert/${row.id}/document`)
-    if (res?.code !== 0 || !res.data?.fileId) throw new Error(res?.message || '后端未返回证书文件')
-    await downloadFileById(res.data.fileId, res.data.fileName || row.cert_no + '_CBAM应购证书.html')
-    ElMessage.success('证书文件已下载，可用浏览器「打印 → 另存为 PDF」归档')
+    if (res?.code !== 0 || !res.data?.fileId) throw new Error(res?.message || t('后端未返回证书文件', 'Backend did not return certificate file'))
+    await downloadFileById(res.data.fileId, res.data.fileName || row.cert_no + '_CBAM Certificate.html')
+    ElMessage.success(t('证书文件已下载，可用浏览器「打印 → 另存为 PDF」归档', 'Certificate file downloaded. Use browser "Print → Save as PDF" to archive.'))
     await loadCerts()
   } catch (e: any) {
-    ElMessage.error('证书文件获取失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('证书文件获取失败', 'Failed to get certificate file') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     downloadingId.value = null
   }

@@ -1,130 +1,130 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">注册审批 · 省级初审</div>
-      <div class="sub">企业、第三方核查机构注册申请先由省厅核验资质，通过后报国家终审；省级 / 国家级监管账号不在此办理</div>
+      <div class="title">{{ t('注册审批 · 省级初审', 'Registration Approval · Provincial Review') }}</div>
+      <div class="sub">{{ t('企业、第三方核查机构注册申请先由省厅核验资质，通过后报国家终审；省级 / 国家级监管账号不在此办理', 'Enterprise & verifier registration reviewed here, then sent to national') }}</div>
     </div>
 
     <div class="stat-row">
       <div class="stat-card">
         <div class="sc-num warn">{{ counts.PENDING_PROVINCE }}</div>
-        <div class="sc-label">待省级初审</div>
+        <div class="sc-label">{{ t('待省级初审', 'Pending Provincial Review') }}</div>
       </div>
       <div class="stat-card">
         <div class="sc-num info">{{ counts.PENDING_NATIONAL }}</div>
-        <div class="sc-label">已报国家终审</div>
+        <div class="sc-label">{{ t('已报国家终审', 'Sent to National') }}</div>
       </div>
       <div class="stat-card">
         <div class="sc-num ok">{{ counts.APPROVED }}</div>
-        <div class="sc-label">已通过开通</div>
+        <div class="sc-label">{{ t('已通过开通', 'Approved') }}</div>
       </div>
       <div class="stat-card">
         <div class="sc-num fail">{{ counts.REJECTED }}</div>
-        <div class="sc-label">已驳回</div>
+        <div class="sc-label">{{ t('已驳回', 'Rejected') }}</div>
       </div>
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>注册申请列表</h3>
+        <h3>{{ t('注册申请列表', 'Registration List') }}</h3>
         <el-radio-group v-model="filter" size="small">
-          <el-radio-button value="">全部</el-radio-button>
-          <el-radio-button value="PENDING_PROVINCE">待初审</el-radio-button>
-          <el-radio-button value="PENDING_NATIONAL">已报国家</el-radio-button>
-          <el-radio-button value="APPROVED">已通过</el-radio-button>
-          <el-radio-button value="REJECTED">已驳回</el-radio-button>
+          <el-radio-button value="">{{ t('全部', 'All') }}</el-radio-button>
+          <el-radio-button value="PENDING_PROVINCE">{{ t('待初审', 'Pending') }}</el-radio-button>
+          <el-radio-button value="PENDING_NATIONAL">{{ t('已报国家', 'To National') }}</el-radio-button>
+          <el-radio-button value="APPROVED">{{ t('已通过', 'Approved') }}</el-radio-button>
+          <el-radio-button value="REJECTED">{{ t('已驳回', 'Rejected') }}</el-radio-button>
         </el-radio-group>
-        <el-button size="small" :icon="Refresh" :loading="loading" @click="loadAll">刷新</el-button>
+        <el-button size="small" :icon="Refresh" :loading="loading" @click="loadAll">{{ t('刷新', 'Refresh') }}</el-button>
       </div>
 
       <el-table :data="rows" size="small" v-loading="loading" border>
-        <el-table-column prop="applyNo" label="受理编号" width="170">
+        <el-table-column prop="applyNo" :label="t('受理编号', 'Apply No.')" width="170">
           <template #default="{ row }"><span class="mono">{{ row.applyNo }}</span></template>
         </el-table-column>
-        <el-table-column prop="orgType" label="申请类型" width="110">
+        <el-table-column prop="orgType" :label="t('申请类型', 'Type')" width="110">
           <template #default="{ row }">
             <el-tag size="small" :type="row.orgType === 'AGENCY' ? 'warning' : 'success'" effect="plain">
-              {{ row.orgType === 'AGENCY' ? '核查机构' : '企业' }}
+              {{ row.orgType === 'AGENCY' ? t('核查机构', 'Verifier') : t('企业', 'Enterprise') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="申请机构" min-width="220">
+        <el-table-column :label="t('申请机构', 'Organization')" min-width="220">
           <template #default="{ row }">
             <div class="org-name">{{ row.orgName }}</div>
-            <div class="org-sub">{{ row.orgCode || '未填信用代码' }}</div>
+            <div class="org-sub">{{ row.orgCode || t('未填信用代码', 'No credit code') }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="联系人" width="140">
+        <el-table-column :label="t('联系人', 'Contact')" width="140">
           <template #default="{ row }">
             <div>{{ row.contactName }}</div>
             <div class="org-sub">{{ row.contactPhone }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="username" label="申请账号" width="120" />
-        <el-table-column prop="createTime" label="提交时间" width="150">
+        <el-table-column prop="username" :label="t('申请账号', 'Username')" width="120" />
+        <el-table-column prop="createTime" :label="t('提交时间', 'Submitted At')" width="150">
           <template #default="{ row }">{{ fmt(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column :label="t('状态', 'Status')" width="110">
           <template #default="{ row }">
             <el-tag size="small" :type="$tag('REGISTER_STATUS', row.status)" round>{{ row.statusText || $dict('REGISTER_STATUS', row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="190" fixed="right">
+        <el-table-column :label="t('操作', 'Actions')" width="190" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openDetail(row)">详情</el-button>
+            <el-button link type="primary" size="small" @click="openDetail(row)">{{ t('详情', 'Detail') }}</el-button>
             <template v-if="row.status === 'PENDING_PROVINCE'">
-              <el-button link type="success" size="small" @click="onApprove(row)">通过报国家</el-button>
-              <el-button link type="danger" size="small" @click="onReject(row)">驳回</el-button>
+              <el-button link type="success" size="small" @click="onApprove(row)">{{ t('通过报国家', 'Approve to National') }}</el-button>
+              <el-button link type="danger" size="small" @click="onReject(row)">{{ t('驳回', 'Reject') }}</el-button>
             </template>
           </template>
         </el-table-column>
       </el-table>
       <div class="flow-tip">
         <el-icon><InfoFilled /></el-icon>
-        省级初审通过后申请转入国家级终审队列；终审通过时系统自动创建机构与登录账号，并将各节点写入哈希链存证。
+        {{ t('省级初审通过后申请转入国家级终审队列；终审通过时系统自动创建机构与登录账号，并将各节点写入哈希链存证。', 'After provincial approval, sent to national; national approval creates account and hash chain record.') }}
       </div>
     </div>
 
-    <el-drawer v-model="detailVisible" title="注册申请详情" size="520px">
+    <el-drawer v-model="detailVisible" :title="t('注册申请详情', 'Registration Detail')" size="520px">
       <template v-if="current">
         <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="受理编号"><span class="mono">{{ current.applyNo }}</span></el-descriptions-item>
-          <el-descriptions-item label="申请类型">{{ current.orgType === 'AGENCY' ? '第三方核查机构' : '企业' }}</el-descriptions-item>
-          <el-descriptions-item label="机构全称">{{ current.orgName }}</el-descriptions-item>
-          <el-descriptions-item label="机构简称">{{ current.shortName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="统一社会信用代码">{{ current.orgCode || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="法定代表人">{{ current.legalPerson || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="联系人">{{ current.contactName }} / {{ current.contactPhone }}</el-descriptions-item>
-          <el-descriptions-item label="联系邮箱">{{ current.email || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="所在地区">{{ [current.province, current.city, current.district].filter(Boolean).join(' ') || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="详细地址">{{ current.address || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="行业分类">{{ current.industryType || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="申请账号">{{ current.username }}（{{ current.realName || current.contactName }}）</el-descriptions-item>
-          <el-descriptions-item label="当前状态">
+          <el-descriptions-item :label="t('受理编号', 'Apply No.')"><span class="mono">{{ current.applyNo }}</span></el-descriptions-item>
+          <el-descriptions-item :label="t('申请类型', 'Type')">{{ current.orgType === 'AGENCY' ? t('第三方核查机构', 'Verifier Agency') : t('企业', 'Enterprise') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('机构全称', 'Full Name')">{{ current.orgName }}</el-descriptions-item>
+          <el-descriptions-item :label="t('机构简称', 'Short Name')">{{ current.shortName || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('统一社会信用代码', 'Credit Code')">{{ current.orgCode || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('法定代表人', 'Legal Rep.')">{{ current.legalPerson || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('联系人', 'Contact')">{{ current.contactName }} / {{ current.contactPhone }}</el-descriptions-item>
+          <el-descriptions-item :label="t('联系邮箱', 'Email')">{{ current.email || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('所在地区', 'Region')">{{ [current.province, current.city, current.district].filter(Boolean).join(' ') || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('详细地址', 'Address')">{{ current.address || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('行业分类', 'Industry')">{{ current.industryType || '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('申请账号', 'Username')">{{ current.username }}（{{ current.realName || current.contactName }}）</el-descriptions-item>
+          <el-descriptions-item :label="t('当前状态', 'Current Status')">
             <el-tag size="small" :type="$tag('REGISTER_STATUS', current.status)">{{ current.statusText }}</el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="资质附件">
+          <el-descriptions-item :label="t('资质附件', 'License File')">
             <el-link v-if="current.licenseFileId" type="primary" :underline="false" @click="downloadLicense(current)">
-              下载附件
+              {{ t('下载附件', 'Download') }}
             </el-link>
-            <span v-else class="dim">未上传</span>
+            <span v-else class="dim">{{ t('未上传', 'Not Uploaded') }}</span>
           </el-descriptions-item>
-          <el-descriptions-item label="省级意见">
+          <el-descriptions-item :label="t('省级意见', 'Provincial Comment')">
             <span v-if="current.provinceOpinion">{{ current.provinceOpinion }}</span>
-            <span v-else class="dim">待填写</span>
+            <span v-else class="dim">{{ t('待填写', 'Pending') }}</span>
             <div class="org-sub" v-if="current.provinceByName">{{ current.provinceByName }} · {{ fmt(current.provinceTime) }}</div>
           </el-descriptions-item>
-          <el-descriptions-item label="国家意见">
+          <el-descriptions-item :label="t('国家意见', 'National Comment')">
             <span v-if="current.nationalOpinion">{{ current.nationalOpinion }}</span>
-            <span v-else class="dim">待国家终审</span>
+            <span v-else class="dim">{{ t('待国家终审', 'Pending National') }}</span>
             <div class="org-sub" v-if="current.nationalByName">{{ current.nationalByName }} · {{ fmt(current.nationalTime) }}</div>
           </el-descriptions-item>
-          <el-descriptions-item label="存证区块">#{{ current.hashChainSeq ?? '-' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('存证区块', 'Hash Block')">#{{ current.hashChainSeq ?? '-' }}</el-descriptions-item>
         </el-descriptions>
 
         <div v-if="current.status === 'PENDING_PROVINCE'" class="drawer-actions">
-          <el-button type="success" @click="onApprove(current)">通过并报国家终审</el-button>
-          <el-button type="danger" plain @click="onReject(current)">驳回申请</el-button>
+          <el-button type="success" @click="onApprove(current)">{{ t('通过并报国家终审', 'Approve to National') }}</el-button>
+          <el-button type="danger" plain @click="onReject(current)">{{ t('驳回申请', 'Reject') }}</el-button>
         </div>
       </template>
     </el-drawer>
@@ -137,6 +137,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { InfoFilled, Refresh } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { downloadFileById } from '@/utils/file'
+import { t } from '@/utils/i18n'
 
 interface ApplyRow {
   id: number
@@ -204,19 +205,19 @@ function openDetail(row: ApplyRow) {
 async function downloadLicense(row: ApplyRow) {
   if (!row.licenseFileId) return
   try {
-    await downloadFileById(row.licenseFileId, `资质附件-${row.orgName}`)
+    await downloadFileById(row.licenseFileId, t('资质附件', 'License') + `-${row.orgName}`)
   } catch { /* 拦截器已提示 */ }
 }
 
 async function onApprove(row: ApplyRow) {
   let value = ''
   try {
-    const res = await ElMessageBox.prompt('省级初审意见（随申请报国家终审）', '通过并报国家终审', {
-      confirmButtonText: '通过并上报',
-      cancelButtonText: '取消',
+    const res = await ElMessageBox.prompt(t('省级初审意见（随申请报国家终审）', 'Provincial review comment'), t('通过并报国家终审', 'Approve to National'), {
+      confirmButtonText: t('通过并上报', 'Approve & Send'),
+      cancelButtonText: t('取消', 'Cancel'),
       inputType: 'textarea',
-      inputValue: '机构资质与联系人信息核验无误，同意报国家终审',
-      inputValidator: (v: string) => (v && v.trim() ? true : '请填写初审意见')
+      inputValue: t('机构资质与联系人信息核验无误，同意报国家终审', 'Verified, approve to national'),
+      inputValidator: (v: string) => (v && v.trim() ? true : t('请填写初审意见', 'Enter review comment'))
     })
     value = res.value
   } catch {
@@ -225,7 +226,7 @@ async function onApprove(row: ApplyRow) {
   try {
     const r: any = await request.post(`/v1/gov/register/${row.id}/approve`, { opinion: value })
     const d = r?.data || {}
-    ElMessage.success(`已通过省级初审，转入国家终审（区块 #${d.hashChainSeq ?? '-'}）`)
+    ElMessage.success(t('已通过省级初审，转入国家终审', 'Provincial approved, sent to national') + `（#${d.hashChainSeq ?? '-'}）`)
     detailVisible.value = false
     await loadAll()
   } catch { /* 拦截器已提示 */ }
@@ -234,11 +235,11 @@ async function onApprove(row: ApplyRow) {
 async function onReject(row: ApplyRow) {
   let value = ''
   try {
-    const res = await ElMessageBox.prompt('请填写驳回原因，申请人可修改后重新提交', '驳回注册申请', {
-      confirmButtonText: '确认驳回',
-      cancelButtonText: '取消',
+    const res = await ElMessageBox.prompt(t('请填写驳回原因，申请人可修改后重新提交', 'Enter reject reason, applicant can resubmit'), t('驳回注册申请', 'Reject Registration'), {
+      confirmButtonText: t('确认驳回', 'Confirm Reject'),
+      cancelButtonText: t('取消', 'Cancel'),
       inputType: 'textarea',
-      inputValidator: (v: string) => (v && v.trim() ? true : '驳回原因不能为空'),
+      inputValidator: (v: string) => (v && v.trim() ? true : t('驳回原因不能为空', 'Reject reason required')),
       type: 'warning'
     })
     value = res.value
@@ -247,7 +248,7 @@ async function onReject(row: ApplyRow) {
   }
   try {
     await request.post(`/v1/gov/register/${row.id}/reject`, { opinion: value })
-    ElMessage.success('已驳回该注册申请')
+    ElMessage.success(t('已驳回该注册申请', 'Registration rejected'))
     detailVisible.value = false
     await loadAll()
   } catch { /* 拦截器已提示 */ }

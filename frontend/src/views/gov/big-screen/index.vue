@@ -6,10 +6,10 @@
     <header class="bs-head">
       <div class="head-side left">
         <span class="hl-line"></span>
-        <span class="hl-text">碳数据 · 双轨合规治理</span>
+        <span class="hl-text">{{ t('碳数据 · 双轨合规治理', 'Carbon · Dual-track Compliance') }}</span>
       </div>
       <div class="head-title">
-        <div class="ht-main">贵州省重点产业碳排放态势感知大屏</div>
+        <div class="ht-main">{{ t('贵州省重点产业碳排放态势感知大屏', 'Guizhou Key Industry Carbon Emission Big Screen') }}</div>
         <div class="ht-sub">CARBON EMISSION SITUATION AWARENESS · GUIZHOU PROVINCE</div>
       </div>
       <div class="head-side right">
@@ -19,7 +19,7 @@
         </div>
         <span class="hl-line r"></span>
         <el-button size="small" text class="exit-btn" @click="exitScreen">
-          <el-icon><Close /></el-icon>退出大屏
+          <el-icon><Close /></el-icon>{{ t('退出大屏', 'Exit Big Screen') }}
         </el-button>
       </div>
     </header>
@@ -29,20 +29,20 @@
     <div class="bs-body">
       <div class="col left">
         <div class="panel">
-          <div class="panel-title"><span class="pt-bar"></span>全省排放总量</div>
+          <div class="panel-title"><span class="pt-bar"></span>{{ t('全省排放总量', 'Total Provincial Emissions') }}</div>
           <div class="total-block">
             <div class="tb-main"><span class="num-roll big-num">{{ formatNumber(summary?.totalEmission) }}</span><span class="tb-unit">tCO₂e</span></div>
-            <div class="tb-sub">同比 {{ formatSigned(summary?.yearOnYear) }} ｜ 数据覆盖率 {{ summary?.covered ?? '—' }}</div>
+            <div class="tb-sub">{{ t('同比', 'YoY') }} {{ formatSigned(summary?.yearOnYear) }} ｜ {{ t('数据覆盖率', 'Coverage') }} {{ summary?.covered ?? '—' }}</div>
           </div>
           <div class="mini-grid">
-            <div class="mini"><div class="m-num">{{ formatNumber(summary?.enterprises) }}</div><div class="m-label">纳入监测企业</div></div>
-            <div class="mini"><div class="m-num cyan">{{ formatNumber(summary?.pendingReviews) }}</div><div class="m-label">待初审核算</div></div>
-            <div class="mini"><div class="m-num warn">{{ formatNumber(summary?.highAlerts) }}</div><div class="m-label">高等级预警</div></div>
+            <div class="mini"><div class="m-num">{{ formatNumber(summary?.enterprises) }}</div><div class="m-label">{{ t('纳入监测企业', 'Enterprises Monitored') }}</div></div>
+            <div class="mini"><div class="m-num cyan">{{ formatNumber(summary?.pendingReviews) }}</div><div class="m-label">{{ t('待初审核算', 'Pending Reviews') }}</div></div>
+            <div class="mini"><div class="m-num warn">{{ formatNumber(summary?.highAlerts) }}</div><div class="m-label">{{ t('高等级预警', 'High Alerts') }}</div></div>
           </div>
         </div>
 
         <div class="panel tall">
-          <div class="panel-title"><span class="pt-bar"></span>重点行业排放排行（tCO₂e）</div>
+          <div class="panel-title"><span class="pt-bar"></span>{{ t('重点行业排放排行', 'Top Industries') }}（tCO₂e）</div>
           <div v-if="industryRank.length" class="rank-list">
             <div v-for="(row, index) in industryRank" :key="row.name" class="rank-item">
               <span class="rank-no" :class="'no' + index">{{ index + 1 }}</span>
@@ -51,13 +51,13 @@
               <span class="rank-val">{{ formatNumber(row.value) }}</span>
             </div>
           </div>
-          <div v-else class="bs-empty">暂无行业排放数据</div>
+          <div v-else class="bs-empty">{{ t('暂无行业排放数据', 'No industry data') }}</div>
         </div>
 
         <div class="panel">
-          <div class="panel-title"><span class="pt-bar"></span>主要排放源构成</div>
+          <div class="panel-title"><span class="pt-bar"></span>{{ t('主要排放源构成', 'Emission Sources') }}</div>
           <div v-if="industryRank.length" ref="pieRef" class="bs-chart"></div>
-          <div v-else class="bs-empty">暂无排放源构成数据</div>
+          <div v-else class="bs-empty">{{ t('暂无排放源构成数据', 'No source data') }}</div>
         </div>
       </div>
 
@@ -73,12 +73,12 @@
                 <span class="sc-full">{{ spotCity.name }}</span>
               </div>
               <div class="sc-grid">
-                <div class="sc-cell"><span>碳排放量</span><b>{{ formatNumber(spotCity.emission ?? spotCity.value) }}</b><i>tCO₂e</i></div>
-                <div class="sc-cell"><span>占全省</span><b>{{ spotShare === '—' ? '—' : spotShare + '%' }}</b></div>
-                <div class="sc-cell"><span>在册企业</span><b>{{ formatNumber(spotCity.enterprises) }}</b><i v-if="spotCity.enterprises !== undefined">家</i></div>
-                <div class="sc-cell"><span>待处置预警</span><b class="warn">{{ formatNumber(spotCity.warnings) }}</b><i v-if="spotCity.warnings !== undefined">项</i></div>
+                <div class="sc-cell"><span>{{ t('碳排放量', 'Emissions') }}</span><b>{{ formatNumber(spotCity.emission ?? spotCity.value) }}</b><i>tCO₂e</i></div>
+                <div class="sc-cell"><span>{{ t('占全省', 'of Province') }}</span><b>{{ spotShare === '—' ? '—' : spotShare + '%' }}</b></div>
+                <div class="sc-cell"><span>{{ t('在册企业', 'Registered') }}</span><b>{{ formatNumber(spotCity.enterprises) }}</b><i v-if="spotCity.enterprises !== undefined">{{ t('家', '') }}</i></div>
+                <div class="sc-cell"><span>{{ t('待处置预警', 'Pending Alerts') }}</span><b class="warn">{{ formatNumber(spotCity.warnings) }}</b><i v-if="spotCity.warnings !== undefined">{{ t('项', '') }}</i></div>
               </div>
-              <el-button size="small" class="sc-btn" @click="enterCity">进入{{ shortOf(spotCity.name) }}专页</el-button>
+              <el-button size="small" class="sc-btn" @click="enterCity">{{ t('进入', 'Enter') }}{{ shortOf(spotCity.name) }}{{ t('专页', ' Detail') }}</el-button>
             </div>
           </transition>
         </div>
@@ -86,7 +86,7 @@
 
       <div class="col right">
         <div class="panel warn-panel">
-          <div class="panel-title"><span class="pt-bar"></span>智能初审预警</div>
+          <div class="panel-title"><span class="pt-bar"></span>{{ t('智能初审预警', 'Review Alerts') }}</div>
           <div v-if="warnings.length" class="warn-list">
             <div v-for="warning in warnings" :key="warning.no" class="warn-item">
               <span class="w-dot"></span>
@@ -96,11 +96,11 @@
               </div>
             </div>
           </div>
-          <div v-else class="bs-empty">暂无初审预警</div>
+          <div v-else class="bs-empty">{{ t('暂无初审预警', 'No alerts') }}</div>
         </div>
 
         <div class="panel rank-panel">
-          <div class="panel-title"><span class="pt-bar"></span>各市州排放排名<span class="pt-note">悬浮地图查看数值</span></div>
+          <div class="panel-title"><span class="pt-bar"></span>{{ t('各市州排放排名', 'City Rank') }}<span class="pt-note">{{ t('悬浮地图查看数值', 'Hover map for values') }}</span></div>
           <div v-if="cityRank.length" class="city-rank">
             <div v-for="(row, index) in cityRank" :key="row.name" class="cr-item">
               <span class="cr-no" :class="'t' + (index + 1)">{{ index + 1 }}</span>
@@ -109,18 +109,18 @@
               <span class="cr-val">{{ formatNumber(row.value) }}</span>
             </div>
           </div>
-          <div v-else class="bs-empty">暂无市州排放数据</div>
+          <div v-else class="bs-empty">{{ t('暂无市州排放数据', 'No city data') }}</div>
         </div>
 
         <div class="panel event-panel">
-          <div class="panel-title"><span class="pt-bar"></span>平台动态<span class="pt-note">后端事件接口</span></div>
+          <div class="panel-title"><span class="pt-bar"></span>{{ t('平台动态', 'Platform Events') }}<span class="pt-note">{{ t('后端事件接口', 'from event API') }}</span></div>
           <div v-if="events.length" class="event-list">
             <div v-for="event in events" :key="(event.time || '') + (event.text || '')" class="event-row">
               <span class="er-time">{{ event.time || '—' }}</span>
               <span class="er-text">{{ event.text || '—' }}</span>
             </div>
           </div>
-          <div v-else class="bs-empty">暂无平台动态</div>
+          <div v-else class="bs-empty">{{ t('暂无平台动态', 'No events') }}</div>
         </div>
       </div>
     </div>
@@ -133,6 +133,7 @@ import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface ScreenSummary {
   enterprises?: number | string
@@ -276,15 +277,15 @@ async function loadData() {
   ])
   const errors: string[] = []
   if (summaryResult.status === 'fulfilled') summary.value = summaryResult.value?.data ?? null
-  else { summary.value = null; errors.push(summaryResult.reason instanceof Error ? summaryResult.reason.message : '全省汇总加载失败') }
+  else { summary.value = null; errors.push(summaryResult.reason instanceof Error ? summaryResult.reason.message : t('全省汇总加载失败', 'Failed to load summary')) }
   if (cityResult.status === 'fulfilled') cityRows.value = Array.isArray(cityResult.value?.data) ? cityResult.value.data : []
-  else { cityRows.value = []; errors.push(cityResult.reason instanceof Error ? cityResult.reason.message : '市州排放加载失败') }
+  else { cityRows.value = []; errors.push(cityResult.reason instanceof Error ? cityResult.reason.message : t('市州排放加载失败', 'Failed to load city emissions')) }
   if (rankingResult.status === 'fulfilled') industryRows.value = Array.isArray(rankingResult.value?.data) ? rankingResult.value.data : []
-  else { industryRows.value = []; errors.push(rankingResult.reason instanceof Error ? rankingResult.reason.message : '行业排行加载失败') }
+  else { industryRows.value = []; errors.push(rankingResult.reason instanceof Error ? rankingResult.reason.message : t('行业排行加载失败', 'Failed to load industry rank')) }
   if (eventsResult.status === 'fulfilled') events.value = Array.isArray(eventsResult.value?.data) ? eventsResult.value.data : []
-  else { events.value = []; errors.push(eventsResult.reason instanceof Error ? eventsResult.reason.message : '平台动态加载失败') }
+  else { events.value = []; errors.push(eventsResult.reason instanceof Error ? eventsResult.reason.message : t('平台动态加载失败', 'Failed to load events')) }
   if (reviewResult.status === 'fulfilled') reviewTasks.value = Array.isArray(reviewResult.value?.data) ? reviewResult.value.data.map((row: ReviewRow) => ({ ...row, flag: row.flag ?? '' })) : []
-  else { reviewTasks.value = []; errors.push(reviewResult.reason instanceof Error ? reviewResult.reason.message : '初审预警加载失败') }
+  else { reviewTasks.value = []; errors.push(reviewResult.reason instanceof Error ? reviewResult.reason.message : t('初审预警加载失败', 'Failed to load alerts')) }
   loadError.value = errors.join('；')
 }
 
@@ -299,11 +300,11 @@ function setMapOption() {
       formatter: (params: any) => {
         const row = cityByName(params.name)
         const value = toNumber(row?.emission ?? row?.value)
-        if (!row || value === null) return `<div style="min-width:150px">${esc(shortOf(params.name))}<br/>暂无排放数据</div>`
+        if (!row || value === null) return `<div style="min-width:150px">${esc(shortOf(params.name))}<br/>${t('暂无排放数据', 'No data')}</div>`
         return `<div style="min-width:170px">
           <div style="font-size:13px;font-weight:700;margin-bottom:6px">${esc(shortOf(params.name))}</div>
-          <div style="font-size:12px;line-height:1.85">排放量：<b style="color:#4ce6b8">${value.toLocaleString()}</b> tCO₂e</div>
-          <div style="font-size:12px;line-height:1.85">待处置预警：<b style="color:#ffd166">${esc(row.warnings ?? '—')}</b></div>
+          <div style="font-size:12px;line-height:1.85">${t('排放量', 'Emissions')}：<b style="color:#4ce6b8">${value.toLocaleString()}</b> tCO₂e</div>
+          <div style="font-size:12px;line-height:1.85">${t('待处置预警', 'Pending Alerts')}：<b style="color:#ffd166">${esc(row.warnings ?? '—')}</b></div>
         </div>`
       }
     },
@@ -311,7 +312,7 @@ function setMapOption() {
       type: 'piecewise',
       left: 22, bottom: '19%', orient: 'vertical',
       pieces: [
-        { gt: 30, label: '>30% 核心区', color: '#ffdf32' },
+        { gt: 30, label: '>30% ' + t('核心区', 'Core'), color: '#ffdf32' },
         { gt: 5, lte: 30, label: '5%–30%', color: '#a7d927' },
         { gt: 2, lte: 5, label: '2%–5%', color: '#0ec56f' },
         { gt: 1, lte: 2, label: '1%–2%', color: '#12a08a' },
@@ -320,7 +321,7 @@ function setMapOption() {
       itemWidth: 14, itemHeight: 10, itemGap: 9,
       textStyle: { color: '#9fb6d4', fontSize: 11, fontWeight: 600 },
       itemStyle: { borderColor: 'rgba(0, 209, 255, 0.45)', borderWidth: 1 },
-      text: ['高', '低'], textGap: 8
+      text: [t('高', 'High'), t('低', 'Low')], textGap: 8
     },
     geo: {
       map: 'guizhou', roam: false, zoom: 1.06, layoutCenter: ['50%', '50%'], layoutSize: '93%',
@@ -352,7 +353,7 @@ async function renderMap() {
   if (!mapRef.value) return
   try {
     const response = await fetch('/map/guizhou.json')
-    if (!response.ok) throw new Error('地图资源加载失败')
+    if (!response.ok) throw new Error(t('地图资源加载失败', 'Map resource load failed'))
     const geo = await response.json()
     if (!mapRegistered) {
       echarts.registerMap('guizhou', geo)
@@ -367,14 +368,14 @@ async function renderMap() {
     })
     mapChart.on('click', (params: any) => {
       if (params.name === '威宁自治县') {
-        ElMessage.info('威宁自治县隶属毕节市，因中间隔六盘水市钟山区大湾镇飞地，地图上显示为独立色块')
+        ElMessage.info(t('威宁自治县隶属毕节市，因中间隔六盘水市钟山区大湾镇飞地，地图上显示为独立色块', 'Weining County belongs to Bijie; a exclave causes separate block on map'))
         return
       }
       const row = cityByName(params.name)
       if (row) router.push({ name: 'GovCityDetail', params: { name: canonicalCity(row.name) } })
     })
   } catch (error) {
-    mapError.value = error instanceof Error ? error.message : '地图加载失败'
+    mapError.value = error instanceof Error ? error.message : t('地图加载失败', 'Map load failed')
   }
 }
 

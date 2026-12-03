@@ -1,39 +1,39 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">宏观预测驾驶舱</div>
-      <div class="sub">全国碳排放历史、情景预测、行业结构与省域总量均从后端接口读取，数据源为 CEADs（1997–2022）</div>
+      <div class="title">{{ t('宏观预测驾驶舱', 'Macro Forecast Dashboard') }}</div>
+      <div class="sub">{{ t('全国碳排放历史、情景预测、行业结构与省域总量均从后端接口读取，数据源为 CEADs（1997–2022）', 'National emissions history, scenario forecast, industry structure and provincial totals are read from backend APIs. Data source: CEADs (1997–2022)') }}</div>
     </div>
 
-    <el-alert v-if="macroError" class="error-alert" title="全国宏观预测加载失败" type="error" show-icon :closable="false" />
-    <el-alert v-if="regionalError" class="error-alert" title="省域排放强度加载失败" type="error" show-icon :closable="false" />
+    <el-alert v-if="macroError" class="error-alert" :title="t('全国宏观预测加载失败', 'Failed to load national macro forecast')" type="error" show-icon :closable="false" />
+    <el-alert v-if="regionalError" class="error-alert" :title="t('省域排放强度加载失败', 'Failed to load provincial emissions intensity')" type="error" show-icon :closable="false" />
 
     <div v-if="macroLoaded" class="stat-grid">
       <StatCard
         v-if="peakValue !== null"
-        label="全国排放峰值"
+        :label="t('全国排放峰值', 'National Emissions Peak')"
         :value="peakValue ?? 0"
         icon="DataLine"
         tint="#ff5f56"
-        suffix=" 亿吨"
-        :extra="'峰值年份 ' + (macro.peakYear || peakYear || '—')"
+        :suffix="t(' 亿吨', ' Gt')"
+        :extra="t('峰值年份', 'Peak Year') + ' ' + (macro.peakYear || peakYear || '—')"
         :decimals="2"
         :animated="false"
       />
       <StatCard
         v-if="targetValue !== null"
-        label="2030 目标值"
+        :label="t('2030 目标值', '2030 Target')"
         :value="targetValue ?? 0"
         icon="Aim"
         tint="#00b581"
-        suffix=" 亿吨"
+        :suffix="t(' 亿吨', ' Gt')"
         :extra="macro.target2030"
         :decimals="2"
         :animated="false"
       />
       <StatCard
         v-if="annualDecline !== null"
-        label="基准情景年均变化"
+        :label="t('基准情景年均变化', 'Annual Change (Baseline)')"
         :value="annualDecline ?? 0"
         icon="TrendCharts"
         tint="#00d1ff"
@@ -44,12 +44,12 @@
       />
       <StatCard
         v-if="cumulativeReduction !== null"
-        label="峰值后累计变化"
+        :label="t('峰值后累计变化', 'Cumulative Change After Peak')"
         :value="cumulativeReduction ?? 0"
         icon="Medal"
         tint="#ffb020"
-        suffix=" 亿吨"
-        extra="峰值至最近历史年度"
+        :suffix="t(' 亿吨', ' Gt')"
+        :extra="t('峰值至最近历史年度', 'Peak to Latest History Year')"
         :decimals="2"
         :animated="false"
       />
@@ -58,44 +58,44 @@
     <div class="grid-2">
       <div class="page-card chart-card">
         <div class="page-card-title">
-          <h3>全国排放总览与情景预测</h3>
+          <h3>{{ t('全国排放总览与情景预测', 'National Emissions Overview & Scenario Forecast') }}</h3>
           <el-tag v-if="macro.model" size="small" effect="plain" round type="info">{{ macro.model }}</el-tag>
         </div>
         <div ref="lineRef" class="chart-box-tall"></div>
-        <el-empty v-if="!macro.history.length" class="chart-empty" description="暂无真实宏观排放数据" :image-size="70" />
+        <el-empty v-if="!macro.history.length" class="chart-empty" :description="t('暂无真实宏观排放数据', 'No real macro emissions data')" :image-size="70" />
       </div>
       <div class="page-card chart-card">
-        <div class="page-card-title"><h3>行业排放结构</h3></div>
+        <div class="page-card-title"><h3>{{ t('行业排放结构', 'Industry Emissions Structure') }}</h3></div>
         <div ref="pieRef" class="chart-box-tall"></div>
-        <el-empty v-if="!sectors.names.length" class="chart-empty" description="暂无真实行业结构数据" :image-size="70" />
+        <el-empty v-if="!sectors.names.length" class="chart-empty" :description="t('暂无真实行业结构数据', 'No real industry structure data')" :image-size="70" />
       </div>
     </div>
 
     <div class="grid-2">
       <div class="page-card">
-        <div class="page-card-title"><h3>省域排放总量排行（前 10）</h3><span v-if="regionalUpdatedAt" class="dim">{{ regionalUpdatedAt }}</span></div>
-        <el-table :data="regions" size="small" empty-text="暂无省域排放数据">
-          <el-table-column prop="name" label="省份" width="130" />
-          <el-table-column prop="total" label="总量（亿吨）" width="130" />
-          <el-table-column label="同比" width="110">
+        <div class="page-card-title"><h3>{{ t('省域排放总量排行（前 10）', 'Provincial Emissions Ranking (Top 10)') }}</h3><span v-if="regionalUpdatedAt" class="dim">{{ regionalUpdatedAt }}</span></div>
+        <el-table :data="regions" size="small" :empty-text="t('暂无省域排放数据', 'No provincial emissions data')">
+          <el-table-column prop="name" :label="t('省份', 'Province')" width="130" />
+          <el-table-column prop="total" :label="t('总量（亿吨）', 'Total (Gt)')" width="130" />
+          <el-table-column :label="t('同比', 'YoY')" width="110">
             <template #default="{ row }"><span :class="['trend-' + row.dir]">{{ row.trend }}</span></template>
           </el-table-column>
         </el-table>
       </div>
       <div class="page-card">
-        <div class="page-card-title"><h3>达峰研判结论</h3></div>
+        <div class="page-card-title"><h3>{{ t('达峰研判结论', 'Peak Assessment Conclusion') }}</h3></div>
         <div v-if="conclusions.length" class="concl-list">
           <div v-for="(item, index) in conclusions" :key="index" class="concl-item">
             <el-icon class="c-dot" :size="18"><Checked /></el-icon>
             <span>{{ item }}</span>
           </div>
         </div>
-        <el-empty v-else description="暂无后端研判结论" :image-size="70" />
+        <el-empty v-else :description="t('暂无后端研判结论', 'No backend assessment conclusions')" :image-size="70" />
         <div v-if="macroLoaded" class="peak-card">
-          <div class="pk-label">峰值年份</div>
-          <div class="pk-big">{{ macro.peakYear || peakYear || '—' }}<small> 年</small></div>
-          <div class="pk-row"><span>峰值排放</span><b>{{ macro.peakValue || '—' }}</b></div>
-          <div class="pk-row"><span>2030 目标</span><b>{{ macro.target2030 || '—' }}</b></div>
+          <div class="pk-label">{{ t('峰值年份', 'Peak Year') }}</div>
+          <div class="pk-big">{{ macro.peakYear || peakYear || '—' }}<small> {{ t('年', ' yr') }}</small></div>
+          <div class="pk-row"><span>{{ t('峰值排放', 'Peak Emissions') }}</span><b>{{ macro.peakValue || '—' }}</b></div>
+          <div class="pk-row"><span>2030 {{ t('目标', 'Target') }}</span><b>{{ macro.target2030 || '—' }}</b></div>
         </div>
       </div>
     </div>
@@ -108,6 +108,7 @@ import * as echarts from 'echarts'
 import { Checked } from '@element-plus/icons-vue'
 import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
+import { t } from '@/utils/i18n'
 
 interface MacroData {
   years: string[]
@@ -199,9 +200,9 @@ function renderLine() {
     xAxis: { type: 'category', data: allYears, axisLabel: { color: '#93a1b5' } },
     yAxis: { type: 'value', name: macro.unit || '亿吨 CO2e', nameTextStyle: { color: '#93a1b5' }, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
     series: macro.history.length ? [
-      { name: '历史实际', type: 'line', smooth: true, data: macro.history, itemStyle: { color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.10)' } },
-      { name: '基准情景', type: 'line', smooth: true, data: allBaseline, itemStyle: { color: '#00d1ff' }, lineStyle: { type: 'dashed' } },
-      { name: '政策情景', type: 'line', smooth: true, data: allPolicy, itemStyle: { color: '#ffb020' }, lineStyle: { type: 'dashed' } }
+      { name: t('历史实际', 'Actual History'), type: 'line', smooth: true, data: macro.history, itemStyle: { color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.10)' } },
+      { name: t('基准情景', 'Baseline Scenario'), type: 'line', smooth: true, data: allBaseline, itemStyle: { color: '#00d1ff' }, lineStyle: { type: 'dashed' } },
+      { name: t('政策情景', 'Policy Scenario'), type: 'line', smooth: true, data: allPolicy, itemStyle: { color: '#ffb020' }, lineStyle: { type: 'dashed' } }
     ] : []
   }, true)
 }
@@ -226,7 +227,7 @@ async function loadMacro() {
   macroError.value = false
   try {
     const data = unwrapData<MacroResponse>(await request.get('/v1/national/forecast/macro'))
-    if (!data) throw new Error('宏观预测响应为空')
+    if (!data) throw new Error(t('宏观预测响应为空', 'Macro forecast response is empty'))
     Object.assign(macro, {
       years: stringArray(data.years),
       history: numberArray(data.history),
@@ -263,7 +264,7 @@ async function loadRegional() {
   regionalError.value = false
   try {
     const data = unwrapData<{ rows?: Region[]; updatedAt?: string }>(await request.get('/v1/national/forecast/regional'))
-    if (!data || !Array.isArray(data.rows)) throw new Error('省域预测响应格式不正确')
+    if (!data || !Array.isArray(data.rows)) throw new Error(t('省域预测响应格式不正确', 'Provincial forecast response format is incorrect'))
     regions.value = data.rows
     regionalUpdatedAt.value = data.updatedAt ? String(data.updatedAt) : ''
   } catch {

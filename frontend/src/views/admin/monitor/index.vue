@@ -1,10 +1,10 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">系统运行与接口监控</div>
-      <div class="sub">服务器指标由后端实时采集；负载曲线仅记录本页真实刷新结果，接口统计来自审计日志</div>
+      <div class="title">{{ t('系统运行与接口监控', 'System Operation & API Monitoring') }}</div>
+      <div class="sub">{{ t('服务器指标由后端实时采集；负载曲线仅记录本页真实刷新结果，接口统计来自审计日志', 'Server metrics collected by backend in real time. Load curve only records real refresh results on this page. API stats come from audit logs.') }}</div>
       <div class="banner-actions">
-        <el-button :icon="Refresh" :loading="refreshing" @click="refresh">刷新真实指标</el-button>
+        <el-button :icon="Refresh" :loading="refreshing" @click="refresh">{{ t('刷新真实指标', 'Refresh Real Metrics') }}</el-button>
       </div>
     </div>
 
@@ -20,38 +20,38 @@
 
     <div v-if="metrics" class="stat-grid">
       <StatCard
-        label="CPU 使用率"
+        :label="t('CPU 使用率', 'CPU Usage')"
         :value="metrics.cpu >= 0 ? metrics.cpu : 0"
         suffix="%"
         icon="Cpu"
         tint="#00b581"
         :trend="cpuTrend"
         :trend-type="cpuTrendDirection"
-        :extra="metrics.cpu >= 0 ? metrics.processors + ' 核' : '当前系统未提供 CPU 采样'"
+        :extra="metrics.cpu >= 0 ? metrics.processors + ' ' + t('核', ' cores') : t('当前系统未提供 CPU 采样', 'Current system does not provide CPU sampling')"
         :animated="false"
       />
       <StatCard
-        label="JVM 内存使用率"
+        :label="t('JVM 内存使用率', 'JVM Memory Usage')"
         :value="metrics.memory"
         suffix="%"
         icon="Memory"
         tint="#4da3ff"
-        :extra="'已用 ' + metrics.memoryUsedMb + ' MB'"
+        :extra="t('已用', 'Used') + ' ' + metrics.memoryUsedMb + ' MB'"
         :animated="false"
       />
       <StatCard
-        label="磁盘使用率"
+        :label="t('磁盘使用率', 'Disk Usage')"
         :value="metrics.disk"
         suffix="%"
         icon="Coin"
         tint="#a06bff"
-        :extra="'已用 ' + metrics.diskUsedGb + ' / ' + metrics.diskTotalGb + ' GB'"
+        :extra="t('已用', 'Used') + ' ' + metrics.diskUsedGb + ' / ' + metrics.diskTotalGb + ' GB'"
         :animated="false"
       />
       <StatCard
-        label="服务运行时长"
+        :label="t('服务运行时长', 'Service Uptime')"
         :value="uptimeHours"
-        suffix=" 小时"
+        :suffix="t(' 小时', ' hrs')"
         icon="Timer"
         tint="#ffb020"
         :extra="metrics.jvm"
@@ -59,44 +59,44 @@
         :animated="false"
       />
     </div>
-    <el-empty v-else-if="!metricsLoading && !refreshing" description="暂无真实服务器指标" />
+    <el-empty v-else-if="!metricsLoading && !refreshing" :description="t('暂无真实服务器指标', 'No real server metrics')" />
 
     <div class="chart-grid">
       <div class="page-card chart-card">
         <div class="page-card-title">
-          <h3>服务器负载趋势</h3>
-          <el-tag size="small" round type="info">本页实际采样 {{ samples.length }} 次</el-tag>
+          <h3>{{ t('服务器负载趋势', 'Server Load Trend') }}</h3>
+          <el-tag size="small" round type="info">{{ t('本页实际采样', 'Page real sampling') }} {{ samples.length }} {{ t('次', ' times') }}</el-tag>
         </div>
         <div ref="loadRef" class="chart"></div>
-        <el-empty v-if="!samples.length" class="chart-empty" description="暂无真实采样数据" :image-size="70" />
+        <el-empty v-if="!samples.length" class="chart-empty" :description="t('暂无真实采样数据', 'No real sampling data')" :image-size="70" />
       </div>
 
       <div class="page-card session-card">
-        <div class="page-card-title"><h3>在线会话</h3></div>
-        <el-empty description="后端暂未提供真实会话数据源" :image-size="90" />
-        <div class="dim-note"><el-icon><InfoFilled /></el-icon>当前认证使用无状态 JWT，不展示模拟 Redis 会话或在线人数。</div>
+        <div class="page-card-title"><h3>{{ t('在线会话', 'Online Sessions') }}</h3></div>
+        <el-empty :description="t('后端暂未提供真实会话数据源', 'Backend does not provide real session data source')" :image-size="90" />
+        <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ t('当前认证使用无状态 JWT，不展示模拟 Redis 会话或在线人数。', 'Current auth uses stateless JWT. No simulated Redis sessions or online count displayed.') }}</div>
       </div>
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>接口调用统计</h3>
-        <el-button size="small" plain :loading="logsLoading" @click="loadAuditLogs">刷新审计统计</el-button>
+        <h3>{{ t('接口调用统计', 'API Call Statistics') }}</h3>
+        <el-button size="small" plain :loading="logsLoading" @click="loadAuditLogs">{{ t('刷新审计统计', 'Refresh Audit Stats') }}</el-button>
       </div>
-      <el-table :data="apiStats" size="small" v-loading="logsLoading" empty-text="暂无接口审计记录">
-        <el-table-column prop="path" label="接口路径" min-width="260">
+      <el-table :data="apiStats" size="small" v-loading="logsLoading" :empty-text="t('暂无接口审计记录', 'No API audit records')">
+        <el-table-column prop="path" :label="t('接口路径', 'API Path')" min-width="260">
           <template #default="{ row }"><span class="mono">{{ row.path }}</span></template>
         </el-table-column>
-        <el-table-column prop="module" label="模块" width="120" />
-        <el-table-column prop="calls" label="审计样本内调用" width="130" align="right" />
-        <el-table-column prop="avg" label="平均耗时" width="110" align="right" />
-        <el-table-column label="最近响应状态" width="130">
+        <el-table-column prop="module" :label="t('模块', 'Module')" width="120" />
+        <el-table-column prop="calls" :label="t('审计样本内调用', 'Calls in Audit Sample')" width="130" align="right" />
+        <el-table-column prop="avg" :label="t('平均耗时', 'Avg Duration')" width="110" align="right" />
+        <el-table-column :label="t('最近响应状态', 'Recent Response Status')" width="130">
           <template #default="{ row }">
             <el-tag size="small" round :type="statusTagType(row.status)">{{ row.status ?? '—' }}</el-tag>
           </template>
         </el-table-column>
       </el-table>
-      <div class="table-note">统计范围为最近 200 条 sys_audit_log，仅用于审计样本分析，不代表全量 QPS。</div>
+      <div class="table-note">{{ t('统计范围为最近 200 条 sys_audit_log，仅用于审计样本分析，不代表全量 QPS。', 'Stats are from last 200 sys_audit_log entries, for audit sample analysis only. Not full QPS.') }}</div>
     </div>
   </div>
 </template>
@@ -108,6 +108,7 @@ import { ElMessage } from 'element-plus'
 import { InfoFilled, Refresh } from '@element-plus/icons-vue'
 import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
+import { t } from '@/utils/i18n'
 
 interface Metrics {
   cpu: number
@@ -213,7 +214,7 @@ function updateLoadChart() {
   loadChart.setOption({
     grid: { left: 42, right: 14, top: 30, bottom: 28 },
     tooltip: { trigger: 'axis' },
-    legend: { data: ['CPU', '内存'], right: 8, top: 0, itemWidth: 12 },
+    legend: { data: [t('CPU', 'CPU'), t('内存', 'Memory')], right: 8, top: 0, itemWidth: 12 },
     xAxis: {
       type: 'category',
       data: samples.value.map((item) => item.time),
@@ -227,8 +228,8 @@ function updateLoadChart() {
       splitLine: { lineStyle: { color: '#edf1f6' } }
     },
     series: samples.value.length ? [
-      { name: 'CPU', type: 'line', smooth: true, data: samples.value.map((item) => item.cpu), symbol: 'none', lineStyle: { width: 2, color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.12)' } },
-      { name: '内存', type: 'line', smooth: true, data: samples.value.map((item) => item.memory), symbol: 'none', lineStyle: { width: 2, color: '#4da3ff' }, areaStyle: { color: 'rgba(77,163,255,0.10)' } }
+      { name: t('CPU', 'CPU'), type: 'line', smooth: true, data: samples.value.map((item) => item.cpu), symbol: 'none', lineStyle: { width: 2, color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.12)' } },
+      { name: t('内存', 'Memory'), type: 'line', smooth: true, data: samples.value.map((item) => item.memory), symbol: 'none', lineStyle: { width: 2, color: '#4da3ff' }, areaStyle: { color: 'rgba(77,163,255,0.10)' } }
     ] : []
   }, true)
 }
@@ -237,7 +238,7 @@ async function loadMetrics(showSuccess = false) {
   metricsLoading.value = true
   try {
     const data = unwrapData<Metrics>(await request.get('/v1/admin/monitor/metrics'))
-    if (!data) throw new Error('监控指标响应为空')
+    if (!data) throw new Error(t('监控指标响应为空', 'Monitoring metrics response is empty'))
     metrics.value = data
     samples.value.push({
       time: formatSampleTime(data.collectedAt),
@@ -246,10 +247,10 @@ async function loadMetrics(showSuccess = false) {
     })
     if (samples.value.length > 30) samples.value.shift()
     updateLoadChart()
-    if (showSuccess) ElMessage.success('已从后端刷新真实指标')
+    if (showSuccess) ElMessage.success(t('已从后端刷新真实指标', 'Real metrics refreshed from backend'))
   } catch {
-    errors.value = ['服务器指标加载失败，保留已有真实采样']
-    if (showSuccess) ElMessage.error('服务器指标刷新失败')
+    errors.value = [t('服务器指标加载失败，保留已有真实采样', 'Failed to load server metrics, keeping existing real samples')]
+    if (showSuccess) ElMessage.error(t('服务器指标刷新失败', 'Server metrics refresh failed'))
   } finally {
     metricsLoading.value = false
   }
@@ -261,11 +262,11 @@ async function loadAuditLogs() {
     const data = unwrapData<AuditPage>(await request.get('/v1/admin/audit-center/logs', {
       params: { page: 1, size: 200 }
     }))
-    if (!data || !Array.isArray(data.records)) throw new Error('审计日志响应格式不正确')
+    if (!data || !Array.isArray(data.records)) throw new Error(t('审计日志响应格式不正确', 'Audit log response format is incorrect'))
     logs.value = data.records
   } catch {
     logs.value = []
-    errors.value = ['接口审计统计加载失败']
+    errors.value = [t('接口审计统计加载失败', 'Failed to load API audit stats')]
   } finally {
     logsLoading.value = false
   }

@@ -1,8 +1,8 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">碳数据填报</div>
-      <div class="sub">按月填报原煤消耗、外购电力与运输周转量，排放量由后端核算引擎计算并按范围入库</div>
+      <div class="title">{{ t('碳数据填报', 'Carbon Data Entry') }}</div>
+      <div class="sub">{{ t('按月填报原煤消耗、外购电力与运输周转量，排放量由后端核算引擎计算并按范围入库', 'Report coal consumption, purchased electricity and freight volume monthly. Emissions are calculated by the backend engine and stored by scope') }}</div>
     </div>
 
     <el-alert v-if="loadError" class="error-alert" type="error" :closable="false" show-icon
@@ -12,39 +12,39 @@
       <!-- 左：填报表单 -->
       <div class="page-card">
         <div class="page-card-title">
-          <h3>{{ form.period || '未选择核算期' }} · 活动数据</h3>
-          <el-tag type="success" size="small" round>后端核算</el-tag>
+          <h3>{{ form.period || t('未选择核算期', 'No period selected') }} · {{ t('活动数据', 'Activity Data') }}</h3>
+          <el-tag type="success" size="small" round>{{ t('后端核算', 'Backend Calculation') }}</el-tag>
         </div>
         <el-form :model="form" label-width="130px" label-position="left">
-          <el-form-item label="核算期" required>
-            <el-input v-model="form.period" placeholder="YYYY-MM" style="width: 62%" />
+          <el-form-item :label="t('核算期', 'Reporting Period')" required>
+            <el-input v-model="form.period" :placeholder="t('YYYY-MM', 'YYYY-MM')" style="width: 62%" />
           </el-form-item>
-          <el-divider content-position="left"><span class="scope-tag scope1">范围一 · 直接排放（原煤燃烧）</span></el-divider>
-          <el-form-item label="原煤消耗量" required>
+          <el-divider content-position="left"><span class="scope-tag scope1">{{ t('范围一 · 直接排放（原煤燃烧）', 'Scope 1 · Direct Emissions (Coal Combustion)') }}</span></el-divider>
+          <el-form-item :label="t('原煤消耗量', 'Coal Consumption')" required>
             <el-input-number v-model="form.coal" :min="0" :step="100" style="width: 62%" controls-position="right" />
-            <span class="unit">{{ coalFactorSource?.unit || '单位待配置' }} / 月</span>
-            <div class="factor-line">因子：{{ factorText(coalFactorSource) }}</div>
+            <span class="unit">{{ coalFactorSource?.unit || t('单位待配置', 'Unit pending') }} / {{ t('月', 'month') }}</span>
+            <div class="factor-line">{{ t('因子：', 'Factor: ') }}{{ factorText(coalFactorSource) }}</div>
           </el-form-item>
-          <el-divider content-position="left"><span class="scope-tag scope2">范围二 · 间接排放（外购电力）</span></el-divider>
-          <el-form-item label="外购电量" required>
+          <el-divider content-position="left"><span class="scope-tag scope2">{{ t('范围二 · 间接排放（外购电力）', 'Scope 2 · Indirect Emissions (Purchased Electricity)') }}</span></el-divider>
+          <el-form-item :label="t('外购电量', 'Purchased Electricity')" required>
             <el-input-number v-model="form.power" :min="0" :step="1000" style="width: 62%" controls-position="right" />
-            <span class="unit">{{ powerFactorSource?.unit || '单位待配置' }} / 月</span>
-            <div class="factor-line">因子：{{ factorText(powerFactorSource) }}</div>
+            <span class="unit">{{ powerFactorSource?.unit || t('单位待配置', 'Unit pending') }} / {{ t('月', 'month') }}</span>
+            <div class="factor-line">{{ t('因子：', 'Factor: ') }}{{ factorText(powerFactorSource) }}</div>
           </el-form-item>
-          <el-divider content-position="left"><span class="scope-tag scope3">范围三 · 运输排放</span></el-divider>
-          <el-form-item label="运输周转量">
+          <el-divider content-position="left"><span class="scope-tag scope3">{{ t('范围三 · 运输排放', 'Scope 3 · Transport Emissions') }}</span></el-divider>
+          <el-form-item :label="t('运输周转量', 'Freight Volume')">
             <el-input-number v-model="form.freight" :min="0" :step="1000" style="width: 62%" controls-position="right" />
-            <span class="unit">{{ freightFactorSource?.unit || '单位待配置' }} / 月</span>
-            <div class="factor-line">因子：{{ factorText(freightFactorSource) }}</div>
+            <span class="unit">{{ freightFactorSource?.unit || t('单位待配置', 'Unit pending') }} / {{ t('月', 'month') }}</span>
+            <div class="factor-line">{{ t('因子：', 'Factor: ') }}{{ factorText(freightFactorSource) }}</div>
           </el-form-item>
-          <el-form-item label="产品产量" required>
+          <el-form-item :label="t('产品产量', 'Product Output')" required>
             <el-input-number v-model="form.output" :min="0" :step="100" style="width: 62%" controls-position="right" />
-            <span class="unit">t / 月</span>
+            <span class="unit">t / {{ t('月', 'month') }}</span>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="saving" @click="onSave">保存草稿</el-button>
-            <el-button type="success" plain :loading="submitting" @click="onSubmit">校验并提交</el-button>
-            <el-button :loading="previewing" @click="onPreview">预览核算</el-button>
+            <el-button type="primary" :loading="saving" @click="onSave">{{ t('保存草稿', 'Save Draft') }}</el-button>
+            <el-button type="success" plain :loading="submitting" @click="onSubmit">{{ t('校验并提交', 'Validate & Submit') }}</el-button>
+            <el-button :loading="previewing" @click="onPreview">{{ t('预览核算', 'Preview Calculation') }}</el-button>
           </el-form-item>
         </el-form>
       </div>
@@ -52,29 +52,29 @@
       <!-- 右：历史记录 -->
       <div class="page-card">
         <div class="page-card-title">
-          <h3>历史填报记录</h3>
+          <h3>{{ t('历史填报记录', 'History Records') }}</h3>
           <div class="filters">
-            <el-select v-model="year" style="width: 110px" size="small" placeholder="全部年份" clearable>
-              <el-option v-for="y in years" :key="y" :label="y + ' 年'" :value="y" />
+            <el-select v-model="year" style="width: 110px" size="small" :placeholder="t('全部年份', 'All Years')" clearable>
+              <el-option v-for="y in years" :key="y" :label="y + t(' 年', '')" :value="y" />
             </el-select>
             <el-button size="small" type="primary" plain :disabled="!records.length" @click="exportRecords">
-              <el-icon><Download /></el-icon>导出
+              <el-icon><Download /></el-icon>{{ t('导出', 'Export') }}
             </el-button>
           </div>
         </div>
         <el-table :data="filteredRecords" size="small" stripe v-loading="loading">
-          <el-table-column prop="period" label="核算期" width="92" />
-          <el-table-column prop="coal" label="原煤" />
-          <el-table-column prop="power" label="电力" />
-          <el-table-column prop="freight" label="运输" />
-          <el-table-column prop="total" label="排放(tCO₂e)" sortable />
-          <el-table-column prop="status" label="状态" width="90">
+          <el-table-column prop="period" :label="t('核算期', 'Period')" width="92" />
+          <el-table-column prop="coal" :label="t('原煤', 'Coal')" />
+          <el-table-column prop="power" :label="t('电力', 'Power')" />
+          <el-table-column prop="freight" :label="t('运输', 'Freight')" />
+          <el-table-column prop="total" :label="t('排放(tCO₂e)', 'Emission (tCO₂e)')" sortable />
+          <el-table-column prop="status" :label="t('状态', 'Status')" width="90">
             <template #default="{ row }">
               <el-tag :type="statusTagType(row.status)" size="small" round>{{ row.status }}</el-tag>
             </template>
           </el-table-column>
           <template #empty>
-            <EmptyState title="暂无填报记录" desc="填写左侧活动数据并保存后，记录将在这里展示" />
+            <EmptyState :title="t('暂无填报记录', 'No records yet')" :desc="t('填写左侧活动数据并保存后，记录将在这里展示', 'Fill and save activity data on the left, records will appear here')" />
           </template>
         </el-table>
       </div>
@@ -89,6 +89,7 @@ import { Download } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { useAuthStore } from '@/stores/auth'
 import EmptyState from '@/components/EmptyState.vue'
+import { t } from '@/utils/i18n'
 
 interface ApiRow {
   id?: number
@@ -201,7 +202,7 @@ const powerFactorSource = computed(() => latestFactor('2', '电'))
 const freightFactorSource = computed(() => latestFactor('3', '运输'))
 
 function factorText(source: FactorSource | null): string {
-  return source ? `${source.factorValue}（来自活动数据）` : '暂无，请先由后端配置因子'
+  return source ? `${source.factorValue}（${t('来自活动数据', 'from activity data')}）` : t('暂无，请先由后端配置因子', 'Not available, please configure factors in backend first')
 }
 
 async function loadRecords() {
@@ -217,15 +218,15 @@ async function loadRecords() {
     })
     if (rawList.value.length) {
       const latestPeriod = [...new Set(rawList.value.map((row) => row.period).filter(Boolean))].sort((a, b) => b.localeCompare(a))[0]
-      if (!latestPeriod) throw new Error('后端活动数据缺少有效核算期')
+      if (!latestPeriod) throw new Error(t('后端活动数据缺少有效核算期', 'Backend activity data missing valid period'))
       const reportResponse: any = await request.get('/v1/enterprise/report/' + encodeURIComponent(latestPeriod))
       if (reportResponse?.data?.source !== 'DB') {
-        throw new Error('后端未返回真实活动数据报告，已停止展示演示记录')
+        throw new Error(t('后端未返回真实活动数据报告，已停止展示演示记录', 'Backend did not return real report, demo records stopped'))
       }
     }
   } catch (error: any) {
     rawList.value = []
-    loadError.value = '历史填报记录加载失败：' + (error?.message || '请稍后重试')
+    loadError.value = t('历史填报记录加载失败：', 'Failed to load history records: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
   }
@@ -233,27 +234,27 @@ async function loadRecords() {
 
 function validate(): boolean {
   if (!/^\d{4}-\d{2}$/.test(form.period)) {
-    ElMessage.warning('请填写有效的核算期，格式为 YYYY-MM')
+    ElMessage.warning(t('请填写有效的核算期，格式为 YYYY-MM', 'Please enter valid period in YYYY-MM format'))
     return false
   }
   if (!form.coal && !form.power) {
-    ElMessage.warning('原煤消耗与外购电量至少填报一项')
+    ElMessage.warning(t('原煤消耗与外购电量至少填报一项', 'At least one of coal or electricity must be reported'))
     return false
   }
   if (!form.output || form.output <= 0) {
-    ElMessage.warning('产品产量为必填项，且必须大于 0')
+    ElMessage.warning(t('产品产量为必填项，且必须大于 0', 'Product output is required and must be greater than 0'))
     return false
   }
   if (form.coal && !coalFactorSource.value) {
-    ElMessage.warning('原煤排放因子尚未从后端活动数据中获取，暂不能保存')
+    ElMessage.warning(t('原煤排放因子尚未从后端活动数据中获取，暂不能保存', 'Coal emission factor not yet available, cannot save'))
     return false
   }
   if (form.power && !powerFactorSource.value) {
-    ElMessage.warning('外购电力排放因子尚未从后端活动数据中获取，暂不能保存')
+    ElMessage.warning(t('外购电力排放因子尚未从后端活动数据中获取，暂不能保存', 'Electricity emission factor not yet available, cannot save'))
     return false
   }
   if (form.freight && !freightFactorSource.value) {
-    ElMessage.warning('运输排放因子尚未从后端活动数据中获取，暂不能保存')
+    ElMessage.warning(t('运输排放因子尚未从后端活动数据中获取，暂不能保存', 'Freight emission factor not yet available, cannot save'))
     return false
   }
   return true
@@ -293,7 +294,7 @@ async function saveDraft(): Promise<number[]> {
   for (const item of buildItems()) {
     const response: any = await request.post('/v1/enterprise/energy-data/save', item)
     const id = response?.data?.id
-    if (id == null) throw new Error('后端未返回已保存的活动数据编号')
+    if (id == null) throw new Error(t('后端未返回已保存的活动数据编号', 'Backend did not return saved activity data id'))
     ids.push(Number(id))
   }
   return ids
@@ -305,10 +306,10 @@ async function onSave() {
   try {
     savedIds.value = await saveDraft()
     savedPeriod.value = form.period
-    ElMessage.success('草稿已保存到活动数据记录（' + savedIds.value.length + ' 条）')
+    ElMessage.success(t('草稿已保存到活动数据记录（', 'Draft saved to activity records (') + savedIds.value.length + t(' 条）', ' items)'))
     await loadRecords()
   } catch (error: any) {
-    ElMessage.error('保存失败：' + (error?.message || '请稍后重试'))
+    ElMessage.error(t('保存失败：', 'Failed to save: ') + (error?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     saving.value = false
   }
@@ -325,12 +326,12 @@ async function onSubmit() {
     for (const id of savedIds.value) {
       await request.post('/v1/enterprise/energy-data/submit/' + id)
     }
-    ElMessage.success('活动数据已提交，等待后台核算引擎汇总')
+    ElMessage.success(t('活动数据已提交，等待后台核算引擎汇总', 'Activity data submitted, waiting for backend calculation engine'))
     savedIds.value = []
     savedPeriod.value = ''
     await loadRecords()
   } catch (error: any) {
-    ElMessage.error('提交失败：' + (error?.message || '请稍后重试'))
+    ElMessage.error(t('提交失败：', 'Failed to submit: ') + (error?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     submitting.value = false
   }
@@ -347,19 +348,19 @@ async function onPreview() {
       items: buildItems()
     })
     const result = response?.data
-    if (!result) throw new Error('后端未返回核算结果')
+    if (!result) throw new Error(t('后端未返回核算结果', 'Backend did not return calculation result'))
     await ElMessageBox.alert(
-      `范围一：${result.scope1 ?? '—'} kgCO₂e\n` +
-      `范围二：${result.scope2 ?? '—'} kgCO₂e\n` +
-      `范围三：${result.scope3 ?? '—'} kgCO₂e\n` +
-      `合计：${result.total ?? '—'} kgCO₂e\n` +
-      `产品碳强度：${result.intensity ?? '—'} ${result.intensityUnit || 'kgCO₂e/t'}`,
-      '后端核算预览',
-      { confirmButtonText: '知道了' }
+      t('范围一：', 'Scope 1: ') + (result.scope1 ?? '—') + ' kgCO₂e\n' +
+      t('范围二：', 'Scope 2: ') + (result.scope2 ?? '—') + ' kgCO₂e\n' +
+      t('范围三：', 'Scope 3: ') + (result.scope3 ?? '—') + ' kgCO₂e\n' +
+      t('合计：', 'Total: ') + (result.total ?? '—') + ' kgCO₂e\n' +
+      t('产品碳强度：', 'Carbon Intensity: ') + (result.intensity ?? '—') + ' ' + (result.intensityUnit || 'kgCO₂e/t'),
+      t('后端核算预览', 'Backend Calculation Preview'),
+      { confirmButtonText: t('知道了', 'OK') }
     )
   } catch (error: any) {
     if (error !== 'cancel' && error?.message !== 'cancel') {
-      ElMessage.error('核算预览失败：' + (error?.message || '请稍后重试'))
+      ElMessage.error(t('核算预览失败：', 'Preview failed: ') + (error?.message || t('请稍后重试', 'Please try again later')))
     }
   } finally {
     previewing.value = false
@@ -372,19 +373,19 @@ function statusTagType(status: string) {
 
 function exportRecords() {
   if (!filteredRecords.value.length) {
-    ElMessage.warning('当前没有可导出的填报记录')
+    ElMessage.warning(t('当前没有可导出的填报记录', 'No records to export'))
     return
   }
-  const head = ['核算期', '原煤', '电力', '运输', '排放(tCO₂e)', '状态']
+  const head = [t('核算期', 'Period'), t('原煤', 'Coal'), t('电力', 'Power'), t('运输', 'Freight'), t('排放(tCO₂e)', 'Emission (tCO₂e)'), t('状态', 'Status')]
   const body = filteredRecords.value.map((r) => [r.period, r.coal, r.power, r.freight, r.total, r.status])
   const csv = '\uFEFF' + [head, ...body].map((row) => row.map((cell) => String(cell)).join(',')).join('\r\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const anchor = document.createElement('a')
   anchor.href = URL.createObjectURL(blob)
-  anchor.download = `碳数据填报记录_${new Date().toISOString().slice(0, 10)}.csv`
+  anchor.download = t('碳数据填报记录', 'Carbon Data Records') + '_' + new Date().toISOString().slice(0, 10) + '.csv'
   anchor.click()
   URL.revokeObjectURL(anchor.href)
-  ElMessage.success('填报记录已导出（共 ' + filteredRecords.value.length + ' 期）')
+  ElMessage.success(t('填报记录已导出（共 ', 'Records exported (') + filteredRecords.value.length + t(' 期）', ' periods)'))
 }
 
 watch(() => [form.period, form.coal, form.power, form.freight, form.output], () => {

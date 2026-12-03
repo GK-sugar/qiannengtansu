@@ -1,8 +1,8 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">绿色金融</div>
-      <div class="sub">基于历史核算与申报记录计算碳数据信誉分（F7），联动预授信额度（F8），输出金融机构可读的申请单</div>
+      <div class="title">{{ t('绿色金融', 'Green Finance') }}</div>
+      <div class="sub">{{ t('基于历史核算与申报记录计算碳数据信誉分（F7），联动预授信额度（F8），输出金融机构可读的申请单', 'Calculate carbon data credit score (F7) from historical data, link to pre-credit quota (F8), and generate bank-ready application') }}</div>
     </div>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="loadError" class="load-error" />
@@ -10,16 +10,16 @@
     <div class="fin-grid">
       <!-- 信誉分 -->
       <div class="page-card score-card">
-        <el-empty v-if="!profileLoaded" description="暂无信誉画像" />
+        <el-empty v-if="!profileLoaded" :description="t('暂无信誉画像', 'No credit profile')" />
         <template v-else>
           <div class="score-ring" :style="{ '--p': profile.score }">
             <div class="ring-num">{{ profile.score }}</div>
-            <div class="ring-label">综合信誉分</div>
+            <div class="ring-label">{{ t('综合信誉分', 'Overall Credit Score') }}</div>
           </div>
           <div class="score-meta">
-            <div class="level">评级 <b class="A">{{ profile.level }}</b> · {{ profile.trait }}</div>
-            <div class="level-sub">基于 {{ profile.historyCount }} 条活动数据 · 关联护照 {{ profile.applyCount }} 本</div>
-            <el-button type="primary" round @click="applyVisible = true">申请授信</el-button>
+            <div class="level">{{ t('评级 ', 'Rating ') }}<b class="A">{{ profile.level }}</b> · {{ traitLabel(profile.level) }}</div>
+            <div class="level-sub">{{ t('基于 ', 'Based on ') }}{{ profile.historyCount }}{{ t(' 条活动数据 · 关联护照 ', ' activity records · Passports ') }}{{ profile.applyCount }}</div>
+            <el-button type="primary" round @click="applyVisible = true">{{ t('申请授信', 'Apply for Credit') }}</el-button>
           </div>
           <div class="detail-row">
             <div v-for="d in detailRows" :key="d.label" class="dr-item">
@@ -32,47 +32,47 @@
 
       <!-- 雷达图 -->
       <div class="page-card">
-        <div class="page-card-title"><h3>企业碳能力雷达</h3><el-tag size="small" round :title="formulaHint('F7')">F7 指标</el-tag></div>
+        <div class="page-card-title"><h3>{{ t('企业碳能力雷达', 'Carbon Capability Radar') }}</h3><el-tag size="small" round :title="formulaHint('F7')">F7 {{ t('指标', 'Metric') }}</el-tag></div>
         <div ref="radarRef" class="chart-box"></div>
-        <div v-if="!profileLoaded" class="chart-empty">暂无信誉数据</div>
-        <div class="formula-note">S = 40×A + 25×B + 20×C + 15×D，指标来自后端实时测算</div>
+        <div v-if="!profileLoaded" class="chart-empty">{{ t('暂无信誉数据', 'No credit data') }}</div>
+        <div class="formula-note">S = 40×A + 25×B + 20×C + 15×D，{{ t('指标来自后端实时测算', 'Metrics from backend real-time calculation') }}</div>
       </div>
 
       <!-- 预授信 -->
       <div class="page-card credit-card">
-        <div class="page-card-title"><h3>预授信额度（F8）</h3><span class="f-hint" :title="formulaHint('F8')">?</span></div>
-        <el-empty v-if="!profileLoaded" description="暂无预授信测算" />
+        <div class="page-card-title"><h3>{{ t('预授信额度（F8）', 'Pre-credit Quota (F8)') }}</h3><span class="f-hint" :title="formulaHint('F8')">?</span></div>
+        <el-empty v-if="!profileLoaded" :description="t('暂无预授信测算', 'No pre-credit available')" />
         <template v-else>
-          <div class="credit-num">￥<b>{{ fmtWan(profile.creditQuotaWan) }}</b> 万</div>
-          <div class="credit-sub">Q = Q基准({{ fmtWan(profile.baseQuotaWan) }}万) × k等级({{ profile.levelCoefficient }})，{{ profile.level }} 级系数 {{ profile.levelCoefficient }}</div>
+          <div class="credit-num">￥<b>{{ fmtWan(profile.creditQuotaWan) }}</b> {{ t('万', 'W') }}</div>
+          <div class="credit-sub">Q = {{ t('基准(', 'Base ') }}{{ fmtWan(profile.baseQuotaWan) }}{{ t('万) × k(', 'W) × k(') }}{{ profile.levelCoefficient }}，{{ profile.level }} {{ t('级系数', ' level coefficient') }} {{ profile.levelCoefficient }}</div>
           <el-descriptions :column="1" size="small" border>
-            <el-descriptions-item label="基准额度">{{ fmtWan(profile.baseQuotaWan) }} 万元</el-descriptions-item>
-            <el-descriptions-item label="等级系数 k">{{ profile.levelCoefficient }}（{{ profile.level }} 级）</el-descriptions-item>
-            <el-descriptions-item label="测算时间">{{ profile.calcTime || '—' }}</el-descriptions-item>
+            <el-descriptions-item :label="t('基准额度', 'Base Quota')">{{ fmtWan(profile.baseQuotaWan) }} {{ t('万元', 'W CNY') }}</el-descriptions-item>
+            <el-descriptions-item :label="t('等级系数 k', 'Level Coefficient k')">{{ profile.levelCoefficient }}（{{ profile.level }}{{ t(' 级', ' level') }}）</el-descriptions-item>
+            <el-descriptions-item :label="t('测算时间', 'Calc Time')">{{ profile.calcTime || '—' }}</el-descriptions-item>
           </el-descriptions>
         </template>
       </div>
     </div>
 
     <!-- 授信申请单 -->
-    <el-dialog v-model="applyVisible" title="绿色金融授信申请单" width="620px">
+    <el-dialog v-model="applyVisible" :title="t('绿色金融授信申请单', 'Green Finance Credit Application')" width="620px">
       <el-form label-width="100px" label-position="left" class="apply-form">
-        <el-form-item label="合作机构"><el-input v-model="bankName" placeholder="请输入金融机构名称" /></el-form-item>
-        <el-form-item label="申请用途"><el-input v-model="purpose" placeholder="请输入资金用途" /></el-form-item>
+        <el-form-item :label="t('合作机构', 'Partner Bank')"><el-input v-model="bankName" :placeholder="t('请输入金融机构名称', 'Enter bank name')" /></el-form-item>
+        <el-form-item :label="t('申请用途', 'Purpose')"><el-input v-model="purpose" :placeholder="t('请输入资金用途', 'Enter purpose')" /></el-form-item>
       </el-form>
       <div class="app-preview">
-        <div class="ap-head"><img src="@/assets/logo/logo.svg" style="width:30px" /><b>碳数据信誉与预授信申请单</b></div>
+        <div class="ap-head"><img src="@/assets/logo/logo.svg" style="width:30px" /><b>{{ t('碳数据信誉与预授信申请单', 'Carbon Credit & Pre-Credit Application') }}</b></div>
         <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="信誉分 S">{{ profile.score }}（{{ profile.level }} 级）</el-descriptions-item>
-          <el-descriptions-item label="预授信额度">{{ fmtWan(profile.creditQuotaWan) }} 万元</el-descriptions-item>
-          <el-descriptions-item label="活动数据量">{{ profile.historyCount }} 条</el-descriptions-item>
-          <el-descriptions-item label="测算时间">{{ profile.calcTime || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('信誉分 S', 'Credit Score S')">{{ profile.score }}（{{ profile.level }}{{ t(' 级', ' level') }}）</el-descriptions-item>
+          <el-descriptions-item :label="t('预授信额度', 'Pre-credit')">{{ fmtWan(profile.creditQuotaWan) }} {{ t('万元', 'W CNY') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('活动数据量', 'Activity Records')">{{ profile.historyCount }}{{ t(' 条', '') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('测算时间', 'Calc Time')">{{ profile.calcTime || '—' }}</el-descriptions-item>
         </el-descriptions>
-        <div class="ap-note">本单由黔能碳溯平台依据后端 F7/F8 测算结果生成，仅供金融机构参考授信，不构成信用承诺。</div>
+        <div class="ap-note">{{ t('本单由黔能碳溯平台依据后端 F7/F8 测算结果生成，仅供金融机构参考授信，不构成信用承诺。', 'Generated by Qianneng Carbon Trace platform based on backend F7/F8. For bank reference only, not a credit commitment.') }}</div>
       </div>
       <template #footer>
-        <el-button @click="applyVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="applying" @click="submitApply">提交给金融机构</el-button>
+        <el-button @click="applyVisible = false">{{ t('关闭', 'Close') }}</el-button>
+        <el-button type="primary" :loading="applying" @click="submitApply">{{ t('提交给金融机构', 'Submit to Bank') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -84,6 +84,7 @@ import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { formulaHint } from '@/utils/formulas'
+import { t } from '@/utils/i18n'
 
 interface FinanceProfile {
   score: number
@@ -99,11 +100,14 @@ interface FinanceProfile {
   radar: Record<string, number>
 }
 
-const traitMap: Record<string, string> = { AAA: '卓越', AA: '稳健', A: '良好', B: '待提升' }
+function traitLabel(level: string) {
+  const map: Record<string, string> = { AAA: t('卓越', 'Excellent'), AA: t('稳健', 'Stable'), A: t('良好', 'Good'), B: t('待提升', 'Needs Improvement') }
+  return map[level] ?? t('暂无评级', 'No rating')
+}
 const emptyProfile: FinanceProfile = {
   score: 0,
   level: '—',
-  trait: '暂无数据',
+  trait: t('暂无数据', 'No data'),
   creditQuotaWan: 0,
   baseQuotaWan: 0,
   levelCoefficient: 0,
@@ -123,14 +127,14 @@ const purpose = ref('')
 const radarRef = ref<HTMLElement>()
 let radar: echarts.ECharts | null = null
 
-const fmtWan = (n?: number) => Number(n || 0).toLocaleString('zh-CN')
+const fmtWan = (n?: number) => Number(n || 0).toLocaleString()
 const detailRows = computed(() => {
   const d = profile.value.detail
   return [
-    { label: '数据完整度 A（40%）', value: d['数据完整度'] ?? 0, color: '#00b581' },
-    { label: '及时提交率 B（25%）', value: d['及时提交率'] ?? 0, color: '#00d1ff' },
-    { label: '核算稳定性 C（20%）', value: d['核算稳定性'] ?? 0, color: '#a06bff' },
-    { label: '历史合规 D（15%）', value: d['历史合规'] ?? 0, color: '#ffb020' }
+    { label: t('数据完整度 A（40%）', 'Data Completeness A (40%)'), value: d['数据完整度'] ?? 0, color: '#00b581' },
+    { label: t('及时提交率 B（25%）', 'Timeliness B (25%)'), value: d['及时提交率'] ?? 0, color: '#00d1ff' },
+    { label: t('核算稳定性 C（20%）', 'Accounting Stability C (20%)'), value: d['核算稳定性'] ?? 0, color: '#a06bff' },
+    { label: t('历史合规 D（15%）', 'Compliance D (15%)'), value: d['历史合规'] ?? 0, color: '#ffb020' }
   ]
 })
 
@@ -157,13 +161,13 @@ async function loadProfile() {
     const d = res?.data
     if (res?.code !== 0 || !d) {
       profile.value = { ...emptyProfile }
-      loadError.value = '后端未返回信誉画像'
+      loadError.value = t('后端未返回信誉画像', 'Backend did not return profile')
       return
     }
     profile.value = {
       score: Number(d.score ?? 0),
       level: String(d.level ?? '—'),
-      trait: traitMap[d.level] ?? '暂无评级',
+      trait: traitLabel(String(d.level ?? '')),
       creditQuotaWan: Number(d.creditQuotaWan ?? 0),
       baseQuotaWan: Number(d.baseQuotaWan ?? 0),
       levelCoefficient: Number(d.levelCoefficient ?? 0),
@@ -176,7 +180,7 @@ async function loadProfile() {
     profileLoaded.value = true
   } catch (e: any) {
     profile.value = { ...emptyProfile }
-    loadError.value = '信誉画像加载失败：' + (e?.message || '请稍后重试')
+    loadError.value = t('信誉画像加载失败：', 'Failed to load profile: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   }
 }
 
@@ -188,12 +192,12 @@ function renderRadar() {
     legend: { bottom: 0, textStyle: { color: '#5c6b82' } },
     radar: {
       indicator: [
-        { name: '数据完整度', max: 100 },
-        { name: '及时提交率', max: 100 },
-        { name: '核算稳定性', max: 100 },
-        { name: '历史合规', max: 100 },
-        { name: '流程数字化', max: 100 },
-        { name: '协同参与度', max: 100 }
+        { name: t('数据完整度', 'Data Completeness'), max: 100 },
+        { name: t('及时提交率', 'Timeliness'), max: 100 },
+        { name: t('核算稳定性', 'Accounting Stability'), max: 100 },
+        { name: t('历史合规', 'Compliance'), max: 100 },
+        { name: t('流程数字化', 'Digitalization'), max: 100 },
+        { name: t('协同参与度', 'Collaboration'), max: 100 }
       ],
       radius: '62%',
       axisName: { color: '#5c6b82' },
@@ -204,7 +208,7 @@ function renderRadar() {
     series: profileLoaded.value ? [{
       type: 'radar',
       data: [
-        { value: radarValues(), name: '本企业', areaStyle: { color: 'rgba(0,181,129,0.28)' }, itemStyle: { color: '#00b581' }, lineStyle: { color: '#00b581' } }
+        { value: radarValues(), name: t('本企业', 'This Enterprise'), areaStyle: { color: 'rgba(0,181,129,0.28)' }, itemStyle: { color: '#00b581' }, lineStyle: { color: '#00b581' } }
       ]
     }] : []
   })
@@ -219,11 +223,11 @@ onBeforeUnmount(() => { window.removeEventListener('resize', resize); radar?.dis
 
 async function submitApply() {
   if (!profileLoaded.value) {
-    ElMessage.warning('暂无信誉画像，无法提交授信申请')
+    ElMessage.warning(t('暂无信誉画像，无法提交授信申请', 'No credit profile, cannot submit'))
     return
   }
   if (!bankName.value.trim() || !purpose.value.trim()) {
-    ElMessage.warning('请填写合作机构与申请用途')
+    ElMessage.warning(t('请填写合作机构与申请用途', 'Enter bank and purpose'))
     return
   }
   applying.value = true
@@ -234,14 +238,14 @@ async function submitApply() {
       purpose: purpose.value.trim()
     })
     if (res?.code === 0 && res.data?.applyNo) {
-      ElMessage.success('申请单 ' + res.data.applyNo + ' 已提交至合作金融机构')
+      ElMessage.success(t('申请单 ', 'Application ') + res.data.applyNo + t(' 已提交至合作金融机构', ' submitted to bank'))
       applyVisible.value = false
       await loadProfile()
       renderRadar()
     } else {
-      ElMessage.error(res?.message || '提交失败')
+      ElMessage.error(res?.message || t('提交失败', 'Submission failed'))
     }
-  } catch (e: any) { ElMessage.error('提交失败：' + (e?.message || '请稍后重试')) }
+  } catch (e: any) { ElMessage.error(t('提交失败：', 'Failed to submit: ') + (e?.message || t('请稍后重试', 'Please try again later'))) }
   finally { applying.value = false }
 }
 </script>

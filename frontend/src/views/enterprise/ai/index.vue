@@ -1,26 +1,26 @@
 <template>
   <div class="page ai-page">
     <div class="hero-banner">
-      <div class="title">AI 碳管家</div>
-      <div class="sub">企业碳智能问答：政策解读 · 核算方法 · 异常解释 · 建议生成</div>
+      <div class="title">{{ t('AI 碳管家', 'AI Carbon Assistant') }}</div>
+      <div class="sub">{{ t('企业碳智能问答：政策解读 · 核算方法 · 异常解释 · 建议生成', 'Enterprise carbon Q&A: policy interpretation · accounting methods · anomaly explanation · recommendation generation') }}</div>
     </div>
 
     <div class="chat-card">
       <div class="chat-side">
         <div class="side-block">
-          <div class="side-title"><el-icon><MagicStick /></el-icon> 建议问题</div>
-          <button v-for="q in quickQs" :key="q" class="q-chip" @click="ask(q)">{{ q }}</button>
+          <div class="side-title"><el-icon><MagicStick /></el-icon> {{ t('建议问题', 'Suggested Questions') }}</div>
+          <button v-for="q in quickQs" :key="q.zh" class="q-chip" @click="ask(q.zh)">{{ locale === 'zh' ? q.zh : q.en }}</button>
         </div>
         <div class="side-block">
-          <div class="side-title"><el-icon><InfoFilled /></el-icon> 企业上下文</div>
+          <div class="side-title"><el-icon><InfoFilled /></el-icon> {{ t('企业上下文', 'Enterprise Context') }}</div>
           <div class="ctx-list">
-            <div class="ctx-item"><span class="dot"></span>活动数据与排放记录由后端实时读取</div>
-            <div class="ctx-item"><span class="dot"></span>现行因子与待处理预警由后端组装</div>
+            <div class="ctx-item"><span class="dot"></span>{{ t('活动数据与排放记录由后端实时读取', 'Activity data & emission records read from backend in real time') }}</div>
+            <div class="ctx-item"><span class="dot"></span>{{ t('现行因子与待处理预警由后端组装', 'Current factors & pending alerts assembled by backend') }}</div>
           </div>
         </div>
         <div class="side-foot">
           {{ modeText }}<br />
-          <span class="dim">前端不保存本地答案，也不在接口失败后生成替代回答</span>
+          <span class="dim">{{ t('前端不保存本地答案，也不在接口失败后生成替代回答', 'No local answers cached; no fallback when API fails') }}</span>
         </div>
       </div>
 
@@ -28,7 +28,7 @@
         <div ref="msgBox" class="msg-list">
           <div class="msg welcome">
             <img src="@/assets/logo/logo-mark.svg" class="bot-avatar" alt="黔能碳溯" />
-            <div class="welcome-text">您好，我是您的 AI 碳管家。可以询问核算方法、法规政策，或请后端结合企业数据解释排放波动。</div>
+            <div class="welcome-text">{{ t('您好，我是您的 AI 碳管家。可以询问核算方法、法规政策，或请后端结合企业数据解释排放波动。', 'Hi, I am your AI Carbon Assistant. Ask about accounting methods, regulations, or let the backend explain emission fluctuations with your data.') }}</div>
           </div>
           <el-alert v-if="chatError" class="chat-error" type="error" :closable="false" show-icon :title="chatError" />
           <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
@@ -41,7 +41,9 @@
           </div>
         </div>
         <div class="input-bar">
-          <el-input v-model="draft" type="textarea" :rows="2" resize="none" placeholder="输入你的问题，Enter 发送，Shift+Enter 换行" @keydown.enter.exact.prevent="send" />
+          <el-input v-model="draft" type="textarea" :rows="2" resize="none"
+            :placeholder="t('输入你的问题，Enter 发送，Shift+Enter 换行', 'Type your question. Enter to send, Shift+Enter for newline')"
+            @keydown.enter.exact.prevent="send" />
           <el-button type="primary" class="send-btn" :loading="typing" @click="send">
             <el-icon><Promotion /></el-icon>
           </el-button>
@@ -54,6 +56,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { MagicStick, InfoFilled, Promotion } from '@element-plus/icons-vue'
+import { locale, t } from '@/utils/i18n'
 
 interface Msg { role: 'user' | 'ai'; content: string }
 
@@ -62,17 +65,16 @@ const draft = ref('')
 const typing = ref(false)
 const chatError = ref('')
 const msgBox = ref<HTMLElement>()
-const modeText = ref('回答由后端 AI 服务生成')
+const modeText = ref(t('回答由后端 AI 服务生成', 'Answers from backend AI service'))
 const hasStreamingContent = computed(() => {
   const last = messages.value[messages.value.length - 1]
   return !!last && last.role === 'ai' && !!last.content
 })
-
 const quickQs = [
-  '本期排放环比变化的原因是什么？',
-  '欧盟 CBAM 对煤炭出口有何要求？',
-  '化验单低位发热量如何影响范围一核算？',
-  '如何降低外购电力的范围二排放？'
+  { zh: '本期排放环比变化的原因是什么？', en: 'What caused the emission change this period?' },
+  { zh: '欧盟 CBAM 对煤炭出口有何要求？', en: 'What are CBAM requirements for coal exports?' },
+  { zh: '化验单低位发热量如何影响范围一核算？', en: 'How does NCV affect Scope 1 accounting?' },
+  { zh: '如何降低外购电力的范围二排放？', en: 'How to reduce Scope 2 emissions from purchased electricity?' }
 ]
 
 async function scrollBottom() {
@@ -96,8 +98,8 @@ async function backendReply(text: string) {
     })
     if (!resp.ok || !resp.body) {
       let detail = ''
-      try { detail = await resp.text() } catch { /* 忽略响应体读取失败 */ }
-      throw new Error('AI 服务请求失败（HTTP ' + resp.status + '）' + (detail ? '：' + detail.slice(0, 160) : ''))
+      try { detail = await resp.text() } catch { /* ignore read failure */ }
+      throw new Error(t('AI 服务请求失败（HTTP ', 'AI service request failed (HTTP ') + resp.status + ')' + (detail ? '：' + detail.slice(0, 160) : ''))
     }
 
     const reader = resp.body.getReader()
@@ -127,10 +129,10 @@ async function backendReply(text: string) {
           void scrollBottom()
         }
         if (obj.done && typeof obj.live === 'boolean') {
-          modeText.value = obj.live ? '后端实时模型 · 结合数据库上下文' : '后端知识库引擎 · 结合数据库上下文'
+          modeText.value = obj.live ? t('后端实时模型 · 结合数据库上下文', 'Backend real-time model with database context') : t('后端知识库引擎 · 结合数据库上下文', 'Backend knowledge engine with database context')
         }
       } catch {
-        // SSE 心跳或非 JSON 行不参与回答内容。
+        // SSE heartbeat or non-JSON line
       }
     }
 
@@ -146,11 +148,11 @@ async function backendReply(text: string) {
     if (buffer.trim()) consume(buffer.trim())
 
     if (streamError) throw new Error(streamError)
-    if (!answer.trim()) throw new Error('AI 服务未返回有效回答')
+    if (!answer.trim()) throw new Error(t('AI 服务未返回有效回答', 'AI service returned no content'))
   } catch (e: any) {
     const last = messages.value[messages.value.length - 1]
     if (last?.role === 'ai' && !last.content) messages.value.pop()
-    const message = e?.name === 'AbortError' ? 'AI 服务请求超时，请稍后重试' : (e?.message || 'AI 服务请求失败，请稍后重试')
+    const message = e?.name === 'AbortError' ? t('AI 服务请求超时，请稍后重试', 'AI service timeout, please try again') : (e?.message || t('AI 服务请求失败，请稍后重试', 'AI service failed, please try again'))
     chatError.value = message
     throw e
   } finally {
@@ -174,7 +176,7 @@ async function send() {
   try {
     await backendReply(text)
   } catch {
-    // 错误已展示在对话区，不启动本地答案引擎。
+    // error displayed in chat area
   } finally {
     typing.value = false
     await scrollBottom()

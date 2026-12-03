@@ -1,172 +1,172 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">核查工作台</div>
-      <div class="sub">抽样计划 → 核查发现 → 整改（CAP）→ 核查声明，发现项闭环全程留痕</div>
+      <div class="title">{{ t('核查工作台', 'Verification Workbench') }}</div>
+      <div class="sub">{{ t('抽样计划 → 核查发现 → 整改（CAP）→ 核查声明，发现项闭环全程留痕', 'Sampling → Finding → CAP → Statement, closed-loop trace') }}</div>
     </div>
 
     <div class="stat-grid">
-      <div class="mini-card"><div class="k">核查任务</div><div class="v">{{ summary.task_total || 0 }}</div></div>
-      <div class="mini-card"><div class="k">进行中</div><div class="v">{{ summary.task_doing || 0 }}</div></div>
-      <div class="mini-card warn"><div class="k">未闭环发现</div><div class="v">{{ summary.open_count || 0 }}</div></div>
-      <div class="mini-card ok"><div class="k">已闭环</div><div class="v">{{ summary.closed_count || 0 }}</div></div>
+      <div class="mini-card"><div class="k">{{ t('核查任务', 'Tasks') }}</div><div class="v">{{ summary.task_total || 0 }}</div></div>
+      <div class="mini-card"><div class="k">{{ t('进行中', 'In Progress') }}</div><div class="v">{{ summary.task_doing || 0 }}</div></div>
+      <div class="mini-card warn"><div class="k">{{ t('未闭环发现', 'Open Findings') }}</div><div class="v">{{ summary.open_count || 0 }}</div></div>
+      <div class="mini-card ok"><div class="k">{{ t('已闭环', 'Closed') }}</div><div class="v">{{ summary.closed_count || 0 }}</div></div>
     </div>
 
     <el-tabs v-model="mainTab">
-      <el-tab-pane label="常规核查任务" name="tasks">
+      <el-tab-pane :label="t('常规核查任务', 'Regular Tasks')" name="tasks">
         <div class="page-card">
           <div class="page-card-title">
-            <h3>核查任务</h3>
+            <h3>{{ t('核查任务', 'Verification Tasks') }}</h3>
             <div class="filters">
-              <el-button size="small" @click="loadAll">刷新</el-button>
+              <el-button size="small" @click="loadAll">{{ t('刷新', 'Refresh') }}</el-button>
             </div>
           </div>
           <el-table :data="tasks" size="small" stripe v-loading="loading" max-height="460">
-            <el-table-column prop="task_no" label="任务编号" width="150" />
-            <el-table-column prop="title" label="任务标题" min-width="200" />
-            <el-table-column prop="type" label="类型" width="100" />
-            <el-table-column prop="status" label="状态" width="100">
+            <el-table-column prop="task_no" :label="t('任务编号', 'Task No.')" width="150" />
+            <el-table-column prop="title" :label="t('任务标题', 'Task Title')" min-width="200" />
+            <el-table-column prop="type" :label="t('类型', 'Type')" width="100" />
+            <el-table-column prop="status" :label="t('状态', 'Status')" width="100">
               <template #default="{ row }">
                 <el-tag size="small" round :type="$tag('TASK_STATUS', row.status)">
                   {{ $dict('TASK_STATUS', row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="open_count" label="未闭环" width="90" />
-            <el-table-column label="操作" width="160" fixed="right">
+            <el-table-column prop="open_count" :label="t('未闭环', 'Open')" width="90" />
+            <el-table-column :label="t('操作', 'Actions')" width="160" fixed="right">
               <template #default="{ row }">
-                <el-button size="small" link type="primary" @click="openFindings(row)">发现项</el-button>
+                <el-button size="small" link type="primary" @click="openFindings(row)">{{ t('发现项', 'Findings') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="EPD 核查" name="epd">
+      <el-tab-pane :label="t('EPD 核查', 'EPD Verification')" name="epd">
         <div class="page-card">
           <div class="page-card-title">
-            <h3>EPD 声明核查</h3>
+            <h3>{{ t('EPD 声明核查', 'EPD Declaration Verification') }}</h3>
             <div class="filters">
-              <el-select v-model="epdFilter" size="small" placeholder="状态筛选" clearable style="width:140px">
-                <el-option label="待核查 DECLARED" value="DECLARED" />
-                <el-option label="已通过 VERIFIED" value="VERIFIED" />
-                <el-option label="已驳回 REJECTED" value="REJECTED" />
-                <el-option label="已签发 ISSUED" value="ISSUED" />
+              <el-select v-model="epdFilter" size="small" :placeholder="t('状态筛选', 'Filter by status')" clearable style="width:140px">
+                <el-option :label="t('待核查 DECLARED', 'Pending DECLARED')" value="DECLARED" />
+                <el-option :label="t('已通过 VERIFIED', 'Verified')" value="VERIFIED" />
+                <el-option :label="t('已驳回 REJECTED', 'Rejected')" value="REJECTED" />
+                <el-option :label="t('已签发 ISSUED', 'Issued')" value="ISSUED" />
               </el-select>
-              <el-button size="small" @click="loadEpd">刷新</el-button>
+              <el-button size="small" @click="loadEpd">{{ t('刷新', 'Refresh') }}</el-button>
             </div>
           </div>
           <el-table :data="epdList" size="small" stripe v-loading="epdLoading">
-            <el-table-column prop="epd_no" label="EPD 声明编号" width="180" />
-            <el-table-column prop="org_name" label="企业" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="product_name" label="产品" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="period" label="核算期" width="110" />
-            <el-table-column label="单位碳足迹" width="130" align="right">
+            <el-table-column prop="epd_no" :label="t('EPD 声明编号', 'EPD No.')" width="180" />
+            <el-table-column prop="org_name" :label="t('企业', 'Enterprise')" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="product_name" :label="t('产品', 'Product')" min-width="160" show-overflow-tooltip />
+            <el-table-column prop="period" :label="t('核算期', 'Period')" width="110" />
+            <el-table-column :label="t('单位碳足迹', 'Unit Carbon Footprint')" width="130" align="right">
               <template #default="{ row }">{{ row.per_unit != null ? Number(row.per_unit).toFixed(4) + ' kgCO2e' : '—' }}</template>
             </el-table-column>
-            <el-table-column prop="epd_status" label="状态" width="120">
+            <el-table-column prop="epd_status" :label="t('状态', 'Status')" width="120">
               <template #default="{ row }">
                 <el-tag size="small" round :type="epdTag(row.epd_status)">{{ epdStatusLabel(row.epd_status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="220" fixed="right">
+            <el-table-column :label="t('操作', 'Actions')" width="220" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="row.epd_status === 'DECLARED'" link type="success" size="small" :loading="epdApproveLoading === row.id" @click="onEpdApprove(row)">通过</el-button>
-                <el-button v-if="row.epd_status === 'DECLARED'" link type="danger" size="small" :loading="epdRejectLoading === row.id" @click="onEpdReject(row)">驳回</el-button>
-                <el-button v-if="row.epd_status === 'VERIFIED'" link type="primary" size="small">签发</el-button>
-                <el-button link type="info" size="small" @click="showEpdDetail(row)">详情</el-button>
+                <el-button v-if="row.epd_status === 'DECLARED'" link type="success" size="small" :loading="epdApproveLoading === row.id" @click="onEpdApprove(row)">{{ t('通过', 'Approve') }}</el-button>
+                <el-button v-if="row.epd_status === 'DECLARED'" link type="danger" size="small" :loading="epdRejectLoading === row.id" @click="onEpdReject(row)">{{ t('驳回', 'Reject') }}</el-button>
+                <el-button v-if="row.epd_status === 'VERIFIED'" link type="primary" size="small">{{ t('签发', 'Issue') }}</el-button>
+                <el-button link type="info" size="small" @click="showEpdDetail(row)">{{ t('详情', 'Detail') }}</el-button>
               </template>
             </el-table-column>
-            <template #empty><el-empty description="暂无 EPD 声明" :image-size="70" /></template>
+            <template #empty><el-empty :description="t('暂无 EPD 声明', 'No EPD declarations')" :image-size="70" /></template>
           </el-table>
         </div>
       </el-tab-pane>
     </el-tabs>
 
-    <el-drawer v-model="drawer" :title="`发现项 · ${current?.task_no || ''}`" size="560px">
+    <el-drawer v-model="drawer" :title="t('发现项', 'Findings') + ` · ${current?.task_no || ''}`" size="560px">
       <div class="drawer-head">
-        <el-button size="small" type="primary" plain @click="addVisible = true">新增发现项</el-button>
+        <el-button size="small" type="primary" plain @click="addVisible = true">{{ t('新增发现项', 'Add Finding') }}</el-button>
       </div>
       <el-table :data="findings" size="small" stripe max-height="380">
-        <el-table-column prop="category" label="类别" width="90" />
-        <el-table-column prop="content" label="内容" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="risk" label="风险" width="70" />
-        <el-table-column prop="status" label="状态" width="85">
+        <el-table-column prop="category" :label="t('类别', 'Category')" width="90" />
+        <el-table-column prop="content" :label="t('内容', 'Content')" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="risk" :label="t('风险', 'Risk')" width="70" />
+        <el-table-column prop="status" :label="t('状态', 'Status')" width="85">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.status === 'CLOSED' ? 'success' : 'warning'">{{ row.status === 'CLOSED' ? '已闭环' : '待整改' }}</el-tag>
+            <el-tag size="small" :type="row.status === 'CLOSED' ? 'success' : 'warning'">{{ row.status === 'CLOSED' ? t('已闭环', 'Closed') : t('待整改', 'Pending Rectification') }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column width="80" align="center">
           <template #default="{ row }">
-            <el-button v-if="row.status !== 'CLOSED'" link type="primary" size="small" @click="closeFinding(row.id)">闭环</el-button>
+            <el-button v-if="row.status !== 'CLOSED'" link type="primary" size="small" @click="closeFinding(row.id)">{{ t('闭环', 'Close') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <el-empty v-if="!findings.length" description="暂无发现项" :image-size="70" />
+      <el-empty v-if="!findings.length" :description="t('暂无发现项', 'No findings')" :image-size="70" />
 
-      <el-dialog v-model="addVisible" title="新增发现项" width="480px" append-to-body>
+      <el-dialog v-model="addVisible" :title="t('新增发现项', 'Add Finding')" width="480px" append-to-body>
         <el-form label-width="90px">
-          <el-form-item label="类别">
+          <el-form-item :label="t('类别', 'Category')">
             <el-select v-model="finding.category" style="width:60%">
-              <el-option label="抽样计划" value="SAMPLING" />
-              <el-option label="核查发现" value="FINDING" />
-              <el-option label="整改要求" value="CAP" />
-              <el-option label="核查声明" value="STATEMENT" />
-              <el-option label="EPD 整改" value="EPD_ISSUANCE" />
+              <el-option :label="t('抽样计划', 'Sampling Plan')" value="SAMPLING" />
+              <el-option :label="t('核查发现', 'Finding')" value="FINDING" />
+              <el-option :label="t('整改要求', 'CAP')" value="CAP" />
+              <el-option :label="t('核查声明', 'Statement')" value="STATEMENT" />
+              <el-option :label="t('EPD 整改', 'EPD Rectification')" value="EPD_ISSUANCE" />
             </el-select>
           </el-form-item>
-          <el-form-item label="内容"><el-input v-model="finding.content" type="textarea" :rows="3" /></el-form-item>
-          <el-form-item label="风险">
+          <el-form-item :label="t('内容', 'Content')"><el-input v-model="finding.content" type="textarea" :rows="3" /></el-form-item>
+          <el-form-item :label="t('风险', 'Risk')">
             <el-select v-model="finding.risk" style="width:40%">
-              <el-option label="高" value="高" /><el-option label="中" value="中" /><el-option label="低" value="低" />
+              <el-option :label="t('高', 'High')" :value="t('高', 'High')" /><el-option :label="t('中', 'Medium')" :value="t('中', 'Medium')" /><el-option :label="t('低', 'Low')" :value="t('低', 'Low')" />
             </el-select>
           </el-form-item>
-          <el-form-item label="责任人"><el-input v-model="finding.owner" /></el-form-item>
-          <el-form-item label="整改期限"><el-date-picker v-model="finding.deadline" type="date" value-format="YYYY-MM-DD" style="width:60%" /></el-form-item>
+          <el-form-item :label="t('责任人', 'Owner')"><el-input v-model="finding.owner" /></el-form-item>
+          <el-form-item :label="t('整改期限', 'Rectify Deadline')"><el-date-picker v-model="finding.deadline" type="date" value-format="YYYY-MM-DD" style="width:60%" /></el-form-item>
         </el-form>
         <template #footer>
-          <el-button @click="addVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="saveFinding">保存</el-button>
+          <el-button @click="addVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+          <el-button type="primary" :loading="saving" @click="saveFinding">{{ t('保存', 'Save') }}</el-button>
         </template>
       </el-dialog>
     </el-drawer>
 
-    <el-dialog v-model="epdDetailVisible" title="EPD 声明详情" width="560px">
+    <el-dialog v-model="epdDetailVisible" :title="t('EPD 声明详情', 'EPD Detail')" width="560px">
       <el-descriptions v-if="epdCurrent" :column="1" border>
-        <el-descriptions-item label="声明编号">{{ epdCurrent.epd_no }}</el-descriptions-item>
-        <el-descriptions-item label="企业">{{ epdCurrent.org_name }}</el-descriptions-item>
-        <el-descriptions-item label="产品">{{ epdCurrent.product_name }}</el-descriptions-item>
-        <el-descriptions-item label="功能单位">{{ epdCurrent.functional_unit }}</el-descriptions-item>
-        <el-descriptions-item label="核算期">{{ epdCurrent.period }}</el-descriptions-item>
-        <el-descriptions-item label="标准">{{ epdCurrent.standard }}</el-descriptions-item>
-        <el-descriptions-item label="边界">{{ epdCurrent.boundary }}</el-descriptions-item>
-        <el-descriptions-item label="总排放 kgCO2e">{{ epdCurrent.total_co2e }}</el-descriptions-item>
-        <el-descriptions-item label="单位足迹 kgCO2e/单位">{{ epdCurrent.per_unit }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ epdStatusLabel(epdCurrent.epd_status) }}</el-descriptions-item>
+        <el-descriptions-item :label="t('声明编号', 'Declaration No.')">{{ epdCurrent.epd_no }}</el-descriptions-item>
+        <el-descriptions-item :label="t('企业', 'Enterprise')">{{ epdCurrent.org_name }}</el-descriptions-item>
+        <el-descriptions-item :label="t('产品', 'Product')">{{ epdCurrent.product_name }}</el-descriptions-item>
+        <el-descriptions-item :label="t('功能单位', 'Functional Unit')">{{ epdCurrent.functional_unit }}</el-descriptions-item>
+        <el-descriptions-item :label="t('核算期', 'Period')">{{ epdCurrent.period }}</el-descriptions-item>
+        <el-descriptions-item :label="t('标准', 'Standard')">{{ epdCurrent.standard }}</el-descriptions-item>
+        <el-descriptions-item :label="t('边界', 'Boundary')">{{ epdCurrent.boundary }}</el-descriptions-item>
+        <el-descriptions-item :label="t('总排放 kgCO2e', 'Total Emission')">{{ epdCurrent.total_co2e }}</el-descriptions-item>
+        <el-descriptions-item :label="t('单位足迹 kgCO2e/单位', 'Unit Footprint')">{{ epdCurrent.per_unit }}</el-descriptions-item>
+        <el-descriptions-item :label="t('状态', 'Status')">{{ epdStatusLabel(epdCurrent.epd_status) }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
 
-    <el-dialog v-model="epdApproveVisible" title="EPD 审核通过" width="480px">
+    <el-dialog v-model="epdApproveVisible" :title="t('EPD 审核通过', 'EPD Approve')" width="480px">
       <el-form label-width="90px">
-        <el-form-item label="审核意见">
-          <el-input v-model="epdApproveComment" type="textarea" :rows="3" placeholder="可选，留空将使用默认文案" />
+        <el-form-item :label="t('审核意见', 'Review Comment')">
+          <el-input v-model="epdApproveComment" type="textarea" :rows="3" :placeholder="t('可选，留空将使用默认文案', 'Optional, default text if empty')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="epdApproveVisible = false">取消</el-button>
-        <el-button type="success" :loading="epdApproveLoading != null" @click="doEpdApprove">确认通过</el-button>
+        <el-button @click="epdApproveVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="success" :loading="epdApproveLoading != null" @click="doEpdApprove">{{ t('确认通过', 'Confirm Approve') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="epdRejectVisible" title="EPD 审核驳回" width="480px">
+    <el-dialog v-model="epdRejectVisible" :title="t('EPD 审核驳回', 'EPD Reject')" width="480px">
       <el-form label-width="90px">
-        <el-form-item label="驳回原因">
-          <el-input v-model="epdRejectReason" type="textarea" :rows="3" placeholder="请填写整改要求，将生成一条 EPD_ISSUANCE 类型的整改发现项" />
+        <el-form-item :label="t('驳回原因', 'Reject Reason')">
+          <el-input v-model="epdRejectReason" type="textarea" :rows="3" :placeholder="t('请填写整改要求，将生成一条 EPD_ISSUANCE 类型的整改发现项', 'Rectification requirements')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="epdRejectVisible = false">取消</el-button>
-        <el-button type="danger" :loading="epdRejectLoading != null" @click="doEpdReject">确认驳回</el-button>
+        <el-button @click="epdRejectVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="danger" :loading="epdRejectLoading != null" @click="doEpdReject">{{ t('确认驳回', 'Confirm Reject') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -176,6 +176,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 // ========== 任务 Tabs ==========
 const mainTab = ref('tasks')
@@ -201,7 +202,7 @@ async function loadAll() {
     tasks.value = Array.isArray((t as any)?.data) ? (t as any).data : []
     Object.assign(summary, (s as any)?.data ?? {})
   } catch (e: any) {
-    ElMessage.error('核查工作台加载失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('核查工作台加载失败', 'Failed to load verification') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   } finally { loading.value = false }
 }
 async function openFindings(row: any) {
@@ -216,7 +217,7 @@ async function loadFindings() {
   } catch { findings.value = [] }
 }
 async function saveFinding() {
-  if (!finding.content.trim()) { ElMessage.warning('请填写内容'); return }
+  if (!finding.content.trim()) { ElMessage.warning(t('请填写内容', 'Enter content')); return }
   saving.value = true
   try {
     await request.post('/v1/gov/verification/findings', {
@@ -224,21 +225,21 @@ async function saveFinding() {
       taskId: current.value?.id,
       taskNo: current.value?.task_no
     })
-    ElMessage.success('发现项已记录')
+    ElMessage.success(t('发现项已记录', 'Finding recorded'))
     addVisible.value = false
     finding.content = ''
     await Promise.all([loadFindings(), loadAll()])
   } catch (e: any) {
-    ElMessage.error('保存失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('保存失败', 'Save failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   } finally { saving.value = false }
 }
 async function closeFinding(id: number) {
   try {
     await request.post(`/v1/gov/verification/findings/${id}/close`)
-    ElMessage.success('已闭环')
+    ElMessage.success(t('已闭环', 'Closed'))
     await Promise.all([loadFindings(), loadAll()])
   } catch (e: any) {
-    ElMessage.error('闭环失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('闭环失败', 'Close failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   }
 }
 
@@ -257,7 +258,10 @@ const epdRejectLoading = ref<number | null>(null)
 let _pendingEpdId: number | null = null
 
 function epdStatusLabel(s: string) {
-  const m: Record<string, string> = { DRAFT: '草稿', NONE: '未发起', DECLARED: '待核查', VERIFIED: '已通过', REJECTED: '已驳回', ISSUED: '已签发' }
+  const m: Record<string, string> = {
+    DRAFT: t('草稿', 'Draft'), NONE: t('未发起', 'None'), DECLARED: t('待核查', 'Declared'),
+    VERIFIED: t('已通过', 'Verified'), REJECTED: t('已驳回', 'Rejected'), ISSUED: t('已签发', 'Issued')
+  }
   return m[s] || s || '—'
 }
 function epdTag(s: string): any {
@@ -288,24 +292,24 @@ async function doEpdApprove() {
   epdApproveLoading.value = _pendingEpdId
   try {
     await request.post('/v1/gov/verification/epd-approve', { id: _pendingEpdId, comment: epdApproveComment.value || undefined })
-    ElMessage.success('EPD 审核通过，状态置为 VERIFIED')
+    ElMessage.success(t('EPD 审核通过，状态置为 VERIFIED', 'EPD approved, status VERIFIED'))
     epdApproveVisible.value = false
     await loadEpd()
   } catch (e: any) {
-    ElMessage.error('审核失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('审核失败', 'Approve failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   } finally { epdApproveLoading.value = null; _pendingEpdId = null }
 }
 async function doEpdReject() {
   if (_pendingEpdId == null) return
-  if (!epdRejectReason.value.trim()) { ElMessage.warning('请填写驳回原因'); return }
+  if (!epdRejectReason.value.trim()) { ElMessage.warning(t('请填写驳回原因', 'Enter reject reason')); return }
   epdRejectLoading.value = _pendingEpdId
   try {
     await request.post('/v1/gov/verification/epd-reject', { id: _pendingEpdId, reason: epdRejectReason.value })
-    ElMessage.success('已驳回，并生成 EPD_ISSUANCE 类型整改发现项')
+    ElMessage.success(t('已驳回，并生成 EPD_ISSUANCE 类型整改发现项', 'Rejected, CAP finding created'))
     epdRejectVisible.value = false
     await Promise.all([loadEpd(), loadAll()])
   } catch (e: any) {
-    ElMessage.error('驳回失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('驳回失败', 'Reject failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   } finally { epdRejectLoading.value = null; _pendingEpdId = null }
 }
 

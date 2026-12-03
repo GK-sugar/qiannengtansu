@@ -1,8 +1,8 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">个人信息</div>
-      <div class="sub">{{ roleLabel }} · {{ user?.orgName }} ｜ 账号资料与登录安全</div>
+      <div class="title">{{ t('个人信息', 'Profile') }}</div>
+      <div class="sub">{{ roleLabel }} · {{ user?.orgName }} ｜ {{ t('账号资料与登录安全', 'Account Info & Login Security') }}</div>
     </div>
 
     <div class="pf-grid">
@@ -24,15 +24,15 @@
           </div>
 
           <div class="pf-rows">
-            <div class="pf-row"><span>登录账号</span><b>{{ user?.username }}</b></div>
-            <div class="pf-row"><span>所属单位</span><b>{{ user?.orgName }}</b></div>
-            <div class="pf-row"><span>数据范围</span><b>{{ scopeText }}</b></div>
-            <div class="pf-row"><span>默认工作台</span><b>{{ homeText }}</b></div>
+            <div class="pf-row"><span>{{ t('登录账号', 'Account') }}</span><b>{{ user?.username }}</b></div>
+            <div class="pf-row"><span>{{ t('所属单位', 'Organization') }}</span><b>{{ user?.orgName }}</b></div>
+            <div class="pf-row"><span>{{ t('数据范围', 'Data Scope') }}</span><b>{{ scopeText }}</b></div>
+            <div class="pf-row"><span>{{ t('默认工作台', 'Default Workbench') }}</span><b>{{ homeText }}</b></div>
           </div>
 
           <div class="pf-actions">
-            <el-button type="primary" @click="router.push(user?.homePath || '/')">返回工作台</el-button>
-            <el-button plain type="danger" @click="onLogout">退出登录</el-button>
+            <el-button type="primary" @click="router.push(user?.homePath || '/')">{{ t('返回工作台', 'Back to Workbench') }}</el-button>
+            <el-button plain type="danger" @click="onLogout">{{ t('退出登录', 'Sign Out') }}</el-button>
           </div>
         </div>
       </div>
@@ -40,29 +40,29 @@
       <div class="pf-side">
         <!-- 账户安全 -->
         <div class="page-card">
-          <div class="page-card-title"><h3>账户与登录安全</h3></div>
+          <div class="page-card-title"><h3>{{ t('账户与登录安全', 'Account & Login Security') }}</h3></div>
           <div class="sec-row">
             <div class="sr-main">
-              <div class="sr-name">登录密码</div>
-              <div class="sr-desc">当前环境请联系系统管理员重置密码</div>
+              <div class="sr-name">{{ t('登录密码', 'Login Password') }}</div>
+              <div class="sr-desc">{{ t('当前环境请联系系统管理员重置密码', 'Please contact admin to reset password') }}</div>
             </div>
-            <el-button size="small" plain disabled>修改密码</el-button>
+            <el-button size="small" plain disabled>{{ t('修改密码', 'Change Password') }}</el-button>
           </div>
           <div class="sec-row">
             <div class="sr-main">
-              <div class="sr-name">当前登录</div>
-              <div class="sr-desc">本机 · 浏览器会话</div>
+              <div class="sr-name">{{ t('当前登录', 'Current Login') }}</div>
+              <div class="sr-desc">{{ t('本机 · 浏览器会话', 'This device · Browser session') }}</div>
             </div>
-            <el-tag size="small" type="success" round>在线</el-tag>
+            <el-tag size="small" type="success" round>{{ t('在线', 'Online') }}</el-tag>
           </div>
           <div class="sec-row">
             <div class="sr-main">
-              <div class="sr-name">登录凭证</div>
-              <div class="sr-desc">账号密码登录，签发 JWT；退出后本地凭证即清除</div>
+              <div class="sr-name">{{ t('登录凭证', 'Credential') }}</div>
+              <div class="sr-desc">{{ t('账号密码登录，签发 JWT；退出后本地凭证即清除', 'Password login issues JWT; cleared after logout') }}</div>
             </div>
             <el-tag size="small" type="info" round>JWT</el-tag>
           </div>
-          <div class="sec-note"><el-icon><Lock /></el-icon>关键操作（核算、签发、派单）均写入操作审计与哈希链存证。</div>
+          <div class="sec-note"><el-icon><Lock /></el-icon>{{ t('关键操作（核算、签发、派单）均写入操作审计与哈希链存证。', 'Key ops (accounting, issuance, dispatch) are audit-logged and hash-chained.') }}</div>
         </div>
       </div>
     </div>
@@ -77,6 +77,7 @@ import { Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { ROLE_MENUS } from '@/config/menus'
 import type { RoleKey } from '@/types/auth'
+import { t } from '@/utils/i18n'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -85,19 +86,19 @@ const user = computed(() => auth.user)
 const initial = computed(() => (user.value?.realName || 'Q').slice(0, 1))
 const menus = computed(() => ROLE_MENUS[(auth.roleKey as RoleKey) || 'enterprise'] ?? [])
 const roleLabels: Record<RoleKey, string> = {
-  enterprise: '企业用户',
-  gov: '省厅监管',
-  agency: '核查机构',
-  national: '国家审批',
-  admin: '超级管理员'
+  enterprise: t('企业用户', 'Enterprise'),
+  gov: t('省厅监管', 'Provincial Regulator'),
+  agency: t('核查机构', 'Verifier Agency'),
+  national: t('国家审批', 'National Approver'),
+  admin: t('超级管理员', 'Super Admin')
 }
-const roleLabel = computed(() => roleLabels[auth.roleKey as RoleKey] || '平台用户')
+const roleLabel = computed(() => roleLabels[auth.roleKey as RoleKey] || t('平台用户', 'Platform User'))
 const scopeMap: Record<string, string> = {
-  ALL: '全平台授权范围',
-  REGION: '省级授权范围',
-  ORG: '本机构授权范围'
+  ALL: t('全平台授权范围', 'Full Platform Scope'),
+  REGION: t('省级授权范围', 'Provincial Scope'),
+  ORG: t('本机构授权范围', 'Organization Scope')
 }
-const scopeText = computed(() => scopeMap[user.value?.dataScope || ''] || '按角色授权')
+const scopeText = computed(() => scopeMap[user.value?.dataScope || ''] || t('按角色授权', 'By Role'))
 const homeText = computed(() => {
   const m = menus.value.find((x) => x.path === user.value?.homePath)
   return m?.title ?? user.value?.homePath ?? '-'

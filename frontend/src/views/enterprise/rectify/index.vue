@@ -1,56 +1,56 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">整改计划生成与预算预估</div>
-      <div class="sub">整改事项、AI 措施与预算均来自后端接口；生成或提交失败时显示错误，不启用本地模板兜底</div>
+      <div class="title">{{ t('整改计划生成与预算预估', 'Rectification Plan & Budget Estimation') }}</div>
+      <div class="sub">{{ t('整改事项、AI 措施与预算均来自后端接口；生成或提交失败时显示错误，不启用本地模板兜底', 'Issues, AI measures and budgets from backend only; no local template fallback') }}</div>
     </div>
 
     <div class="top-grid">
       <div class="page-card">
         <div class="page-card-title">
-          <h3>整改事项清单</h3>
-          <el-tag size="small" round type="danger">{{ items.filter(i => i.status === '待整改').length }} 项待整改</el-tag>
+          <h3>{{ t('整改事项清单', 'Issues') }}</h3>
+          <el-tag size="small" round type="danger">{{ items.filter(i => i.status === '待整改').length }}{{ t(' 项待整改', ' pending') }}</el-tag>
         </div>
         <el-alert v-if="issuesError" type="error" :closable="false" show-icon :title="issuesError" class="list-error" />
-        <el-table :data="items" size="small" highlight-current-row v-loading="issuesLoading" empty-text="暂无整改事项" @current-change="onSelect">
-          <el-table-column prop="no" label="事项编号" width="128">
+        <el-table :data="items" size="small" highlight-current-row v-loading="issuesLoading" :empty-text="t('暂无整改事项', 'No issues')" @current-change="onSelect">
+          <el-table-column prop="no" :label="t('事项编号', 'No.')" width="128">
             <template #default="{ row }"><span class="mono">{{ row.no }}</span></template>
           </el-table-column>
-          <el-table-column prop="source" label="来源" width="94">
-            <template #default="{ row }"><el-tag size="small" :type="row.source === '初审退回' ? 'warning' : 'danger'" round>{{ row.source }}</el-tag></template>
+          <el-table-column prop="source" :label="t('来源', 'Source')" width="94">
+            <template #default="{ row }"><el-tag size="small" :type="row.source === t('初审退回', 'First Review Rejected') ? 'warning' : 'danger'" round>{{ row.source }}</el-tag></template>
           </el-table-column>
-          <el-table-column prop="topic" label="事项" min-width="180" show-overflow-tooltip />
-          <el-table-column label="风险" width="70">
+          <el-table-column prop="topic" :label="t('事项', 'Issue')" min-width="180" show-overflow-tooltip />
+          <el-table-column :label="t('风险', 'Risk')" width="70">
             <template #default="{ row }"><span :class="'risk risk-' + row.risk">{{ row.risk }}</span></template>
           </el-table-column>
-          <el-table-column label="状态" width="84">
+          <el-table-column :label="t('状态', 'Status')" width="84">
             <template #default="{ row }">
-              <el-tag size="small" :type="row.status === '已闭环' ? 'success' : row.status === '整改中' ? 'primary' : 'danger'" round>{{ row.status }}</el-tag>
+              <el-tag size="small" :type="row.status === t('已闭环', 'Closed') ? 'success' : row.status === t('整改中', 'In Progress') ? 'primary' : 'danger'" round>{{ row.status }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="100">
+          <el-table-column :label="t('操作', 'Action')" width="100">
             <template #default="{ row }">
-              <el-button v-if="row.status === '待整改'" link type="primary" size="small" @click="openGenerate(row)">生成计划</el-button>
-              <el-button v-else link type="info" size="small" @click="onSelect(row)">查看事项</el-button>
+              <el-button v-if="row.status === t('待整改', 'Pending')" link type="primary" size="small" @click="openGenerate(row)">{{ t('生成计划', 'Generate Plan') }}</el-button>
+              <el-button v-else link type="info" size="small" @click="onSelect(row)">{{ t('查看事项', 'View') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
-        <div class="dim-note"><el-icon><InfoFilled /></el-icon>事项来自后端整改台账；计划提交后由后端写入存证流程</div>
+        <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ t('事项来自后端整改台账；计划提交后由后端写入存证流程', 'Issues from backend rectify ledger; plans notarized by backend') }}</div>
       </div>
 
       <div class="page-card">
         <div class="page-card-title">
-          <h3>整改计划 · {{ current?.no || '未选择' }}</h3>
+          <h3>{{ t('整改计划 · ', 'Plan · ') }}{{ current?.no || t('未选择', 'Not selected') }}</h3>
           <div class="title-actions">
-            <el-button size="small" plain :disabled="!current || current.status !== '待整改'" :loading="genLoading" @click="openGenerate(current)">AI 生成计划</el-button>
-            <el-button size="small" type="primary" :disabled="!currentPlan.length || current?.status === '已闭环'" :loading="saving" @click="savePlan">提交计划与预算</el-button>
+            <el-button size="small" plain :disabled="!current || current.status !== t('待整改', 'Pending')" :loading="genLoading" @click="openGenerate(current)">{{ t('AI 生成计划', 'AI Generate') }}</el-button>
+            <el-button size="small" type="primary" :disabled="!currentPlan.length || current?.status === t('已闭环', 'Closed')" :loading="saving" @click="savePlan">{{ t('提交计划与预算', 'Submit Plan & Budget') }}</el-button>
           </div>
         </div>
         <el-alert v-if="planError" type="error" :closable="false" show-icon :title="planError" class="list-error" />
         <div v-if="!currentPlan.length" class="plan-empty">
           <div class="pe-icon"><el-icon :size="30"><MagicStick /></el-icon></div>
-          <div>{{ current ? '该事项暂无后端整改计划' : '选择左侧事项后点击「生成计划」' }}</div>
-          <div class="pe-sub">仅展示 /rectify/generate 实际返回的措施、责任部门、时限与优先级</div>
+          <div>{{ current ? t('该事项暂无后端整改计划', 'No backend plan for this issue') : t('选择左侧事项后点击「生成计划」', 'Select an issue and click Generate Plan') }}</div>
+          <div class="pe-sub">{{ t('仅展示 /rectify/generate 实际返回的措施、责任部门、时限与优先级', 'Displays only measures, depts, deadlines and priorities from backend /rectify/generate') }}</div>
         </div>
         <div v-else class="plan-list">
           <div v-for="(p, i) in currentPlan" :key="i" class="plan-item" :style="{ '--d': i }">
@@ -60,16 +60,16 @@
               <div class="pi-meta">
                 <span class="meta-tag"><el-icon><User /></el-icon>{{ p.dept }}</span>
                 <span class="meta-tag"><el-icon><Calendar /></el-icon>{{ p.deadline }}</span>
-                <span :class="['pri', 'pri-' + p.pri]">{{ '优先级 ' + p.pri }}</span>
+                <span :class="['pri', 'pri-' + p.pri]">{{ t('优先级 ', 'Priority ') }}{{ p.pri }}</span>
               </div>
             </div>
-            <el-switch v-model="p.done" :disabled="current?.status === '已闭环'" />
+            <el-switch v-model="p.done" :disabled="current?.status === t('已闭环', 'Closed')" />
           </div>
           <div class="plan-sum">
-            <span>总工期：<b>{{ totalDays }} 天</b></span>
-            <span>责任部门：<b>{{ deptCount }} 个</b></span>
+            <span>{{ t('总工期：', 'Total Duration: ') }}<b>{{ totalDays }}{{ t(' 天', ' days') }}</b></span>
+            <span>{{ t('责任部门：', 'Depts: ') }}<b>{{ deptCount }}{{ t(' 个', '') }}</b></span>
             <el-progress :percentage="donePct" :stroke-width="8" style="flex:1" />
-            <span>{{ donePct }}% 完成</span>
+            <span>{{ donePct }}% {{ t('完成', 'done') }}</span>
           </div>
         </div>
       </div>
@@ -77,34 +77,34 @@
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>整改预算预估</h3>
+        <h3>{{ t('整改预算预估', 'Budget Estimation') }}</h3>
         <div class="title-actions">
-          <el-tag size="small" round type="info">后端预算估算 + 10% 预备费</el-tag>
-          <el-button size="small" type="primary" plain :disabled="!currentBudget.length" :loading="estimating" @click="estimateBudget">按当前分项估算</el-button>
+          <el-tag size="small" round type="info">{{ t('后端预算估算 + 10% 预备费', 'Backend estimate + 10% contingency') }}</el-tag>
+          <el-button size="small" type="primary" plain :disabled="!currentBudget.length" :loading="estimating" @click="estimateBudget">{{ t('按当前分项估算', 'Estimate') }}</el-button>
         </div>
       </div>
       <el-alert v-if="budgetError" type="error" :closable="false" show-icon :title="budgetError" class="list-error" />
-      <el-table :data="currentBudget" size="small" show-summary :summary-method="summaryRow" empty-text="暂无预算数据">
-        <el-table-column prop="cat" label="预算科目" min-width="160" />
-        <el-table-column prop="basis" label="工程量说明" min-width="220" show-overflow-tooltip />
-        <el-table-column label="工程量" width="130">
+      <el-table :data="currentBudget" size="small" show-summary :summary-method="summaryRow" :empty-text="t('暂无预算数据', 'No budget data')">
+        <el-table-column prop="cat" :label="t('预算科目', 'Category')" min-width="160" />
+        <el-table-column prop="basis" :label="t('工程量说明', 'Description')" min-width="220" show-overflow-tooltip />
+        <el-table-column :label="t('工程量', 'Qty')" width="130">
           <template #default="{ row }"><el-input-number v-model="row.qty" :min="0" size="small" controls-position="right" style="width: 106px" /></template>
         </el-table-column>
-        <el-table-column label="参考单价（元）" width="150">
+        <el-table-column :label="t('参考单价（元）', 'Unit Price (CNY)')" width="150">
           <template #default="{ row }"><el-input-number v-model="row.price" :min="0" :step="1000" size="small" controls-position="right" style="width: 126px" /></template>
         </el-table-column>
-        <el-table-column label="金额（万元）" width="122" align="right">
+        <el-table-column :label="t('金额（万元）', 'Amount (W CNY)')" width="122" align="right">
           <template #default="{ row }"><b class="money">{{ ((row.qty * row.price) / 10000).toFixed(2) }}</b></template>
         </el-table-column>
       </el-table>
       <div class="budget-foot">
-        <div class="bf-item"><span>分项小计</span><b>{{ money(estimateResult?.subtotal) }} 元</b></div>
+        <div class="bf-item"><span>{{ t('分项小计', 'Subtotal') }}</span><b>{{ money(estimateResult?.subtotal) }}{{ t(' 元', ' CNY') }}</b></div>
         <el-icon class="bf-plus"><Plus /></el-icon>
-        <div class="bf-item"><span>不可预见费（10%）</span><b>{{ money(estimateResult?.reserve) }} 元</b></div>
+        <div class="bf-item"><span>{{ t('不可预见费（10%）', 'Contingency (10%)') }}</span><b>{{ money(estimateResult?.reserve) }}{{ t(' 元', ' CNY') }}</b></div>
         <el-icon class="bf-plus"><Plus /></el-icon>
-        <div class="bf-item total"><span>整改预算总额</span><b>{{ money(estimateResult?.total) }} 元</b></div>
+        <div class="bf-item total"><span>{{ t('整改预算总额', 'Total Budget') }}</span><b>{{ money(estimateResult?.total) }}{{ t(' 元', ' CNY') }}</b></div>
       </div>
-      <div class="dim-note"><el-icon><InfoFilled /></el-icon>预算分项来自后端生成结果，人工调整后需重新估算并提交</div>
+      <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ t('预算分项来自后端生成结果，人工调整后需重新估算并提交', 'Budget items from backend; re-estimate and submit after manual adjustments') }}</div>
     </div>
   </div>
 </template>
@@ -114,11 +114,16 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { InfoFilled, MagicStick, User, Calendar, Plus } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface Issue { no: string; source: string; topic: string; risk: string; status: string }
 interface PlanItem { measure: string; dept: string; deadline: string; pri: string; done: boolean }
 interface BudgetRow { cat: string; basis: string; qty: number; price: number; unit?: string }
 interface EstimateResult { subtotal?: number; reserve?: number; total?: number; [key: string]: unknown }
+
+const pendingStatus = t('待整改', 'Pending')
+const closedStatus = t('已闭环', 'Closed')
+const inProgressStatus = t('整改中', 'In Progress')
 
 const items = ref<Issue[]>([])
 const current = ref<Issue | null>(null)
@@ -135,10 +140,10 @@ const estimateResult = ref<EstimateResult | null>(null)
 
 const currentPlan = computed(() => (current.value ? plans.value[current.value.no] ?? [] : []))
 const currentBudget = computed(() => (current.value ? budgets.value[current.value.no] ?? [] : []))
-const totalDays = computed(() => currentPlan.value.reduce((sum, p) => sum + parseInt(p.deadline || '0', 10) * (p.pri === '高' ? 1 : 0.3), 0).toFixed(0))
+const totalDays = computed(() => currentPlan.value.reduce((sum, p) => sum + parseInt(p.deadline || '0', 10) * (p.pri === t('高', 'High') ? 1 : 0.3), 0).toFixed(0))
 const deptCount = computed(() => new Set(currentPlan.value.map(p => p.dept)).size)
 const donePct = computed(() => (currentPlan.value.length ? Math.round((currentPlan.value.filter(p => p.done).length / currentPlan.value.length) * 100) : 0))
-const money = (value?: number) => value == null ? '—' : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+const money = (value?: number) => value == null ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })
 
 async function loadIssues() {
   issuesLoading.value = true
@@ -157,7 +162,7 @@ async function loadIssues() {
   } catch (e: any) {
     items.value = []
     current.value = null
-    issuesError.value = '整改事项加载失败：' + (e?.message || '请稍后重试')
+    issuesError.value = t('整改事项加载失败：', 'Failed to load issues: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     issuesLoading.value = false
   }
@@ -171,7 +176,7 @@ function onSelect(row: Issue | null) {
 }
 
 async function openGenerate(row: Issue | null) {
-  if (!row || row.status !== '待整改') return
+  if (!row || row.status !== pendingStatus) return
   current.value = row
   genLoading.value = true
   planError.value = ''
@@ -188,7 +193,7 @@ async function openGenerate(row: Issue | null) {
     })
     const plan = Array.isArray(res?.data?.plan) ? res.data.plan : []
     const budget = Array.isArray(res?.data?.budget) ? res.data.budget : []
-    if (!plan.length) throw new Error('后端未返回整改措施')
+    if (!plan.length) throw new Error(t('后端未返回整改措施', 'Backend did not return measures'))
     plans.value[row.no] = plan.map((item: any) => ({
       measure: String(item.measure ?? ''),
       dept: String(item.dept ?? ''),
@@ -205,7 +210,7 @@ async function openGenerate(row: Issue | null) {
     }))
     await estimateBudget()
   } catch (e: any) {
-    planError.value = '整改计划生成失败：' + (e?.message || '请稍后重试')
+    planError.value = t('整改计划生成失败：', 'Failed to generate plan: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     genLoading.value = false
   }
@@ -218,10 +223,10 @@ async function estimateBudget() {
   try {
     const res: any = await request.post('/v1/enterprise/rectify/budget/estimate', { rows: currentBudget.value })
     estimateResult.value = res?.data ?? null
-    if (!estimateResult.value) throw new Error('后端未返回预算估算结果')
+    if (!estimateResult.value) throw new Error(t('后端未返回预算估算结果', 'Backend did not return estimate'))
   } catch (e: any) {
     estimateResult.value = null
-    budgetError.value = '预算估算失败：' + (e?.message || '请稍后重试')
+    budgetError.value = t('预算估算失败：', 'Estimation failed: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     estimating.value = false
   }
@@ -229,7 +234,7 @@ async function estimateBudget() {
 
 async function savePlan() {
   if (!current.value || !currentPlan.value.length) return
-  if (current.value.status === '已闭环') return
+  if (current.value.status === closedStatus) return
   saving.value = true
   planError.value = ''
   try {
@@ -242,12 +247,12 @@ async function savePlan() {
       plan: currentPlan.value,
       budget: currentBudget.value
     })
-    if (res?.code !== 0 || !res?.data?.submitted) throw new Error(res?.message || '后端未确认整改提交结果')
-    issue.status = '整改中'
-    const block = res.data?.blockSeq ? '，存证区块 #' + res.data.blockSeq : ''
-    ElMessage.success('整改计划与预算已提交' + block)
+    if (res?.code !== 0 || !res?.data?.submitted) throw new Error(res?.message || t('后端未确认整改提交结果', 'Backend did not confirm submit'))
+    issue.status = inProgressStatus
+    const block = res.data?.blockSeq ? t('，存证区块 #', ', block #') + res.data.blockSeq : ''
+    ElMessage.success(t('整改计划与预算已提交', 'Plan & budget submitted') + block)
   } catch (e: any) {
-    planError.value = '整改计划提交失败：' + (e?.message || '请稍后重试')
+    planError.value = t('整改计划提交失败：', 'Submit failed: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     saving.value = false
   }
@@ -256,7 +261,7 @@ async function savePlan() {
 function summaryRow({ columns, data }: { columns: { property?: string }[]; data: BudgetRow[] }) {
   const idx = columns.findIndex(c => c.property === 'cat')
   const amount = data.reduce((sum, row) => sum + row.qty * row.price, 0)
-  return columns.map((_, i) => (i === idx ? '分项小计（不含预备费）' : i === idx + 4 ? (amount / 10000).toFixed(2) + ' 万元' : ''))
+  return columns.map((_, i) => (i === idx ? t('分项小计（不含预备费）', 'Subtotal (no contingency)') : i === idx + 4 ? (amount / 10000).toFixed(2) + ' W CNY' : ''))
 }
 
 onMounted(loadIssues)

@@ -1,126 +1,126 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">证据链管理</div>
-      <div class="sub">将发票 / 磅单 / 运单 / 化验单 / 现场照片 逐条挂到业务对象，全链路可追溯</div>
+      <div class="title">{{ t('证据链管理', 'Evidence Chain') }}</div>
+      <div class="sub">{{ t('将发票 / 磅单 / 运单 / 化验单 / 现场照片 逐条挂到业务对象，全链路可追溯', 'Attach invoices, weight tickets, waybills, lab reports and photos to business objects for full traceability') }}</div>
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>业务维度</h3>
-        <el-button size="small" type="primary" plain @click="addVisible = true">+ 新增证据</el-button>
+        <h3>{{ t('业务维度', 'By Business') }}</h3>
+        <el-button size="small" type="primary" plain @click="addVisible = true">+ {{ t('新增证据', 'Add Evidence') }}</el-button>
       </div>
 
       <el-tabs v-model="activeTab" @tab-change="onTabChange">
-        <el-tab-pane label="核算报告" name="REPORT" />
-        <el-tab-pane label="碳足迹护照" name="PASSPORT" />
-        <el-tab-pane label="产品碳足迹/EPD声明" name="DECLARATION" />
-        <el-tab-pane label="核算计算批次" name="CALC" />
+        <el-tab-pane :label="t('核算报告', 'Accounting Report')" name="REPORT" />
+        <el-tab-pane :label="t('碳足迹护照', 'Passport')" name="PASSPORT" />
+        <el-tab-pane :label="t('产品碳足迹/EPD声明', 'Product Footprint/EPD')" name="DECLARATION" />
+        <el-tab-pane :label="t('核算计算批次', 'Calc Batch')" name="CALC" />
       </el-tabs>
 
       <div v-if="activeTab === 'REPORT'" class="biz-select">
-        <el-select v-model="selectedBizId" placeholder="选择核算报告" style="width:360px" clearable filterable>
-          <el-option v-for="r in reports" :key="r.id" :label="`${r.report_no || r.id} · ${r.report_name || '报告'}`" :value="r.id" />
+        <el-select v-model="selectedBizId" :placeholder="t('选择核算报告', 'Select report')" style="width:360px" clearable filterable>
+          <el-option v-for="r in reports" :key="r.id" :label="`${r.report_no || r.id} · ${r.report_name || t('报告', 'Report')}`" :value="r.id" />
         </el-select>
       </div>
       <div v-else-if="activeTab === 'DECLARATION'" class="biz-select">
-        <el-select v-model="selectedBizId" placeholder="选择产品碳足迹 / EPD 声明" style="width:420px" clearable filterable>
-          <el-option v-for="f in footprints" :key="f.id" :label="`${f.product_name || '产品'} · ${f.period || ''}  ${f.epd_no || ''}`" :value="f.id" />
+        <el-select v-model="selectedBizId" :placeholder="t('选择产品碳足迹 / EPD 声明', 'Select footprint / EPD')" style="width:420px" clearable filterable>
+          <el-option v-for="f in footprints" :key="f.id" :label="`${f.product_name || t('产品', 'Product')} · ${f.period || ''}  ${f.epd_no || ''}`" :value="f.id" />
         </el-select>
       </div>
       <div v-else-if="activeTab === 'PASSPORT'" class="biz-select">
-        <el-select v-model="selectedBizId" placeholder="选择碳足迹护照" style="width:420px" clearable filterable>
+        <el-select v-model="selectedBizId" :placeholder="t('选择碳足迹护照', 'Select passport')" style="width:420px" clearable filterable>
           <el-option v-for="p in passports.filter((x: any) => x.passportId)" :key="p.passportId"
                      :label="`${p.passportNo || p.no} · ${p.product || ''}`" :value="p.passportId" />
         </el-select>
-        <span class="dim-note">仅已签发护照可挂证据</span>
+        <span class="dim-note">{{ t('仅已签发护照可挂证据', 'Only issued passports can attach evidence') }}</span>
       </div>
       <div v-else class="biz-select">
-        <el-input v-model="selectedBizIdStr" placeholder="请手动输入业务主表 ID（该列表暂未实现）" style="width:320px" />
-        <el-button size="small" type="primary" :disabled="!selectedBizIdStr" @click="selectedBizId = Number(selectedBizIdStr)">确定</el-button>
+        <el-input v-model="selectedBizIdStr" :placeholder="t('请手动输入业务主表 ID（该列表暂未实现）', 'Enter business ID (list not implemented)')" style="width:320px" />
+        <el-button size="small" type="primary" :disabled="!selectedBizIdStr" @click="selectedBizId = Number(selectedBizIdStr)">{{ t('确定', 'OK') }}</el-button>
       </div>
 
       <el-divider />
 
       <el-table v-if="selectedBizId" :data="evidences" size="small" stripe v-loading="loading">
         <el-table-column label="#" width="60" type="index" :index="rowIndex" />
-        <el-table-column prop="evidence_type" label="证据类型" width="140">
+        <el-table-column prop="evidence_type" :label="t('证据类型', 'Type')" width="140">
           <template #default="{ row }">
             <el-tag size="small" :type="evidenceTag(row.evidence_type)">
               {{ evidenceLabel(row.evidence_type) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="ticket_no" label="单号" width="180" show-overflow-tooltip />
-        <el-table-column prop="material_name" label="物料/产品" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="amount" label="数量/金额" width="130">
+        <el-table-column prop="ticket_no" :label="t('单号', 'Ticket No.')" width="180" show-overflow-tooltip />
+        <el-table-column prop="material_name" :label="t('物料/产品', 'Material/Product')" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="amount" :label="t('数量/金额', 'Qty/Amount')" width="130">
           <template #default="{ row }">{{ row.amount != null ? Number(row.amount).toFixed(3) : '—' }}</template>
         </el-table-column>
-        <el-table-column label="关联文件" min-width="200">
+        <el-table-column :label="t('关联文件', 'Attached File')" min-width="200">
           <template #default="{ row }">
             <span v-if="row.file_id" class="file-link">
               📎 {{ row.file_name || 'sys_file#' + row.file_id }}
-              <el-button link type="primary" size="small" @click="openFile(row)">下载</el-button>
+              <el-button link type="primary" size="small" @click="openFile(row)">{{ t('下载', 'Download') }}</el-button>
             </span>
-            <span v-else-if="row.lab_report_no" class="file-link">🧪 化验单 {{ row.lab_report_no }}</span>
+            <span v-else-if="row.lab_report_no" class="file-link">🧪 {{ t('化验单', 'Lab Report') }} {{ row.lab_report_no }}</span>
             <span v-else style="color:#999">—</span>
           </template>
         </el-table-column>
-        <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="create_time" label="创建时间" width="160" />
-        <el-table-column label="操作" width="120" fixed="right">
+        <el-table-column prop="remark" :label="t('备注', 'Remark')" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="create_time" :label="t('创建时间', 'Created At')" width="160" />
+        <el-table-column :label="t('操作', 'Action')" width="120" fixed="right">
           <template #default="{ row }">
-            <el-button link type="danger" size="small" :loading="delId === row.id" @click="onDelete(row)">删除</el-button>
+            <el-button link type="danger" size="small" :loading="delId === row.id" @click="onDelete(row)">{{ t('删除', 'Delete') }}</el-button>
           </template>
         </el-table-column>
-        <template #empty><el-empty description="还没有证据，点击右上角「新增证据」开始" :image-size="70" /></template>
+        <template #empty><el-empty :description="t('还没有证据，点击右上角「新增证据」开始', 'No evidence yet. Click Add Evidence')" :image-size="70" /></template>
       </el-table>
-      <el-empty v-else description="请先选择业务主表" :image-size="70" />
+      <el-empty v-else :description="t('请先选择业务主表', 'Select a business object first')" :image-size="70" />
     </div>
 
-    <el-dialog v-model="addVisible" title="新增证据" width="560px" :close-on-click-modal="false">
+    <el-dialog v-model="addVisible" :title="t('新增证据', 'Add Evidence')" width="560px" :close-on-click-modal="false">
       <el-form :model="form" label-width="110px">
-        <el-form-item label="业务类型">
+        <el-form-item :label="t('业务类型', 'Business Type')">
           <el-tag size="small">{{ activeTab }} · {{ evidenceBizLabel(activeTab) }}</el-tag>
         </el-form-item>
-        <el-form-item label="证据类型">
+        <el-form-item :label="t('证据类型', 'Evidence Type')">
           <el-select v-model="form.evidenceType" style="width:100%">
-            <el-option label="发票" value="INVOICE" />
-            <el-option label="磅单" value="WEIGHT_TICKET" />
-            <el-option label="运单" value="TRANSPORT" />
-            <el-option label="化验单" value="LAB_REPORT" />
-            <el-option label="现场照片" value="REPORT_PHOTO" />
-            <el-option label="其他" value="OTHER" />
+            <el-option :label="t('发票', 'Invoice')" value="INVOICE" />
+            <el-option :label="t('磅单', 'Weight Ticket')" value="WEIGHT_TICKET" />
+            <el-option :label="t('运单', 'Waybill')" value="TRANSPORT" />
+            <el-option :label="t('化验单', 'Lab Report')" value="LAB_REPORT" />
+            <el-option :label="t('现场照片', 'Site Photo')" value="REPORT_PHOTO" />
+            <el-option :label="t('其他', 'Other')" value="OTHER" />
           </el-select>
         </el-form-item>
-        <el-form-item label="发票/磅单号">
-          <el-input v-model="form.ticketNo" placeholder="可选：开票号 / 磅单号 / 运单号" />
+        <el-form-item :label="t('发票/磅单号', 'Ticket No.')">
+          <el-input v-model="form.ticketNo" :placeholder="t('可选：开票号 / 磅单号 / 运单号', 'Optional: invoice / weight / waybill no.')" />
         </el-form-item>
-        <el-form-item label="物料/产品">
-          <el-input v-model="form.materialName" placeholder="可选" />
+        <el-form-item :label="t('物料/产品', 'Material/Product')">
+          <el-input v-model="form.materialName" :placeholder="t('可选', 'Optional')" />
         </el-form-item>
-        <el-form-item label="数量/金额">
+        <el-form-item :label="t('数量/金额', 'Qty/Amount')">
           <el-input-number v-model="form.amount" :precision="3" :min="0" :controls="false" style="width:100%" />
         </el-form-item>
-        <el-form-item label="关联文件">
+        <el-form-item :label="t('关联文件', 'Attach File')">
           <el-upload :show-file-list="false" :limit="1" :http-request="uploadFile">
-            <el-button size="small">上传发票 / 磅单 / 运单 / 照片</el-button>
+            <el-button size="small">{{ t('上传发票 / 磅单 / 运单 / 照片', 'Upload invoice / ticket / waybill / photo') }}</el-button>
           </el-upload>
           <span v-if="form.fileId" class="uploaded">
-            已上传：{{ uploadedName || ('fileId ' + form.fileId) }}
-            <el-button link type="primary" size="small" @click="openUploaded">打开</el-button>
+            {{ t('已上传：', 'Uploaded: ') }}{{ uploadedName || ('fileId ' + form.fileId) }}
+            <el-button link type="primary" size="small" @click="openUploaded">{{ t('打开', 'Open') }}</el-button>
           </span>
         </el-form-item>
-        <el-form-item label="备注">
+        <el-form-item :label="t('备注', 'Remark')">
           <el-input v-model="form.remark" type="textarea" :rows="2" />
         </el-form-item>
-        <el-form-item label="排序">
+        <el-form-item :label="t('排序', 'Sort')">
           <el-input-number v-model="form.sort" :min="0" :controls="false" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="addVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button @click="addVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="save">{{ t('保存', 'Save') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -131,6 +131,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/utils/request'
 import { downloadFileById } from '@/utils/file'
+import { t } from '@/utils/i18n'
 
 const activeTab = ref('REPORT')
 const selectedBizId = ref<number | null>(null)
@@ -161,11 +162,24 @@ const form = reactive<any>({
 })
 
 function evidenceBizLabel(tab: string) {
-  return ({ REPORT: '核算报告', PASSPORT: '碳足迹护照', DECLARATION: '产品碳足迹', CALC: '核算批次' } as any)[tab] || tab
+  const map: Record<string, string> = {
+    REPORT: t('核算报告', 'Accounting Report'),
+    PASSPORT: t('碳足迹护照', 'Passport'),
+    DECLARATION: t('产品碳足迹', 'Product Footprint'),
+    CALC: t('核算批次', 'Calc Batch')
+  }
+  return map[tab] || tab
 }
-function evidenceLabel(t: string) {
-  const m: Record<string, string> = { INVOICE: '发票', WEIGHT_TICKET: '磅单', TRANSPORT: '运单', LAB_REPORT: '化验单', REPORT_PHOTO: '现场照片', OTHER: '其他' }
-  return m[t] || t || '—'
+function evidenceLabel(type: string) {
+  const m: Record<string, string> = {
+    INVOICE: t('发票', 'Invoice'),
+    WEIGHT_TICKET: t('磅单', 'Weight Ticket'),
+    TRANSPORT: t('运单', 'Waybill'),
+    LAB_REPORT: t('化验单', 'Lab Report'),
+    REPORT_PHOTO: t('现场照片', 'Site Photo'),
+    OTHER: t('其他', 'Other')
+  }
+  return m[type] || type || '—'
 }
 function evidenceTag(t: string) {
   const m: Record<string, string> = { INVOICE: 'primary', WEIGHT_TICKET: 'success', TRANSPORT: 'warning', LAB_REPORT: 'danger', REPORT_PHOTO: 'info', OTHER: '' }
@@ -184,12 +198,12 @@ async function uploadFile(options: any) {
   fd.append('bizType', 'EVIDENCE')
   try {
     const r: any = await request.post('/v1/files/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-    if (r?.code !== 0 || !r.data?.fileId) throw new Error(r?.message || '上传失败')
+    if (r?.code !== 0 || !r.data?.fileId) throw new Error(r?.message || t('上传失败', 'Upload failed'))
     form.fileId = r.data.fileId
     uploadedName.value = r.data.name || options.file?.name || ''
-    ElMessage.success('文件已上传')
+    ElMessage.success(t('文件已上传', 'File uploaded'))
   } catch (e: any) {
-    ElMessage.error('上传失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('上传失败：', 'Upload failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   }
 }
 
@@ -232,7 +246,6 @@ async function loadEvidences() {
     })
     evidences.value = Array.isArray(r?.data) ? r.data : []
   } catch (e: any) {
-    // fallback
     try {
       const r2: any = await request.get('/v1/enterprise/evidence/by-biz', { params: { type: activeTab.value, id: selectedBizId.value } })
       evidences.value = Array.isArray(r2?.data) ? r2.data : []
@@ -241,7 +254,7 @@ async function loadEvidences() {
 }
 
 async function save() {
-  if (!selectedBizId.value) { ElMessage.warning('请先选择业务主表'); return }
+  if (!selectedBizId.value) { ElMessage.warning(t('请先选择业务主表', 'Select a business object first')); return }
   saving.value = true
   try {
     await request.post('/v1/enterprise/evidence/add', {
@@ -255,26 +268,26 @@ async function save() {
       remark: form.remark,
       sort: form.sort
     })
-    ElMessage.success('证据已添加')
+    ElMessage.success(t('证据已添加', 'Evidence added'))
     addVisible.value = false
     form.evidenceType = 'INVOICE'; form.ticketNo = ''; form.materialName = ''
     form.amount = null; form.fileId = null; form.remark = ''; form.sort = 0
     uploadedName.value = ''
     await loadEvidences()
   } catch (e: any) {
-    ElMessage.error('保存失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('保存失败：', 'Save failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally { saving.value = false }
 }
 
 async function onDelete(row: any) {
-  await ElMessageBox.confirm('确认删除该条证据？', '提示', { type: 'warning' })
+  await ElMessageBox.confirm(t('确认删除该条证据？', 'Confirm deletion of this evidence?'), t('提示', 'Confirm'), { type: 'warning' })
   delId.value = row.id
   try {
     await request.delete('/v1/enterprise/evidence/' + row.id)
-    ElMessage.success('已删除')
+    ElMessage.success(t('已删除', 'Deleted'))
     await loadEvidences()
   } catch (e: any) {
-    ElMessage.error('删除失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('删除失败：', 'Delete failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally { delId.value = null }
 }
 
