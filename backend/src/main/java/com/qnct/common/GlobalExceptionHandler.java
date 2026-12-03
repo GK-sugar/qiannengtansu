@@ -9,9 +9,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -44,6 +46,20 @@ public class GlobalExceptionHandler {
                 .map(f -> f.getField() + " " + f.getDefaultMessage())
                 .orElse("参数校验失败");
         return Result.fail(400, msg);
+    }
+
+    /** 查询参数 / 路径参数类型不匹配（如 id=abc），属于客户端错误 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> onTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return Result.fail(400, "参数类型错误：" + e.getName());
+    }
+
+    /** 必填查询参数缺失或为空，属于客户端错误 */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> onMissingParam(MissingServletRequestParameterException e) {
+        return Result.fail(400, "缺少必填参数：" + e.getParameterName());
     }
 
     @ExceptionHandler(AccessDeniedException.class)
