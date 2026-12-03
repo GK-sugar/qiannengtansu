@@ -192,6 +192,15 @@
                 show-icon
                 :title="t('申请已被驳回，请根据审批意见修改材料后重新提交', 'Application rejected, please revise materials and resubmit')"
               />
+              <el-button
+                v-if="queryResult.status === 'REJECTED'"
+                class="reapply-btn"
+                type="primary"
+                plain
+                @click="reapply"
+              >
+                {{ t('修改后重新申请', 'Revise and reapply') }}
+              </el-button>
             </div>
 
             <el-empty v-else :description="t('尚未查询', 'Not yet queried')" :image-size="90" />
@@ -287,6 +296,8 @@ function validate() {
   if (!form.orgName.trim()) return t('请填写机构全称', 'Please enter org full name')
   if (!form.contactName.trim()) return t('请填写联系人', 'Please enter contact')
   if (!/^1[3-9]\d{9}$/.test(form.contactPhone.trim())) return t('联系电话格式不正确', 'Invalid phone format')
+  if (!form.province.trim()) return t('请填写省', 'Please enter province')
+  if (!form.city.trim()) return t('请填写市/州', 'Please enter city/prefecture')
   if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(form.username.trim())) return t('登录账号需以字母开头，4-32 位字母、数字或下划线', 'Account must start with letter, 4-32 letters/digits/underscores')
   if (form.password.length < 8) return t('密码至少 8 位', 'Password must be at least 8 chars')
   if (form.password !== form.confirmPassword) return t('两次输入的密码不一致', 'Passwords do not match')
@@ -353,6 +364,36 @@ function resetForm() {
   })
   licenseName.value = ''
   agreed.value = false
+}
+
+/** 驳回后重新申请：带回原申请信息，但密码与资质附件需重新填写/上传。 */
+function reapply() {
+  const q = queryResult.value || {}
+  Object.assign(form, {
+    orgType: q.orgType || form.orgType,
+    orgName: q.orgName || '',
+    shortName: q.shortName || '',
+    orgCode: q.orgCode || '',
+    legalPerson: q.legalPerson || '',
+    contactName: q.contactName || '',
+    contactPhone: q.contactPhone || query.phone,
+    email: q.email || '',
+    province: q.province || '贵州省',
+    city: q.city || '贵阳市',
+    district: q.district || '',
+    address: q.address || '',
+    industryType: q.industryType || '',
+    industryCode: q.industryCode || '',
+    username: q.username || '',
+    password: '',
+    confirmPassword: '',
+    realName: q.realName || q.contactName || '',
+    licenseFileId: null
+  })
+  licenseName.value = ''
+  agreed.value = false
+  activeTab.value = 'apply'
+  ElMessage.info(t('已带入原申请信息，请修改后重新提交并设置新密码', 'Previous info loaded; revise and submit with a new password'))
 }
 
 async function doQuery() {
@@ -472,6 +513,7 @@ async function doQuery() {
 .qr-no { font-size: 13px; color: #00a67e; font-weight: 700; letter-spacing: 0.5px; }
 .qr-org { font-size: 16px; font-weight: 700; margin-top: 4px; }
 .qr-steps { margin: 20px 0 14px; }
+.reapply-btn { margin-top: 12px; }
 .opinion-list { margin-bottom: 12px; }
 .opinion-item {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;

@@ -69,8 +69,16 @@ public class FileController {
     public ResponseEntity<byte[]> download(@PathVariable long id) {
         Map<String, Object> meta = files.find(id);
         LoginUser lu = SecurityUtils.current();
+        String roleKey = lu == null ? null : lu.getRoleKey();
+        String bizType = meta.get("biz_type") == null ? "" : String.valueOf(meta.get("biz_type"));
+        boolean privileged = "admin".equals(roleKey) || "gov".equals(roleKey) || "national".equals(roleKey);
+        // 注册资质附件由公开入口上传，sys_file.org_id 为空；必须只允许监管端下载，
+        // 否则任意登录企业/机构都可通过自增 fileId 枚举并下载他人的营业执照。
+        if ("REG_LICENSE".equalsIgnoreCase(bizType) && !privileged) {
+            throw new BizException(403, "无权下载注册资质文件");
+        }
         Object orgId = meta.get("org_id");
-        if (lu != null && "enterprise".equals(lu.getRoleKey()) && orgId != null
+        if (lu != null && "enterprise".equals(roleKey) && orgId != null
                 && !String.valueOf(orgId).equals(String.valueOf(lu.getOrgId()))) {
             throw new BizException("无权下载其他机构的文件");
         }

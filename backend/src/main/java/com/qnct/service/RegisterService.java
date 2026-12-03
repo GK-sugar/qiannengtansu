@@ -2,15 +2,15 @@ package com.qnct.service;
 
 import com.qnct.common.BizException;
 import com.qnct.security.DataScopeContext;
+import com.qnct.security.DataScopeContext.Scope;
 import com.qnct.security.LoginUser;
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,7 +25,6 @@ import java.util.regex.Pattern;
  * 企业 / 第三方核查机构注册：公开申请 → 省级初审 → 国家终审 → 自动开通账号。
  * 省级、国家级监管账号由平台统一维护，注册入口直接拒绝。
  */
-@Slf4j
 @Service
 public class RegisterService {
 
@@ -71,6 +70,7 @@ public class RegisterService {
                             String username, String password, String realName) {}
 
     /** 提交注册申请：仅接受 ENTERPRISE / AGENCY，密码立即 BCrypt，落库后写入哈希链 */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> submit(ApplyForm f) {
         if (f == null) {
             throw new BizException("注册信息不能为空");
@@ -88,6 +88,7 @@ public class RegisterService {
         if (!PHONE.matcher(phone).matches()) {
             throw new BizException("联系电话格式不正确");
         }
+        String city = required(f.city(), "所在市/州不能为空");
         String username = required(f.username(), "登录账号不能为空");
         if (!USERNAME.matcher(username).matches()) {
             throw new BizException("登录账号需以字母开头，4-32 位字母、数字或下划线");
@@ -104,15 +105,18 @@ public class RegisterService {
             throw new BizException("统一社会信用代码格式不正确");
         }
         if (count("SELECT COUNT(*) FROM sys_user WHERE username = ?", username) > 0) {
-            throw new BizException("该登录账号已被占用，请更换");
+            throw conflict("该登录账号已被占用，请更换");
         }
         if (count("SELECT COUNT(*) FROM sys_register_apply WHERE username = ? AND status IN (?,?)",
                 username, PENDING_PROVINCE, PENDING_NATIONAL) > 0) {
-            throw new BizException("该登录账号已有待审批的注册申请");
+            throw conflict("该登录账号已有待审批的注册申请，请使用受理编号+手机号查询进度");
         }
         if (orgCode != null && count("SELECT COUNT(*) FROM sys_register_apply WHERE org_code = ? AND status IN (?,?)",
                 orgCode, PENDING_PROVINCE, PENDING_NATIONAL) > 0) {
-            throw new BizException("该机构已有待审批的注册申请");
+            throw conflict("该机构已有待审批的注册申请，请使用受理编号+手机号查询进度");
+        }
+        if (orgCode != null && count("SELECT COUNT(*) FROM sys_org WHERE org_code = ? AND deleted = 0", orgCode) > 0) {
+            throw conflict("该机构已通过注册，请直接登录或联系平台找回账号");
         }
         Long licenseFileId = f.licenseFileId();
         if (licenseFileId != null && count("SELECT COUNT(*) FROM sys_file WHERE id = ? AND biz_type = 'REG_LICENSE' AND deleted = 0",
@@ -126,16 +130,21 @@ public class RegisterService {
         }
         String province = defaultIfBlank(f.province(), "贵州省");
         String tempNo = "TMP-" + UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO sys_register_apply (apply_no, org_type, org_name, short_name, org_code, legal_person,
-                    contact_name, contact_phone, email, province, city, district, address, industry_type,
-                    industry_code, license_file_id, username, password_hash, real_name, status)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                tempNo, orgType, orgName, trim(f.shortName()), orgCode, trim(f.legalPerson()),
-                contactName, phone, trim(f.email()), province, trim(f.city()), trim(f.district()),
-                trim(f.address()), trim(f.industryType()), trim(f.industryCode()), licenseFileId,
-                username, passwordEncoder.encode(password), realName, PENDING_PROVINCE);
+        try {
+            jdbc.update("""
+                    INSERT INTO sys_register_apply (apply_no, org_type, org_name, short_name, org_code, legal_person,
+                        contact_name, contact_phone, email, province, city, district, address, industry_type,
+                        industry_code, license_file_id, username, password_hash, real_name, status)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    tempNo, orgType, orgName, trim(f.shortName()), orgCode, trim(f.legalPerson()),
+                    contactName, phone, trim(f.email()), province, city, trim(f.district()),
+                    trim(f.address()), trim(f.industryType()), trim(f.industryCode()), licenseFileId,
+                    username, passwordEncoder.encode(password), realName, PENDING_PROVINCE);
+        } catch (DuplicateKeyException e) {
+            // V20 唯一索引兜底并发提交：同一活动 username / org_code 只允许一条
+            throw conflict("该登录账号或机构已有待审批的注册申请，请勿重复提交");
+        }
         Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         if (id == null || id <= 0) {
             throw new BizException("注册申请保存失败，请稍后重试");
@@ -182,77 +191,146 @@ public class RegisterService {
         return row;
     }
 
-    /** 审批列表：status 为空时返回全部（最多 200 条）；REGION 账号仅限本市申请 */
+    /** 审批列表：status 为空时返回全部（最多 200 条）；按操作员数据范围强制过滤 */
     public List<Map<String, Object>> list(String status) {
+        ScopeFilter scope = scopeFilter();
         String s = trim(status);
-        String city = DataScopeContext.regionCity();
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("SELECT ").append(COLUMNS).append(" FROM sys_register_apply WHERE 1=1");
         if (s != null) {
             sql.append(" AND status = ?");
             args.add(s);
         }
-        if (city != null) {
-            sql.append(" AND city = ?");
-            args.add(city);
-        }
+        appendScope(sql, args, scope);
         sql.append(" ORDER BY create_time DESC LIMIT 200");
         List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
         rows.forEach(r -> r.put("statusText", statusText(String.valueOf(r.get("status")))));
         return rows;
     }
 
-    private void requireSameCity(Map<String, Object> row) {
-        String city = DataScopeContext.regionCity();
-        if (city == null) {
-            return;
+    /** 审批动作的范围守卫：省厅本级按省、市州局按省+市；ALL 不限制。 */
+    private void requireInScope(Map<String, Object> row) {
+        ScopeFilter scope = scopeFilter();
+        if (scope.province() != null && !scope.province().equals(text(row.get("province")))) {
+            throw new BizException(403, "无权处理其他省/市的注册申请");
         }
-        Object applyCity = row.get("city");
-        if (applyCity == null || !city.equals(String.valueOf(applyCity))) {
+        if (scope.city() != null && !scope.city().equals(text(row.get("city")))) {
             throw new BizException(403, "无权处理其他市州的注册申请");
         }
     }
 
+    /**
+     * 注册审批专用数据范围：
+     *   ALL    → 全省/全国；
+     *   REGION → 省厅本级（parent_id=0）按省，市州局（parent_id>0）按省+市；
+     *   SELF/ORG → 无注册审批权（403）。
+     * 不复用 DataScopeContext.regionCity()，避免影响其他业务模块的市州过滤语义。
+     */
+    private ScopeFilter scopeFilter() {
+        var holder = DataScopeContext.get();
+        if (holder.scope() == Scope.ALL) {
+            return new ScopeFilter(null, null);
+        }
+        if (holder.scope() != Scope.REGION || holder.orgId() == null) {
+            throw new BizException(403, "无权处理注册审批");
+        }
+        List<Map<String, Object>> orgs = jdbc.queryForList(
+                "SELECT province, city, parent_id FROM sys_org WHERE id = ? AND deleted = 0 LIMIT 1",
+                holder.orgId());
+        if (orgs.isEmpty()) {
+            throw new BizException(403, "操作员机构不存在，无法确定数据范围");
+        }
+        Map<String, Object> org = orgs.get(0);
+        String province = text(org.get("province"));
+        if (province == null) {
+            throw new BizException(403, "操作员机构缺少省份，无法确定数据范围");
+        }
+        Object parent = org.get("parent_id");
+        boolean provinceLevel = parent == null || Long.parseLong(String.valueOf(parent)) == 0L;
+        if (provinceLevel) {
+            return new ScopeFilter(province, null);
+        }
+        String city = text(org.get("city"));
+        if (city == null) {
+            throw new BizException(403, "操作员机构缺少市州，无法确定数据范围");
+        }
+        return new ScopeFilter(province, city);
+    }
+
+    private void appendScope(StringBuilder sql, List<Object> args, ScopeFilter scope) {
+        if (scope.province() != null) {
+            sql.append(" AND province = ?");
+            args.add(scope.province());
+        }
+        if (scope.city() != null) {
+            sql.append(" AND city = ?");
+            args.add(scope.city());
+        }
+    }
+
+    private static String text(Object v) {
+        if (v == null) {
+            return null;
+        }
+        String s = String.valueOf(v).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private record ScopeFilter(String province, String city) {}
+
     /** 省级初审通过：转入国家终审队列 */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> provinceApprove(long id, String opinion, LoginUser operator) {
-        Map<String, Object> row = load(id);
-        requireSameCity(row);
+        Map<String, Object> row = loadForUpdate(id);
+        requireInScope(row);
         requireStatus(row, PENDING_PROVINCE, "该申请不在待省级审批状态");
         String op = defaultIfBlank(opinion, "材料齐全，同意报国家终审");
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE sys_register_apply
                    SET status = ?, province_opinion = ?, province_by = ?, province_by_name = ?, province_time = NOW()
                  WHERE id = ? AND status = ?
                 """, PENDING_NATIONAL, op, operatorId(operator), operatorName(operator), id, PENDING_PROVINCE);
+        if (updated == 0) {
+            throw conflict("申请状态已变化，请刷新后重试");
+        }
         appendChain(id, "PROVINCE_APPROVED", row, PENDING_NATIONAL, op, operator);
         return load(id);
     }
 
-    /** 省级驳回：流程终止，可修改后重新申请 */
+    /** 省级驳回：REJECTED 终态，申请人修改后可重新提交新申请 */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> rejectByProvince(long id, String opinion, LoginUser operator) {
-        Map<String, Object> row = load(id);
-        requireSameCity(row);
+        Map<String, Object> row = loadForUpdate(id);
+        requireInScope(row);
         requireStatus(row, PENDING_PROVINCE, "该申请不在待省级审批状态");
         String op = required(opinion, "驳回原因不能为空");
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE sys_register_apply
                    SET status = ?, province_opinion = ?, province_by = ?, province_by_name = ?, province_time = NOW()
                  WHERE id = ? AND status = ?
                 """, REJECTED, op, operatorId(operator), operatorName(operator), id, PENDING_PROVINCE);
+        if (updated == 0) {
+            throw conflict("申请状态已变化，请刷新后重试");
+        }
         appendChain(id, "PROVINCE_REJECTED", row, REJECTED, op, operator);
         return load(id);
     }
 
-    /** 国家终审驳回：退回省级备案，流程终止 */
+    /** 国家终审驳回：REJECTED 终态，不自动退回省审；申请人需重新提交新申请 */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> rejectByNational(long id, String opinion, LoginUser operator) {
-        Map<String, Object> row = load(id);
+        requireAllScope();
+        Map<String, Object> row = loadForUpdate(id);
         requireStatus(row, PENDING_NATIONAL, "该申请不在待国家终审状态");
         String op = required(opinion, "驳回原因不能为空");
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE sys_register_apply
                    SET status = ?, national_opinion = ?, national_by = ?, national_by_name = ?, national_time = NOW()
                  WHERE id = ? AND status = ?
                 """, REJECTED, op, operatorId(operator), operatorName(operator), id, PENDING_NATIONAL);
+        if (updated == 0) {
+            throw conflict("申请状态已变化，请刷新后重试");
+        }
         appendChain(id, "NATIONAL_REJECTED", row, REJECTED, op, operator);
         return load(id);
     }
@@ -263,14 +341,19 @@ public class RegisterService {
      */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> nationalApprove(long id, String opinion, LoginUser operator) {
-        Map<String, Object> row = load(id);
+        requireAllScope();
+        Map<String, Object> row = loadForUpdate(id);
         requireStatus(row, PENDING_NATIONAL, "该申请不在待国家终审状态");
         String username = String.valueOf(row.get("username"));
         String orgType = String.valueOf(row.get("orgType"));
         Long applicantUser = jdbc.queryForList("SELECT id FROM sys_user WHERE username = ? LIMIT 1", Long.class, username)
                 .stream().findFirst().orElse(null);
         if (applicantUser != null) {
-            throw new BizException("登录账号 " + username + " 已被占用，无法开通，请驳回后让申请人更换账号");
+            throw conflict("登录账号 " + username + " 已被占用，无法开通，请驳回后让申请人更换账号");
+        }
+        Object orgCode = row.get("orgCode");
+        if (orgCode != null && count("SELECT COUNT(*) FROM sys_org WHERE org_code = ? AND deleted = 0", orgCode) > 0) {
+            throw conflict("该机构统一社会信用代码已存在，无法重复开通，请驳回后核对机构信息");
         }
 
         String userType = ORG_AGENCY.equals(orgType) ? "AGENCY" : "ENTERPRISE";
@@ -300,27 +383,30 @@ public class RegisterService {
                     """,
                     orgId, username, passwordHash, row.get("realName"), row.get("contactPhone"),
                     row.get("email"), userType, "注册账号", operatorId);
-        } catch (org.springframework.dao.DuplicateKeyException e) {
-            throw new BizException("登录账号已被占用，无法开通，请驳回后让申请人更换账号");
+        } catch (DuplicateKeyException e) {
+            throw conflict("登录账号已被占用，无法开通，请驳回后让申请人更换账号");
         }
         Long userId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 
         String roleCode = ORG_AGENCY.equals(orgType) ? "AGENCY_REVIEWER" : "ENT_ADMIN";
         List<Long> roleIds = jdbc.queryForList(
                 "SELECT id FROM sys_role WHERE role_code = ? AND deleted = 0 LIMIT 1", Long.class, roleCode);
-        if (!roleIds.isEmpty() && roleIds.get(0) != null) {
-            jdbc.update("INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)", userId, roleIds.get(0));
-        } else {
-            log.warn("注册开通账号 {} 未找到角色 {}，仅按 user_type 授权", username, roleCode);
+        if (roleIds.isEmpty() || roleIds.get(0) == null) {
+            // 无角色账号在 UserDetailsServiceImpl 中无法登录；必须回滚，不能生成“已通过但登不上”的账号
+            throw new BizException(500, "角色配置缺失（" + roleCode + "），开通失败，请联系平台管理员");
         }
+        jdbc.update("INSERT INTO sys_user_role (user_id, role_id) VALUES (?,?)", userId, roleIds.get(0));
 
         String op = defaultIfBlank(opinion, "终审通过，同意开通账号");
-        jdbc.update("""
+        int updated = jdbc.update("""
                 UPDATE sys_register_apply
                    SET status = ?, national_opinion = ?, national_by = ?, national_by_name = ?,
                        national_time = NOW(), org_id = ?, user_id = ?
                  WHERE id = ? AND status = ?
                 """, APPROVED, op, operatorId, operatorName(operator), orgId, userId, id, PENDING_NATIONAL);
+        if (updated == 0) {
+            throw conflict("申请状态已变化，请刷新后重试");
+        }
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("applyNo", row.get("applyNo"));
@@ -354,6 +440,18 @@ public class RegisterService {
         return row;
     }
 
+    /** 状态迁移必须在事务内锁行，避免并发重复审批导致重复建号/重复上链。 */
+    private Map<String, Object> loadForUpdate(long id) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT " + COLUMNS + " FROM sys_register_apply WHERE id = ? FOR UPDATE", id);
+        if (rows.isEmpty()) {
+            throw new BizException(404, "注册申请不存在");
+        }
+        Map<String, Object> row = rows.get(0);
+        row.put("statusText", statusText(String.valueOf(row.get("status"))));
+        return row;
+    }
+
     private void appendChain(long id, String stage, Map<String, Object> row, String status,
                              String opinion, LoginUser operator) {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -369,10 +467,21 @@ public class RegisterService {
         jdbc.update("UPDATE sys_register_apply SET hash_chain_seq = ? WHERE id = ?", block.getBlockSeq(), id);
     }
 
+    /** 终审端只允许 ALL 数据范围（国家级/超管）；防止未来被省厅或企业端误调用。 */
+    private void requireAllScope() {
+        if (DataScopeContext.get().scope() != Scope.ALL) {
+            throw new BizException(403, "无权进行国家终审");
+        }
+    }
+
     private void requireStatus(Map<String, Object> row, String expect, String message) {
         if (!expect.equals(String.valueOf(row.get("status")))) {
-            throw new BizException(message + "（当前：" + statusText(String.valueOf(row.get("status"))) + "）");
+            throw conflict(message + "（当前：" + statusText(String.valueOf(row.get("status"))) + "）");
         }
+    }
+
+    private static BizException conflict(String message) {
+        return new BizException(409, message);
     }
 
     private int count(String sql, Object... args) {

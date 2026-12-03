@@ -38,12 +38,14 @@ public class RegisterController {
         return Result.ok(registerService.submit(form));
     }
 
+    @RateLimit(requests = 10, seconds = 60, key = "register-query")
     @GetMapping("/query")
     public Result<Map<String, Object>> query(@RequestParam String applyNo, @RequestParam String phone) {
         return Result.ok(registerService.query(applyNo, phone));
     }
 
     /** 资质附件（营业执照 / 核查机构资质），仅允许 PDF/JPG/PNG 且不超过 10MB */
+    @RateLimit(requests = 10, seconds = 60, key = "register-license")
     @PostMapping("/license")
     public Result<Map<String, Object>> license(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
