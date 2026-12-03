@@ -242,3 +242,20 @@ html, body, #app {
 .el-popover.el-popper {
   max-width: calc(100vw - 24px);
 }
+
+/* ---------- 多语言英文兜底：按钮 & 表格列不冲破 ---------- */
+.el-button,
+.el-button .el-button__text,
+.el-table th .cell,
+.el-table td .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* 但 hero-banner 和 el-descriptions 的 label 允许换行 */
+.hero-banner .el-button,
+.el-descriptions__label .cell,
+.el-descriptions__content .cell {
+  white-space: normal;
+}

@@ -71,105 +71,105 @@
 
     <div class="logi-grid">
       <div class="page-card">
-        <div class="page-card-title"><h3>运输任务登记</h3></div>
-        <el-form label-width="90px" label-position="left">
-          <el-form-item label="运输方式">
+        <div class="page-card-title"><h3>{{ t('运输任务登记', 'Transport Task Registration') }}</h3></div>
+        <el-form :label-width="locale === 'zh' ? '90px' : '150px'" label-position="left">
+          <el-form-item :label="t('运输方式', 'Transport Mode')">
             <el-select v-model="form.mode" style="width: 100%">
-              <el-option label="公路" value="ROAD" />
-              <el-option label="铁路" value="RAIL" />
-              <el-option label="水运" value="WATER" />
-              <el-option label="航空" value="AIR" />
-              <el-option label="管道" value="PIPELINE" />
+              <el-option :label="t('公路', 'Road')" value="ROAD" />
+              <el-option :label="t('铁路', 'Rail')" value="RAIL" />
+              <el-option :label="t('水运', 'Water')" value="WATER" />
+              <el-option :label="t('航空', 'Air')" value="AIR" />
+              <el-option :label="t('管道', 'Pipeline')" value="PIPELINE" />
             </el-select>
           </el-form-item>
-          <el-form-item label="车牌号 / 承运人"><el-input v-model="form.plate" placeholder="公路填车牌号，其它可填承运人或班次号" /></el-form-item>
-          <el-form-item label="起点">
+          <el-form-item :label="t('车牌号 / 承运人', 'Plate / Carrier')"><el-input v-model="form.plate" :placeholder="t('公路填车牌号，其它可填承运人或班次号', 'Enter plate for road; carrier or service no. otherwise')" /></el-form-item>
+          <el-form-item :label="t('起点', 'Start')">
             <div class="route-input">
-              <el-select v-model="form.from" style="width: 100%" clearable placeholder="请选择起点" @change="gpsStart = null">
+              <el-select v-model="form.from" style="width: 100%" clearable :placeholder="t('请选择起点', 'Select start point')" @change="gpsStart = null">
                 <el-option v-for="city in cities" :key="city.name" :label="city.name" :value="city.name" />
               </el-select>
               <el-button link type="primary" :loading="locating" @click="useCurrentLocation">GPS</el-button>
             </div>
           </el-form-item>
-          <el-form-item v-if="form.mode !== 'ROAD'" label="起点坐标">
+          <el-form-item v-if="form.mode !== 'ROAD'" :label="t('起点坐标', 'Start Coords')">
             <div class="coord-row">
-              <el-input-number v-model="form.startLng" :precision="4" :step="0.01" :min="73" :max="135" controls-position="right" placeholder="经度" />
-              <el-input-number v-model="form.startLat" :precision="4" :step="0.01" :min="3" :max="54" controls-position="right" placeholder="纬度" />
+              <el-input-number v-model="form.startLng" :precision="4" :step="0.01" :min="73" :max="135" controls-position="right" :placeholder="t('经度', 'Lng')" />
+              <el-input-number v-model="form.startLat" :precision="4" :step="0.01" :min="3" :max="54" controls-position="right" :placeholder="t('纬度', 'Lat')" />
             </div>
           </el-form-item>
-          <el-form-item label="终点">
-            <el-select v-model="form.to" style="width: 100%" clearable placeholder="请选择终点">
+          <el-form-item :label="t('终点', 'End')">
+            <el-select v-model="form.to" style="width: 100%" clearable :placeholder="t('请选择终点', 'Select end point')">
               <el-option v-for="city in cities" :key="city.name" :label="city.name" :value="city.name" />
             </el-select>
           </el-form-item>
-          <el-form-item v-if="form.mode !== 'ROAD'" label="终点坐标">
+          <el-form-item v-if="form.mode !== 'ROAD'" :label="t('终点坐标', 'End Coords')">
             <div class="coord-row">
-              <el-input-number v-model="form.endLng" :precision="4" :step="0.01" :min="73" :max="135" controls-position="right" placeholder="经度" />
-              <el-input-number v-model="form.endLat" :precision="4" :step="0.01" :min="3" :max="54" controls-position="right" placeholder="纬度" />
+              <el-input-number v-model="form.endLng" :precision="4" :step="0.01" :min="73" :max="135" controls-position="right" :placeholder="t('经度', 'Lng')" />
+              <el-input-number v-model="form.endLat" :precision="4" :step="0.01" :min="3" :max="54" controls-position="right" :placeholder="t('纬度', 'Lat')" />
             </div>
           </el-form-item>
-          <el-form-item v-if="form.mode !== 'ROAD'" label="手动里程">
-            <el-input-number v-model="form.mileageKm" :min="0" :step="1" controls-position="right" placeholder="可选，后端将按坐标自动计算" />
+          <el-form-item v-if="form.mode !== 'ROAD'" :label="t('手动里程', 'Manual Mileage')">
+            <el-input-number v-model="form.mileageKm" :min="0" :step="1" controls-position="right" :placeholder="t('可选，后端将按坐标自动计算', 'Optional; backend computes by coords')" />
             <span class="unit">km</span>
           </el-form-item>
-          <el-form-item label="货物 / 载重">
+          <el-form-item :label="t('货物 / 载重', 'Cargo / Load')">
             <el-input-number v-model="form.weight" :min="0.01" :max="5000" style="width: 60%" controls-position="right" />
             <span class="unit">t</span>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="planning" @click="onPlan">规划起终点</el-button>
-            <el-button class="ghost-btn" :loading="saving" @click="onSave">存为运输记录</el-button>
+            <el-button type="primary" :loading="planning" @click="onPlan">{{ t('规划起终点', 'Plan Endpoints') }}</el-button>
+            <el-button class="ghost-btn" :loading="saving" @click="onSave">{{ t('存为运输记录', 'Save as Track') }}</el-button>
           </el-form-item>
         </el-form>
         <el-divider />
         <div class="result-block">
-          <div class="rb-row"><span>直线里程</span><b>{{ planned.mileage ? Number(planned.mileage).toFixed(1) : '—' }} km</b></div>
-          <div class="rb-row"><span>周转量</span><b>{{ planned.turnover != null ? Number(planned.turnover).toFixed(1) : '—' }} t·km</b></div>
-          <div class="rb-row"><span>范围三排放</span><b class="green">{{ planned.emission != null ? planned.emission : '—' }}</b></div>
-          <div class="rb-row"><span>轨迹点</span><b>{{ plannedRoute.length }} 个</b></div>
+          <div class="rb-row"><span>{{ t('直线里程', 'Straight-line Distance') }}</span><b>{{ planned.mileage ? Number(planned.mileage).toFixed(1) : '—' }} km</b></div>
+          <div class="rb-row"><span>{{ t('周转量', 'Turnover') }}</span><b>{{ planned.turnover != null ? Number(planned.turnover).toFixed(1) : '—' }} t·km</b></div>
+          <div class="rb-row"><span>{{ t('范围三排放', 'Scope 3 Emission') }}</span><b class="green">{{ planned.emission != null ? planned.emission : '—' }}</b></div>
+          <div class="rb-row"><span>{{ t('轨迹点', 'Track Points') }}</span><b>{{ plannedRoute.length }} {{ t('个', 'pts') }}</b></div>
         </div>
-        <div class="dim-note">未获取道路轨迹时仅计算真实起终点的球面直线距离，不生成模拟道路或假进度。</div>
+        <div class="dim-note">{{ t('未获取道路轨迹时仅计算真实起终点的球面直线距离，不生成模拟道路或假进度。', 'Without a road route, only the great-circle distance between real endpoints is computed; no simulated roads or fake progress.') }}</div>
       </div>
 
       <div class="page-card">
         <div class="page-card-title">
-          <h3>近期运输轨迹</h3>
+          <h3>{{ t('近期运输轨迹', 'Recent Transport Tracks') }}</h3>
           <el-radio-group v-model="histFilter" size="small">
-            <el-radio-button value="all">全部</el-radio-button>
-            <el-radio-button value="在途">在途</el-radio-button>
-            <el-radio-button value="已完成">已完成</el-radio-button>
+            <el-radio-button value="all">{{ t('全部', 'All') }}</el-radio-button>
+            <el-radio-button value="在途">{{ t('在途', 'In Transit') }}</el-radio-button>
+            <el-radio-button value="已完成">{{ t('已完成', 'Completed') }}</el-radio-button>
           </el-radio-group>
         </div>
         <div class="hist-scroll">
-          <el-table :data="filteredTracks" size="small" highlight-current-row v-loading="loadingTrips" empty-text="暂无运输轨迹" @row-click="loadTrack">
-            <el-table-column prop="plate" label="车牌" width="100" />
-            <el-table-column prop="route" label="路线" min-width="140" />
-            <el-table-column prop="mileage" label="里程(km)" width="90" align="right">
+          <el-table :data="filteredTracks" size="small" highlight-current-row v-loading="loadingTrips" :empty-text="t('暂无运输轨迹', 'No transport tracks')" @row-click="loadTrack">
+            <el-table-column prop="plate" :label="t('车牌', 'Plate')" width="100" />
+            <el-table-column prop="route" :label="t('路线', 'Route')" min-width="140" />
+            <el-table-column prop="mileage" :label="t('里程(km)', 'Mileage (km)')" width="90" align="right">
               <template #default="{ row }">{{ row.mileage != null ? Number(row.mileage).toFixed(1) : '—' }}</template>
             </el-table-column>
-            <el-table-column label="排放(tCO₂e)" width="110" align="right">
+            <el-table-column :label="t('排放(tCO₂e)', 'Emission (tCO₂e)')" width="110" align="right">
               <template #default="{ row }">{{ row.emission ?? '—' }}</template>
             </el-table-column>
-            <el-table-column prop="status" label="状态" width="90">
-              <template #default="{ row }"><el-tag size="small" :type="['已完成', '已签收'].includes(row.status) ? 'success' : 'warning'" round>{{ row.status }}</el-tag></template>
+            <el-table-column prop="status" :label="t('状态', 'Status')" width="90">
+              <template #default="{ row }"><el-tag size="small" :type="['已完成', '已签收'].includes(row.status) ? 'success' : 'warning'" round>{{ trackStatusText(row.status) }}</el-tag></template>
             </el-table-column>
-            <el-table-column prop="time" label="时间" width="120">
+            <el-table-column prop="time" :label="t('时间', 'Time')" width="120">
               <template #default="{ row }">{{ row.time || '—' }}</template>
             </el-table-column>
           </el-table>
         </div>
-        <div class="hist-tip">点击运单仅加载后端返回的真实坐标与时间节点</div>
+        <div class="hist-tip">{{ t('点击运单仅加载后端返回的真实坐标与时间节点', 'Clicking a waybill only loads real coordinates and time nodes returned by the backend') }}</div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Check, CopyDocument } from '@element-plus/icons-vue'
 import request from '@/utils/request'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface City { name: string; lng: number; lat: number }
 interface Track {
@@ -193,7 +193,12 @@ interface TimelineNode { city: string; desc: string; timeText: string; state: 'd
 
 const amapKey = import.meta.env.VITE_AMAP_JS_KEY || ''
 const mapMode = ref<'canvas' | 'amap'>('canvas')
-const mapTip = ref(amapKey ? '正在尝试加载高德底图…' : '在 .env 配置 VITE_AMAP_JS_KEY 后自动切换高德底图')
+const mapTipKind = ref<'loading' | 'nokey' | 'fallback' | ''>(amapKey ? 'loading' : 'nokey')
+const mapTip = computed(() =>
+  mapTipKind.value === 'loading' ? t('正在尝试加载高德底图…', 'Loading AMap basemap…')
+    : mapTipKind.value === 'fallback' ? t('高德底图不可用，已切换 Canvas 地理底图', 'AMap unavailable, switched to Canvas geographic map')
+    : mapTipKind.value === 'nokey' ? t('在 .env 配置 VITE_AMAP_JS_KEY 后自动切换高德底图', 'Set VITE_AMAP_JS_KEY in .env to auto-switch to AMap')
+    : '')
 const cities: City[] = [
   { name: '贵阳市', lng: 106.63, lat: 26.65 },
   { name: '六盘水市', lng: 104.83, lat: 26.59 },
@@ -221,21 +226,28 @@ const histFilter = ref<'all' | '在途' | '已完成'>('all')
 const filteredTracks = computed(() => histFilter.value === 'all' ? tracks.value : tracks.value.filter(track => track.status === histFilter.value))
 const waybill = computed(() => selectedTrack.value?.tripNo || '')
 const routeText = computed(() => selectedTrack.value?.route || (form.from || form.to ? `${form.from || '—'} → ${form.to || '—'}` : '—'))
-const statusText = computed(() => selectedTrack.value?.status || (planned.mileage ? '待入库' : '未选择'))
+const statusText = computed(() => selectedTrack.value ? trackStatusText(selectedTrack.value.status) : (planned.mileage ? t('待入库', 'Pending Save') : t('未选择', 'Not Selected')))
+
+function trackStatusText(v?: string) {
+  if (v === '已完成') return t('已完成', 'Completed')
+  if (v === '已签收') return t('已签收', 'Signed')
+  if (v === '在途') return t('在途', 'In Transit')
+  return v || '—'
+}
 
 const timelineNodes = computed<TimelineNode[]>(() => {
   const track = selectedTrack.value
   if (!track) {
     if (!plannedRoute.value.length) return []
     return [
-      { city: form.to || '终点', desc: '规划终点（尚未入库）', timeText: '', state: 'wait' },
-      { city: gpsStart.value ? '当前位置' : form.from || '起点', desc: '真实起终点规划', timeText: '', state: 'active' }
+      { city: form.to || t('终点', 'End'), desc: t('规划终点（尚未入库）', 'Planned destination (not saved)'), timeText: '', state: 'wait' },
+      { city: gpsStart.value ? t('当前位置', 'Current Location') : form.from || t('起点', 'Start'), desc: t('真实起终点规划', 'Real endpoint planning'), timeText: '', state: 'active' }
     ]
   }
   const nodes: TimelineNode[] = []
-  if (track.startTime) nodes.push({ city: track.from, desc: '后端发车时间', timeText: formatTime(track.startTime), state: 'done' })
-  if (track.arriveTime) nodes.push({ city: track.to, desc: '后端到达时间', timeText: formatTime(track.arriveTime), state: 'done' })
-  if (!nodes.length) nodes.push({ city: track.from, desc: '后端运单状态：' + track.status, timeText: track.time, state: ['已完成', '已签收'].includes(track.status) ? 'done' : 'active' })
+  if (track.startTime) nodes.push({ city: track.from, desc: t('后端发车时间', 'Departure time from backend'), timeText: formatTime(track.startTime), state: 'done' })
+  if (track.arriveTime) nodes.push({ city: track.to, desc: t('后端到达时间', 'Arrival time from backend'), timeText: formatTime(track.arriveTime), state: 'done' })
+  if (!nodes.length) nodes.push({ city: track.from, desc: t('后端运单状态：', 'Waybill status: ') + trackStatusText(track.status), timeText: track.time, state: ['已完成', '已签收'].includes(track.status) ? 'done' : 'active' })
   return nodes.reverse()
 })
 
@@ -607,8 +619,8 @@ function drawRoute() {
     path.forEach((point, index) => index === 0 ? ctx.moveTo(px(point[0]), py(point[1])) : ctx.lineTo(px(point[0]), py(point[1])))
     ctx.stroke()
     const endpoints = [
-      { point: path[0], label: '起', color: '#00b581' },
-      { point: path[path.length - 1], label: '终', color: '#ff6b6b' }
+      { point: path[0], label: t('起', 'S'), color: '#00b581' },
+      { point: path[path.length - 1], label: t('终', 'E'), color: '#ff6b6b' }
     ]
     for (const endpoint of endpoints) {
       const x = px(endpoint.point[0])
@@ -639,7 +651,7 @@ function drawAmapRoute() {
     content: `<div style="width:24px;height:24px;border-radius:50%;background:${color};color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;">${text}</div>`,
     offset: new AMap.Pixel(-12, -12)
   })
-  amapMarks = [marker(path[0], '起', '#00b581'), marker(path[path.length - 1], '终', '#ff6b6b')]
+  amapMarks = [marker(path[0], t('起', 'S'), '#00b581'), marker(path[path.length - 1], t('终', 'E'), '#ff6b6b')]
   amap.add([amapLine, ...amapMarks])
   amap.setFitView([amapLine])
 }
@@ -666,7 +678,7 @@ async function tryAmap() {
     if (!complete) { map.destroy(); fallbackTip(); return }
     amap = map
     mapMode.value = 'amap'
-    mapTip.value = ''
+    mapTipKind.value = ''
     drawAmapRoute()
   } catch {
     fallbackTip()
@@ -675,7 +687,7 @@ async function tryAmap() {
 
 function fallbackTip() {
   mapMode.value = 'canvas'
-  mapTip.value = amapKey ? '高德底图不可用，已切换 Canvas 地理底图' : '在 .env 配置 VITE_AMAP_JS_KEY 后自动切换高德底图'
+  mapTipKind.value = amapKey ? 'fallback' : 'nokey'
   drawRoute()
 }
 
@@ -683,6 +695,8 @@ function redraw() {
   if (mapMode.value === 'amap') drawAmapRoute()
   else drawRoute()
 }
+
+watch(locale, () => redraw())
 
 const onResize = () => {
   if (mapMode.value === 'amap') amap?.resize()

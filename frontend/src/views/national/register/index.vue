@@ -110,7 +110,7 @@
             <div class="org-sub" v-if="current.nationalByName">{{ current.nationalByName }} · {{ fmt(current.nationalTime) }}</div>
           </el-descriptions-item>
           <el-descriptions-item :label="t('开通结果', 'Opening Result')">
-            <span v-if="current.userId">机构 #{{ current.orgId }} · 账号 #{{ current.userId }}</span>
+            <span v-if="current.userId">{{ t('机构', 'Org') }} #{{ current.orgId }} · {{ t('账号', 'Account') }} #{{ current.userId }}</span>
             <span v-else class="dim">{{ t('未开通', 'Not Opened') }}</span>
           </el-descriptions-item>
           <el-descriptions-item :label="t('存证区块', 'Blockchain Seq')">#{{ current.hashChainSeq ?? '-' }}</el-descriptions-item>

@@ -27,16 +27,16 @@
       <div class="chat-main">
         <div ref="msgBox" class="msg-list">
           <div class="msg welcome">
-            <img src="@/assets/logo/logo-mark.svg" class="bot-avatar" alt="黔能碳溯" />
+            <img src="@/assets/logo/logo-mark.svg" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
             <div class="welcome-text">{{ t('您好，我是您的 AI 碳管家。可以询问核算方法、法规政策，或请后端结合企业数据解释排放波动。', 'Hi, I am your AI Carbon Assistant. Ask about accounting methods, regulations, or let the backend explain emission fluctuations with your data.') }}</div>
           </div>
           <el-alert v-if="chatError" class="chat-error" type="error" :closable="false" show-icon :title="chatError" />
           <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
-            <img v-if="m.role === 'ai'" src="@/assets/logo/logo-mark.svg" class="bot-avatar" alt="黔能碳溯" />
+            <img v-if="m.role === 'ai'" src="@/assets/logo/logo-mark.svg" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
             <div class="bubble">{{ m.content }}</div>
           </div>
           <div v-if="typing && !hasStreamingContent" class="msg ai">
-            <img src="@/assets/logo/logo-mark.svg" class="bot-avatar" alt="黔能碳溯" />
+            <img src="@/assets/logo/logo-mark.svg" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
             <div class="bubble typing"><span></span><span></span><span></span></div>
           </div>
         </div>
