@@ -38,8 +38,9 @@ spring:
     baseline-on-migrate: true
     baseline-version: 3
     locations: classpath:db/migration
-    default-schema: qnct
-    schemas: qnct
+    # 跟随 MYSQL_DB，便于恢复到独立库后直接 Flyway validate（生产仍为 qnct）
+    default-schema: ${MYSQL_DB:qnct}
+    schemas: ${MYSQL_DB:qnct}
     validate-on-migrate: true
     clean-disabled: true
   # 默认排除 Redis 自动配置，避免 dev 环境无 Redis 时启动失败；
@@ -114,6 +115,10 @@ app:
     level-min: ${ALERT_LEVEL_MIN:P2_WARN}
     # 可选自定义 header，格式 k1=v1,k2=v2（钉钉需要加 access_token=xxx 在 URL 中，企微不需要 header）
     webhook-headers: ${ALERT_WEBHOOK_HEADERS:}
+    # 分级别值班 Webhook（可选；为空时回落到 webhook-url）
+    oncall-p0: ${ALERT_ONCALL_P0:}
+    oncall-p1: ${ALERT_ONCALL_P1:}
+    oncall-p2: ${ALERT_ONCALL_P2:}
 
 management:
   endpoints:
