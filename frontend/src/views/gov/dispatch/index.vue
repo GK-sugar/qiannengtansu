@@ -1,56 +1,56 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">核查派单</div>
-      <div class="sub">为异常企业创建线下核查任务，由指定核查员通过移动执法 H5 完成定位打卡与现场留痕</div>
+      <div class="title">{{ t('核查派单', 'Verification Dispatch') }}</div>
+      <div class="sub">{{ t('为异常企业创建线下核查任务，由指定核查员通过移动执法 H5 完成定位打卡与现场留痕', 'Create field tasks for flagged enterprises; verifiers check-in via H5') }}</div>
     </div>
 
     <div class="stat-grid" v-loading="loading">
-      <StatCard label="待接收（当前页）" :value="pendingCount" icon="Clock" tint="#ffb020" />
-      <StatCard label="执行中（当前页）" :value="doingCount" icon="Position" tint="#00d1ff" />
-      <StatCard label="已完成（当前页）" :value="doneCount" icon="CircleCheck" />
-      <StatCard label="逾期（当前页）" :value="overdueCount" icon="Warning" tint="#ff6b6b" />
+      <StatCard :label="t('待接收（当前页）', 'Pending (page)')" :value="pendingCount" icon="Clock" tint="#ffb020" />
+      <StatCard :label="t('执行中（当前页）', 'Doing (page)')" :value="doingCount" icon="Position" tint="#00d1ff" />
+      <StatCard :label="t('已完成（当前页）', 'Done (page)')" :value="doneCount" icon="CircleCheck" />
+      <StatCard :label="t('逾期（当前页）', 'Overdue (page)')" :value="overdueCount" icon="Warning" tint="#ff6b6b" />
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>核查任务</h3>
+        <h3>{{ t('核查任务', 'Verification Tasks') }}</h3>
         <div class="toolbar">
-          <el-select v-model="statusFilter" size="small" placeholder="全部状态" style="width: 130px" @change="onStatusChange">
-            <el-option label="全部状态" value="" />
-            <el-option label="待接收" value="PENDING" />
-            <el-option label="执行中" value="DOING" />
-            <el-option label="已完成" value="DONE" />
-            <el-option label="已逾期" value="OVERDUE" />
-            <el-option label="已取消" value="CANCELED" />
+          <el-select v-model="statusFilter" size="small" :placeholder="t('全部状态', 'All status')" style="width: 130px" @change="onStatusChange">
+            <el-option :label="t('全部状态', 'All status')" value="" />
+            <el-option :label="t('待接收', 'Pending')" value="PENDING" />
+            <el-option :label="t('执行中', 'Doing')" value="DOING" />
+            <el-option :label="t('已完成', 'Done')" value="DONE" />
+            <el-option :label="t('已逾期', 'Overdue')" value="OVERDUE" />
+            <el-option :label="t('已取消', 'Canceled')" value="CANCELED" />
           </el-select>
-          <el-button size="small" :loading="loading" @click="loadTasks">刷新</el-button>
-          <el-button type="primary" :icon="Plus" @click="createVisible = true">新建派单</el-button>
+          <el-button size="small" :loading="loading" @click="loadTasks">{{ t('刷新', 'Refresh') }}</el-button>
+          <el-button type="primary" :icon="Plus" @click="createVisible = true">{{ t('新建派单', 'New Dispatch') }}</el-button>
         </div>
       </div>
 
       <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="load-error" />
       <el-table :data="tasks" size="small" v-loading="loading">
-        <el-table-column prop="taskId" label="任务编号" width="155" />
-        <el-table-column prop="org" label="企业" min-width="180" />
-        <el-table-column prop="title" label="核查事项" min-width="220" />
-        <el-table-column label="核查员" width="120">
-          <template #default="{ row }">{{ row.executor || (row.executorId ? `核查员 #${row.executorId}` : '—') }}</template>
+        <el-table-column prop="taskId" :label="t('任务编号', 'Task No.')" width="155" />
+        <el-table-column prop="org" :label="t('企业', 'Enterprise')" min-width="180" />
+        <el-table-column prop="title" :label="t('核查事项', 'Subject')" min-width="220" />
+        <el-table-column :label="t('核查员', 'Verifier')" width="120">
+          <template #default="{ row }">{{ row.executor || (row.executorId ? t('核查员', 'Verifier') + ` #${row.executorId}` : '—') }}</template>
         </el-table-column>
-        <el-table-column prop="deadline" label="期限" width="115">
+        <el-table-column prop="deadline" :label="t('期限', 'Deadline')" width="115">
           <template #default="{ row }">{{ formatDate(row.deadline || row.planEnd) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column :label="t('状态', 'Status')" width="100">
           <template #default="{ row }"><el-tag :type="$tag('TASK_STATUS', row.status)" size="small" round>{{ $dict('TASK_STATUS', row.status) }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="checkinCount" label="打卡次数" width="90" align="right" />
-        <el-table-column label="H5 打卡" width="170" fixed="right">
+        <el-table-column prop="checkinCount" :label="t('打卡次数', 'Check-ins')" width="90" align="right" />
+        <el-table-column :label="t('H5 打卡', 'H5 Check-in')" width="170" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :disabled="!row.taskId" @click="copyLink(row)">复制链接</el-button>
-            <el-button link size="small" :disabled="!row.taskId" @click="openCheckin(row)">预览</el-button>
+            <el-button link type="primary" size="small" :disabled="!row.taskId" @click="copyLink(row)">{{ t('复制链接', 'Copy Link') }}</el-button>
+            <el-button link size="small" :disabled="!row.taskId" @click="openCheckin(row)">{{ t('预览', 'Preview') }}</el-button>
           </template>
         </el-table-column>
-        <template #empty><EmptyState title="暂无核查任务" desc="后端接口未返回线下核查任务" /></template>
+        <template #empty><EmptyState :title="t('暂无核查任务', 'No verification tasks')" :desc="t('后端接口未返回线下核查任务', 'Backend did not return field tasks')" /></template>
       </el-table>
       <el-pagination
         class="pagination"
@@ -62,27 +62,27 @@
       />
     </div>
 
-    <el-dialog v-model="createVisible" title="新建核查任务" width="620px">
+    <el-dialog v-model="createVisible" :title="t('新建核查任务', 'New Verification Task')" width="620px">
       <el-form label-width="110px">
-        <el-form-item label="任务标题"><el-input v-model="newTask.title" placeholder="填写核查事项" /></el-form-item>
-        <el-form-item label="企业 ID"><el-input v-model="newTask.orgId" placeholder="被核查企业数字 ID" inputmode="numeric" /></el-form-item>
-        <el-form-item label="核查员 ID"><el-input v-model="newTask.executorId" placeholder="执行核查员数字 ID" inputmode="numeric" /></el-form-item>
-        <el-form-item label="任务类型"><el-input v-model="newTask.type" placeholder="如数据核查、现场执法、飞检" /></el-form-item>
-        <el-form-item label="计划开始"><el-date-picker v-model="newTask.planStart" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
-        <el-form-item label="完成期限"><el-date-picker v-model="newTask.planEnd" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
-        <el-form-item label="核查地址"><el-input v-model="newTask.address" placeholder="现场核查地址" /></el-form-item>
-        <el-form-item label="核查点坐标">
+        <el-form-item :label="t('任务标题', 'Task Title')"><el-input v-model="newTask.title" :placeholder="t('填写核查事项', 'Enter subject')" /></el-form-item>
+        <el-form-item :label="t('企业 ID', 'Enterprise ID')"><el-input v-model="newTask.orgId" :placeholder="t('被核查企业数字 ID', 'Numeric enterprise ID')" inputmode="numeric" /></el-form-item>
+        <el-form-item :label="t('核查员 ID', 'Verifier ID')"><el-input v-model="newTask.executorId" :placeholder="t('执行核查员数字 ID', 'Numeric verifier ID')" inputmode="numeric" /></el-form-item>
+        <el-form-item :label="t('任务类型', 'Task Type')"><el-input v-model="newTask.type" :placeholder="t('如数据核查、现场执法、飞检', 'e.g. data check, field visit')" /></el-form-item>
+        <el-form-item :label="t('计划开始', 'Planned Start')"><el-date-picker v-model="newTask.planStart" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
+        <el-form-item :label="t('完成期限', 'Deadline')"><el-date-picker v-model="newTask.planEnd" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
+        <el-form-item :label="t('核查地址', 'Check Address')"><el-input v-model="newTask.address" :placeholder="t('现场核查地址', 'Field address')" /></el-form-item>
+        <el-form-item :label="t('核查点坐标', 'Coordinates')">
           <div class="coord-row">
-            <el-input v-model="newTask.lng" placeholder="经度" inputmode="decimal" />
-            <el-input v-model="newTask.lat" placeholder="纬度" inputmode="decimal" />
+            <el-input v-model="newTask.lng" :placeholder="t('经度', 'Lng')" inputmode="decimal" />
+            <el-input v-model="newTask.lat" :placeholder="t('纬度', 'Lat')" inputmode="decimal" />
           </div>
         </el-form-item>
-        <el-form-item label="打卡半径"><el-input-number v-model="newTask.radiusM" :min="1" :step="10" /><span class="unit-tip">米</span></el-form-item>
-        <el-form-item label="任务说明"><el-input v-model="newTask.desc" type="textarea" :rows="3" /></el-form-item>
+        <el-form-item :label="t('打卡半径', 'Check Radius')"><el-input-number v-model="newTask.radiusM" :min="1" :step="10" /><span class="unit-tip">{{ t('米', 'm') }}</span></el-form-item>
+        <el-form-item :label="t('任务说明', 'Notes')"><el-input v-model="newTask.desc" type="textarea" :rows="3" /></el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="creating" @click="onCreate">派发任务</el-button>
+        <el-button @click="createVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="creating" @click="onCreate">{{ t('派发任务', 'Dispatch') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -96,6 +96,7 @@ import request from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { publicOrigin } from '@/utils/publicUrl'
+import { t } from '@/utils/i18n'
 
 interface InspectionTask {
   id?: number
@@ -154,7 +155,7 @@ async function loadTasks() {
   } catch (error) {
     tasks.value = []
     total.value = 0
-    loadError.value = error instanceof Error ? error.message : '核查任务加载失败'
+    loadError.value = error instanceof Error ? error.message : t('核查任务加载失败', 'Failed to load tasks')
   } finally {
     loading.value = false
   }
@@ -173,11 +174,11 @@ async function copyLink(row: InspectionTask) {
   try {
     const base = await publicOrigin()
     const url = `${base}/checkin/${encodeURIComponent(row.taskId)}`
-    if (!navigator.clipboard?.writeText) throw new Error('当前浏览器不支持复制链接')
+    if (!navigator.clipboard?.writeText) throw new Error(t('当前浏览器不支持复制链接', 'Clipboard not supported'))
     await navigator.clipboard.writeText(url)
-    ElMessage.success(`打卡链接已复制：${url}`)
+    ElMessage.success(t('打卡链接已复制', 'Check-in link copied') + `：${url}`)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '打卡链接复制失败')
+    ElMessage.error(error instanceof Error ? error.message : t('打卡链接复制失败', 'Failed to copy link'))
   }
 }
 async function openCheckin(row: InspectionTask) {
@@ -189,16 +190,16 @@ async function onCreate() {
   if (creating.value) return
   const orgId = Number(newTask.orgId)
   const executorId = Number(newTask.executorId)
-  if (!newTask.title.trim()) { ElMessage.warning('请填写任务标题'); return }
-  if (!Number.isInteger(orgId) || orgId <= 0) { ElMessage.warning('请填写有效的企业 ID'); return }
-  if (!Number.isInteger(executorId) || executorId <= 0) { ElMessage.warning('请填写有效的核查员 ID'); return }
-  if (!newTask.planEnd) { ElMessage.warning('请选择完成期限'); return }
+  if (!newTask.title.trim()) { ElMessage.warning(t('请填写任务标题', 'Enter task title')); return }
+  if (!Number.isInteger(orgId) || orgId <= 0) { ElMessage.warning(t('请填写有效的企业 ID', 'Valid enterprise ID required')); return }
+  if (!Number.isInteger(executorId) || executorId <= 0) { ElMessage.warning(t('请填写有效的核查员 ID', 'Valid verifier ID required')); return }
+  if (!newTask.planEnd) { ElMessage.warning(t('请选择完成期限', 'Select deadline')); return }
   const hasLng = newTask.lng.trim() !== ''
   const hasLat = newTask.lat.trim() !== ''
   const lng = hasLng ? Number(newTask.lng) : null
   const lat = hasLat ? Number(newTask.lat) : null
   if (hasLng !== hasLat || (lng !== null && !Number.isFinite(lng)) || (lat !== null && !Number.isFinite(lat))) {
-    ElMessage.warning('请同时填写有效的经度和纬度')
+    ElMessage.warning(t('请同时填写有效的经度和纬度', 'Valid lng & lat required'))
     return
   }
   creating.value = true
@@ -207,7 +208,7 @@ async function onCreate() {
       title: newTask.title.trim(),
       orgId,
       executorId,
-      type: newTask.type.trim() || '数据核查',
+      type: newTask.type.trim() || t('数据核查', 'Data Check'),
       planStart: newTask.planStart || undefined,
       planEnd: newTask.planEnd,
       address: newTask.address.trim() || undefined,
@@ -217,13 +218,13 @@ async function onCreate() {
       desc: newTask.desc.trim() || undefined
     })
     const taskNo = res?.data?.taskId
-    ElMessage.success(taskNo ? `核查任务 ${taskNo} 已派发` : '核查任务已派发')
+    ElMessage.success(taskNo ? t('核查任务已派发', 'Task dispatched') + ` #${taskNo}` : t('核查任务已派发', 'Task dispatched'))
     createVisible.value = false
     Object.assign(newTask, { title: '', orgId: '', executorId: '', planStart: '', planEnd: '', address: '', lng: '', lat: '', desc: '' })
     page.value = 1
     await loadTasks()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '核查任务派发失败')
+    ElMessage.error(error instanceof Error ? error.message : t('核查任务派发失败', 'Failed to dispatch'))
   } finally {
     creating.value = false
   }

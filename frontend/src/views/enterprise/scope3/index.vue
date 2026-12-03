@@ -70,6 +70,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import * as echarts from 'echarts'
+import { t } from '@/utils/i18n'
 
 interface Scope3Row {
   scope: number
@@ -106,7 +107,7 @@ async function loadSummary() {
     await nextTick()
     renderChart()
   } catch (e: any) {
-    loadError.value = 'Scope 3 汇总加载失败：' + (e?.message || '请稍后重试')
+    loadError.value = t('Scope 3 汇总加载失败：', 'Scope 3 summary failed: ') + (e?.message || t('请稍后重试', 'Please try again later'))
     summary.value = []
   } finally {
     loading.value = false
@@ -118,10 +119,10 @@ async function onCalculate() {
   try {
     const res: any = await request.post('/v1/enterprise/scope3/calculate')
     const d = res?.data || {}
-    ElMessage.success(`重算完成：更新 ${d.updated || 0} 条物料流，总分摊 ${Number(d.totalAllocated || 0).toFixed(2)} kgCO₂e`)
+    ElMessage.success(t('重算完成：更新 ', 'Recalculation done: updated ') + (d.updated || 0) + t(' 条物料流，总分摊 ', ' items, total allocation ') + Number(d.totalAllocated || 0).toFixed(2) + ' kgCO₂e')
     await loadSummary()
   } catch (e: any) {
-    ElMessage.error('重算失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('重算失败：', 'Failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     calculating.value = false
   }

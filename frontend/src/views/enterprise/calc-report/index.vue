@@ -1,10 +1,10 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">碳排核算与报告</div>
-      <div class="sub">活动数据来自后端数据库，核算与哈希存证分别调用真实引擎接口</div>
+      <div class="title">{{ t('碳排核算与报告', 'Carbon Accounting & Report') }}</div>
+      <div class="sub">{{ t('活动数据来自后端数据库，核算与哈希存证分别调用真实引擎接口', 'Activity data from backend DB; accounting and hash notarization call real engine APIs') }}</div>
       <div class="banner-btn">
-        <el-button round class="hero-solid" :disabled="!hasReportData" @click="reportVisible = true">查看核算报告</el-button>
+        <el-button round class="hero-solid" :disabled="!hasReportData" @click="reportVisible = true">{{ t('查看核算报告', 'View Accounting Report') }}</el-button>
       </div>
     </div>
 
@@ -12,99 +12,99 @@
       :title="pageError" />
 
     <div class="month-bar page-card">
-      <span class="bar-label">核算期</span>
-      <el-select v-model="month" style="width: 160px" placeholder="暂无核算期" :loading="loading">
+      <span class="bar-label">{{ t('核算期', 'Reporting Period') }}</span>
+      <el-select v-model="month" style="width: 160px" :placeholder="t('暂无核算期', 'No period')" :loading="loading">
         <el-option v-for="item in periods" :key="item" :label="item" :value="item" />
       </el-select>
       <el-divider direction="vertical" />
-      <span class="bar-label">产品产量</span>
+      <span class="bar-label">{{ t('产品产量', 'Product Output') }}</span>
       <el-input-number v-model="output" :min="0" :step="100" style="width: 130px" controls-position="right" />
       <el-select v-model="outputUnit" style="width: 90px">
         <el-option label="t" value="t" /><el-option label="kWh" value="kwh" />
       </el-select>
       <el-divider direction="vertical" />
-      <el-button type="primary" :loading="calculating" :disabled="!month || !output || !activityRows.length" @click="runCalc">运行核算</el-button>
-      <el-button :loading="sealing" :disabled="!calcResult" @click="sealCurrent">哈希存证</el-button>
-      <el-button plain :disabled="!rows.length" @click="exportDetail"><el-icon><Download /></el-icon>导出明细</el-button>
+      <el-button type="primary" :loading="calculating" :disabled="!month || !output || !activityRows.length" @click="runCalc">{{ t('运行核算', 'Run Accounting') }}</el-button>
+      <el-button :loading="sealing" :disabled="!calcResult" @click="sealCurrent">{{ t('哈希存证', 'Hash Notarization') }}</el-button>
+      <el-button plain :disabled="!rows.length" @click="exportDetail"><el-icon><Download /></el-icon>{{ t('导出明细', 'Export Detail') }}</el-button>
     </div>
 
     <div class="stat-grid">
-      <StatCard v-if="total != null" label="核算总量" :value="total ?? 0" suffix=" tCO₂e" icon="Odometer" :animated="false" />
-      <div v-else class="stat-placeholder"><div class="stat-label">核算总量</div><div class="stat-value">—</div><div class="stat-extra">暂无真实核算数据</div></div>
+      <StatCard v-if="total != null" :label="t('核算总量', 'Total Emission')" :value="total ?? 0" suffix=" tCO₂e" icon="Odometer" :animated="false" />
+      <div v-else class="stat-placeholder"><div class="stat-label">{{ t('核算总量', 'Total Emission') }}</div><div class="stat-value">—</div><div class="stat-extra">{{ t('暂无真实核算数据', 'No real accounting data') }}</div></div>
 
-      <StatCard v-if="intensity != null" label="产品碳强度" :value="intensity ?? 0" :suffix="intensitySuffix" icon="TrendCharts" tint="#00d1ff" :animated="false" />
-      <div v-else class="stat-placeholder"><div class="stat-label">产品碳强度</div><div class="stat-value">—</div><div class="stat-extra">填写产量并运行核算</div></div>
+      <StatCard v-if="intensity != null" :label="t('产品碳强度', 'Product Carbon Intensity')" :value="intensity ?? 0" :suffix="intensitySuffix" icon="TrendCharts" tint="#00d1ff" :animated="false" />
+      <div v-else class="stat-placeholder"><div class="stat-label">{{ t('产品碳强度', 'Product Carbon Intensity') }}</div><div class="stat-value">—</div><div class="stat-extra">{{ t('填写产量并运行核算', 'Enter output and run accounting') }}</div></div>
 
-      <StatCard v-if="recordCount != null" label="数据记录数" :value="recordCount ?? 0" suffix=" 条" icon="DataLine" tint="#a06bff" :animated="false" />
-      <div v-else class="stat-placeholder"><div class="stat-label">数据记录数</div><div class="stat-value">—</div><div class="stat-extra">暂无活动数据</div></div>
+      <StatCard v-if="recordCount != null" :label="t('数据记录数', 'Data Records')" :value="recordCount ?? 0" suffix=" 条" icon="DataLine" tint="#a06bff" :animated="false" />
+      <div v-else class="stat-placeholder"><div class="stat-label">{{ t('数据记录数', 'Data Records') }}</div><div class="stat-value">—</div><div class="stat-extra">{{ t('暂无活动数据', 'No activity data') }}</div></div>
 
       <div class="hash-card">
-        <div class="stat-label">核算记录哈希</div>
-        <div class="stat-value hash-line">{{ hashText ? hashText.slice(0, 18) + '…' : '待存证' }}</div>
-        <div class="stat-extra">{{ sealResult ? `区块 #${sealResult.blockSeq} · 后端 SHA-256 存证` : '仅展示后端返回的存证哈希' }}</div>
+        <div class="stat-label">{{ t('核算记录哈希', 'Accounting Hash') }}</div>
+        <div class="stat-value hash-line">{{ hashText ? hashText.slice(0, 18) + '…' : t('待存证', 'Pending') }}</div>
+        <div class="stat-extra">{{ sealResult ? `Block #${sealResult.blockSeq} · SHA-256` : t('仅展示后端返回的存证哈希', 'Displaying backend notarization hash') }}</div>
       </div>
     </div>
 
     <div class="chart-row">
       <div class="page-card">
-        <div class="page-card-title"><h3>分排放源排放量（tCO₂e）</h3></div>
+        <div class="page-card-title"><h3>{{ t('分排放源排放量（tCO₂e）', 'Emission by Source (tCO₂e)') }}</h3></div>
         <div v-if="rows.length" ref="barRef" class="chart-box"></div>
-        <EmptyState v-else title="暂无排放源数据" desc="选择核算期或运行后端核算后展示" />
+        <EmptyState v-else :title="t('暂无排放源数据', 'No source data')" :desc="t('选择核算期或运行后端核算后展示', 'Select period or run accounting to display')" />
       </div>
       <div class="page-card">
-        <div class="page-card-title"><h3>范围构成占比</h3></div>
+        <div class="page-card-title"><h3>{{ t('范围构成占比', 'Scope Composition') }}</h3></div>
         <div v-if="hasScopeData" ref="pieRef" class="chart-box"></div>
-        <EmptyState v-else title="暂无范围构成" desc="后端尚未返回范围一至三的核算结果" />
+        <EmptyState v-else :title="t('暂无范围构成', 'No scope composition')" :desc="t('后端尚未返回范围一至三的核算结果', 'Backend has not returned Scope 1-3 results')" />
       </div>
     </div>
 
     <div class="page-card">
-      <div class="page-card-title"><h3>核算明细（{{ month || '未选择核算期' }}）</h3></div>
+      <div class="page-card-title"><h3>{{ t('核算明细（', 'Accounting Detail (') }}{{ month || t('未选择核算期', 'No period') }}{{ t('）', ')') }}</h3></div>
       <el-table :data="rows" size="small" stripe v-loading="loading">
-        <el-table-column prop="scope" label="范围" width="90" />
-        <el-table-column prop="source" label="排放源" />
-        <el-table-column prop="ad" label="活动数据(AD)" />
-        <el-table-column prop="ef" label="排放因子(EF)" />
+        <el-table-column prop="scope" :label="t('范围', 'Scope')" width="90" />
+        <el-table-column prop="source" :label="t('排放源', 'Source')" />
+        <el-table-column prop="ad" :label="t('活动数据(AD)', 'Activity Data (AD)')" />
+        <el-table-column prop="ef" :label="t('排放因子(EF)', 'Emission Factor (EF)')" />
         <el-table-column prop="gwp" label="GWP" width="80" />
-        <el-table-column prop="emission" label="排放量 tCO₂e" sortable>
+        <el-table-column prop="emission" :label="t('排放量 tCO₂e', 'Emission tCO₂e')" sortable>
           <template #default="{ row }">{{ row.emission == null ? '—' : row.emission }}</template>
         </el-table-column>
-        <el-table-column prop="share" label="占比" width="90">
+        <el-table-column prop="share" :label="t('占比', 'Share')" width="90">
           <template #default="{ row }"><el-progress :percentage="row.share" :stroke-width="6" /></template>
         </el-table-column>
         <template #empty>
-          <EmptyState title="暂无核算明细" desc="当前核算期没有可展示的活动数据" />
+          <EmptyState :title="t('暂无核算明细', 'No accounting detail')" :desc="t('当前核算期没有可展示的活动数据', 'No activity data for current period')" />
         </template>
       </el-table>
     </div>
 
     <!-- 报告预览弹窗 -->
-    <el-dialog v-model="reportVisible" title="碳核算报告预览" width="720px" class="report-dialog">
+    <el-dialog v-model="reportVisible" :title="t('碳核算报告预览', 'Carbon Report Preview')" width="720px" class="report-dialog">
       <div class="report-preview">
         <div class="rp-head">
           <img src="@/assets/logo/logo.svg" class="rp-logo" />
           <div>
-            <div class="rp-title">产品碳足迹核算报告</div>
+            <div class="rp-title">{{ t('产品碳足迹核算报告', 'Product Carbon Footprint Report') }}</div>
             <div class="rp-sub">CARBON FOOTPRINT ACCOUNTING REPORT</div>
           </div>
-          <el-tag type="info" round>核算期 {{ month || '未选择' }}</el-tag>
+          <el-tag type="info" round>{{ t('核算期 ', 'Period ') }}{{ month || t('未选择', 'None') }}</el-tag>
         </div>
         <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="报告主体">{{ auth.user?.orgName || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="核算期">{{ month || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="功能单位">{{ output ? `${output} ${outputUnit}` : '—' }}</el-descriptions-item>
-          <el-descriptions-item label="数据记录">{{ recordCount ?? '—' }} 条</el-descriptions-item>
-          <el-descriptions-item label="核算总量">{{ total ?? '—' }} tCO₂e</el-descriptions-item>
-          <el-descriptions-item label="产品碳强度">{{ intensity ?? '—' }} {{ intensitySuffix }}</el-descriptions-item>
-          <el-descriptions-item label="范围一 / 二 / 三">{{ scopeText }} tCO₂e</el-descriptions-item>
-          <el-descriptions-item label="存证哈希"><span class="hash">{{ hashText || '未存证' }}</span></el-descriptions-item>
+          <el-descriptions-item :label="t('报告主体', 'Report Entity')">{{ auth.user?.orgName || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('核算期', 'Period')">{{ month || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('功能单位', 'Functional Unit')">{{ output ? `${output} ${outputUnit}` : '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('数据记录', 'Records')">{{ recordCount ?? '—' }} {{ t('条', '') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('核算总量', 'Total Emission')">{{ total ?? '—' }} tCO₂e</el-descriptions-item>
+          <el-descriptions-item :label="t('产品碳强度', 'Carbon Intensity')">{{ intensity ?? '—' }} {{ intensitySuffix }}</el-descriptions-item>
+          <el-descriptions-item :label="t('范围一 / 二 / 三', 'Scope 1 / 2 / 3')">{{ scopeText }} tCO₂e</el-descriptions-item>
+          <el-descriptions-item :label="t('存证哈希', 'Notarization Hash')"><span class="hash">{{ hashText || t('未存证', 'Not notarized') }}</span></el-descriptions-item>
         </el-descriptions>
-        <div class="rp-note">{{ report?.note || '数据来源：后端活动数据与碳核算引擎' }}</div>
+        <div class="rp-note">{{ report?.note || t('数据来源：后端活动数据与碳核算引擎', 'Source: backend activity data & accounting engine') }}</div>
       </div>
       <template #footer>
-        <el-button @click="reportVisible = false">关闭</el-button>
-        <el-button :loading="reportDownloading" @click="downloadReport">生成并下载报告</el-button>
-        <el-button type="primary" :loading="calculating || sealing" :disabled="!month || !output || !activityRows.length" @click="runAndSeal">核算并存证</el-button>
+        <el-button @click="reportVisible = false">{{ t('关闭', 'Close') }}</el-button>
+        <el-button :loading="reportDownloading" @click="downloadReport">{{ t('生成并下载报告', 'Generate & Download Report') }}</el-button>
+        <el-button type="primary" :loading="calculating || sealing" :disabled="!month || !output || !activityRows.length" @click="runAndSeal">{{ t('核算并存证', 'Account & Notarize') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -120,6 +120,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
 import { downloadFileById } from '@/utils/file'
+import { t } from '@/utils/i18n'
 
 interface ActivityRow {
   id?: number
@@ -283,7 +284,7 @@ async function loadPeriods() {
   } catch (error: any) {
     periods.value = []
     month.value = ''
-    pageError.value = '核算期加载失败：' + (error?.message || '请稍后重试')
+    pageError.value = t('核算期加载失败：', 'Failed to load period: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   }
 }
 
@@ -311,10 +312,10 @@ async function loadPeriod() {
       report.value = data
       reportReady = true
     } else {
-      reportError.value = data?.source === 'DEMO' ? '当前核算期暂无真实报告数据' : '后端未返回真实报告数据'
+      reportError.value = data?.source === 'DEMO' ? t('当前核算期暂无真实报告数据', 'No real report data for current period') : t('后端未返回真实报告数据', 'Backend did not return real report')
     }
   } else {
-    reportError.value = '核算报告加载失败：' + ((reportResult.reason as any)?.message || '请稍后重试')
+    reportError.value = t('核算报告加载失败：', 'Failed to load report: ') + ((reportResult.reason as any)?.message || t('请稍后重试', 'Please try again later'))
   }
 
   if (activityResult.status === 'fulfilled') {
@@ -323,7 +324,7 @@ async function loadPeriod() {
     // 报告接口明确降级或失败时不展示活动数据，避免把服务端演示记录当作真实明细。
     activityRows.value = reportReady ? rowsFromApi.filter(isCurrentOrg) : []
   } else {
-    pageError.value = '活动数据加载失败：' + ((activityResult.reason as any)?.message || '请稍后重试')
+    pageError.value = t('活动数据加载失败：', 'Failed to load activity data: ') + ((activityResult.reason as any)?.message || t('请稍后重试', 'Please try again later'))
   }
   loading.value = false
 }
@@ -344,11 +345,11 @@ async function runCalc(): Promise<boolean> {
   sealResult.value = null
   hashText.value = ''
   if (!month.value || !output.value || output.value <= 0) {
-    ElMessage.warning('请选择核算期并填写大于 0 的产品产量')
+    ElMessage.warning(t('请选择核算期并填写大于 0 的产品产量', 'Select period and enter output greater than 0'))
     return false
   }
   if (!activityRows.value.length) {
-    ElMessage.warning('当前核算期没有可用于核算的活动数据')
+    ElMessage.warning(t('当前核算期没有可用于核算的活动数据', 'No activity data for current period'))
     return false
   }
   const hasMissingSource = activityRows.value.some((row) =>
@@ -357,7 +358,7 @@ async function runCalc(): Promise<boolean> {
   )
   const items = buildCalcItems()
   if (hasMissingSource || items.some((item) => !Number.isFinite(item.quantity) || !Number.isFinite(item.factorValue))) {
-    ElMessage.warning('活动数据缺少有效的数量或排放因子，请先完善后端数据')
+    ElMessage.warning(t('活动数据缺少有效的数量或排放因子，请先完善后端数据', 'Activity data missing valid quantity or factor'))
     return false
   }
 
@@ -369,12 +370,12 @@ async function runCalc(): Promise<boolean> {
       outputUnit: outputUnit.value,
       items
     })
-    if (!response?.data) throw new Error('后端未返回核算结果')
+    if (!response?.data) throw new Error(t('后端未返回核算结果', 'Backend did not return result'))
     calcResult.value = response.data
-    ElMessage.success('后端核算完成')
+    ElMessage.success(t('后端核算完成', 'Accounting completed'))
     return true
   } catch (error: any) {
-    ElMessage.error('核算失败：' + (error?.message || '请稍后重试'))
+    ElMessage.error(t('核算失败：', 'Accounting failed: ') + (error?.message || t('请稍后重试', 'Please try again later')))
     return false
   } finally {
     calculating.value = false
@@ -383,7 +384,7 @@ async function runCalc(): Promise<boolean> {
 
 async function sealCurrent() {
   if (!calcResult.value) {
-    ElMessage.warning('请先运行核算，再执行哈希存证')
+    ElMessage.warning(t('请先运行核算，再执行哈希存证', 'Run accounting first, then notarize'))
     return
   }
   sealing.value = true
@@ -402,14 +403,14 @@ async function sealCurrent() {
       items: calcResult.value.items
     }
     const response: any = await request.post('/v1/enterprise/calc/seal', snapshot)
-    if (!response?.data?.sealed || !response.data.dataHash) throw new Error('后端未返回有效的存证结果')
+    if (!response?.data?.sealed || !response.data.dataHash) throw new Error(t('后端未返回有效的存证结果', 'Backend did not return valid notarization'))
     sealResult.value = response.data
     hashText.value = response.data.dataHash
-    ElMessage.success('核算快照已写入哈希链')
+    ElMessage.success(t('核算快照已写入哈希链', 'Snapshot written to hash chain'))
   } catch (error: any) {
     sealResult.value = null
     hashText.value = ''
-    ElMessage.error('存证失败：' + (error?.message || '请稍后重试'))
+    ElMessage.error(t('存证失败：', 'Notarization failed: ') + (error?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     sealing.value = false
   }
@@ -450,9 +451,9 @@ function renderCharts() {
         itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 3 },
         label: { color: '#5c6b82' },
         data: [
-          { value: scopeData.value[0], name: '范围一', itemStyle: { color: '#00b581' } },
-          { value: scopeData.value[1], name: '范围二', itemStyle: { color: '#00d1ff' } },
-          { value: scopeData.value[2], name: '范围三', itemStyle: { color: '#a06bff' } }
+          { value: scopeData.value[0], name: t('范围一', 'Scope 1'), itemStyle: { color: '#00b581' } },
+          { value: scopeData.value[1], name: t('范围二', 'Scope 2'), itemStyle: { color: '#00d1ff' } },
+          { value: scopeData.value[2], name: t('范围三', 'Scope 3'), itemStyle: { color: '#a06bff' } }
         ]
       }]
     })
@@ -467,7 +468,7 @@ async function downloadReport() {
     if (response?.code === 0 && response.data?.fileId) {
       await downloadFileById(response.data.fileId, response.data.name)
       hashText.value = response.data.sha256 || ''
-      ElMessage.success(`报告已落盘下载（区块 #${response.data.blockSeq} · SHA-256 ${String(response.data.sha256 || '').slice(0, 12)}…）`)
+      ElMessage.success(t('报告已落盘下载（区块 #', 'Report downloaded (block #') + response.data.blockSeq + t(' · SHA-256 ', ' · SHA-256 ') + String(response.data.sha256 || '').slice(0, 12) + '…）')
       reportVisible.value = false
     }
   } catch {
@@ -479,19 +480,19 @@ async function downloadReport() {
 
 function exportDetail() {
   if (!rows.value.length) {
-    ElMessage.warning('当前没有可导出的核算明细')
+    ElMessage.warning(t('当前没有可导出的核算明细', 'No detail to export'))
     return
   }
-  const head = ['范围', '排放源', '活动数据(AD)', '排放因子(EF)', 'GWP', '排放量(tCO₂e)', '占比(%)']
+  const head = [t('范围', 'Scope'), t('排放源', 'Source'), t('活动数据(AD)', 'Activity Data (AD)'), t('排放因子(EF)', 'Emission Factor (EF)'), 'GWP', t('排放量(tCO₂e)', 'Emission (tCO₂e)'), t('占比(%)', 'Share (%)')]
   const body = rows.value.map((row) => [row.scope, row.source, row.ad, row.ef, row.gwp, row.emission ?? '', row.share])
   const csv = '\uFEFF' + [head, ...body].map((row) => row.map((cell) => '"' + String(cell).replace(/"/g, '""') + '"').join(',')).join('\r\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const anchor = document.createElement('a')
   anchor.href = URL.createObjectURL(blob)
-  anchor.download = `核算明细_${month.value || '未选择核算期'}.csv`
+  anchor.download = t('核算明细', 'Accounting Detail') + '_' + (month.value || t('未选择核算期', 'no-period')) + '.csv'
   anchor.click()
   URL.revokeObjectURL(anchor.href)
-  ElMessage.success('核算明细已导出')
+  ElMessage.success(t('核算明细已导出', 'Detail exported'))
 }
 
 watch(month, () => { void loadPeriod() })

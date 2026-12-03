@@ -1,11 +1,11 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">监管工作台</div>
-      <div class="sub">{{ auth.user?.orgName }} · 应对气候变化处 ｜ 全省碳数据监管与初审动态</div>
+      <div class="title">{{ t('监管工作台', 'Regulator Dashboard') }}</div>
+      <div class="sub">{{ auth.user?.orgName }} · {{ t('应对气候变化处 ｜ 全省碳数据监管与初审动态', 'Climate Change Division | Provincial carbon data supervision') }}</div>
       <div class="banner-btn">
-        <el-button round class="hero-solid" @click="goBigScreen"><el-icon><DataBoard /></el-icon>进入态势大屏</el-button>
-        <el-button round class="hero-ghost" @click="$router.push('/gov/review')">开始初审</el-button>
+        <el-button round class="hero-solid" @click="goBigScreen"><el-icon><DataBoard /></el-icon>{{ t('进入态势大屏', 'Enter Situation Big Screen') }}</el-button>
+        <el-button round class="hero-ghost" @click="$router.push('/gov/review')">{{ t('开始初审', 'Start Preliminary Review') }}</el-button>
       </div>
     </div>
 
@@ -14,49 +14,49 @@
 
     <template v-else>
       <div v-if="summary && verification" class="stat-grid">
-        <StatCard label="待初审核算" :value="summary.pendingReviews" icon="Warning" suffix=" 家" tint="#ffb020" :extra="`其中高预警 ${summary.highAlerts} 家`" />
-        <StatCard label="纳入监测企业" :value="summary.enterprises" icon="OfficeBuilding" suffix=" 家" />
-        <StatCard label="核查执行中" :value="verification.task_doing ?? 0" icon="Position" tint="#00d1ff" />
-        <StatCard v-if="coverage !== null" label="数据覆盖率" :value="coverage" suffix="%" icon="DataLine" tint="#a06bff" />
-        <div v-else class="stat-unavailable"><span>数据覆盖率</span><strong>—</strong><small>后端未返回覆盖率</small></div>
+        <StatCard :label="t('待初审核算', 'Pending Reviews')" :value="summary.pendingReviews" icon="Warning" suffix=" 家" tint="#ffb020" :extra="t('其中高预警', 'High alert') + ` ${summary.highAlerts} ` + t('家', '')" />
+        <StatCard :label="t('纳入监测企业', 'Enterprises Monitored')" :value="summary.enterprises" icon="OfficeBuilding" suffix=" 家" />
+        <StatCard :label="t('核查执行中', 'Verifications in Progress')" :value="verification.task_doing ?? 0" icon="Position" tint="#00d1ff" />
+        <StatCard v-if="coverage !== null" :label="t('数据覆盖率', 'Data Coverage')" :value="coverage" suffix="%" icon="DataLine" tint="#a06bff" />
+        <div v-else class="stat-unavailable"><span>{{ t('数据覆盖率', 'Data Coverage') }}</span><strong>—</strong><small>{{ t('后端未返回覆盖率', 'Backend did not return coverage') }}</small></div>
       </div>
-      <el-empty v-else description="暂无可用监管统计" :image-size="100" />
+      <el-empty v-else :description="t('暂无可用监管统计', 'No supervision statistics available')" :image-size="100" />
     </template>
 
     <div class="main-grid">
       <div class="page-card">
-        <div class="page-card-title"><h3>初审任务</h3><el-button link type="primary" @click="$router.push('/gov/review')">全部</el-button></div>
+        <div class="page-card-title"><h3>{{ t('初审任务', 'Review Tasks') }}</h3><el-button link type="primary" @click="$router.push('/gov/review')">{{ t('全部', 'All') }}</el-button></div>
         <el-table :data="reviewTasks" size="small">
-          <el-table-column prop="no" label="任务编号" width="145" />
-          <el-table-column prop="org" label="企业" min-width="170" />
-          <el-table-column prop="period" label="核算期" width="100" />
-          <el-table-column prop="flag" label="预警说明" min-width="190">
+          <el-table-column prop="no" :label="t('任务编号', 'Task No.')" width="145" />
+          <el-table-column prop="org" :label="t('企业', 'Enterprise')" min-width="170" />
+          <el-table-column prop="period" :label="t('核算期', 'Period')" width="100" />
+          <el-table-column prop="flag" :label="t('预警说明', 'Warning Note')" min-width="190">
             <template #default="{ row }"><span :class="{ warning: row.flag }">{{ row.flag || '—' }}</span></template>
           </el-table-column>
-          <el-table-column label="状态" width="100">
+          <el-table-column :label="t('状态', 'Status')" width="100">
             <template #default="{ row }"><el-tag size="small" round :type="$tag('VERIFY_CONCLUSION', row.status)">{{ $dict('VERIFY_CONCLUSION', row.status) }}</el-tag></template>
           </el-table-column>
-          <template #empty><EmptyState title="暂无初审任务" desc="后端接口未返回核算初审任务" /></template>
+          <template #empty><EmptyState :title="t('暂无初审任务', 'No review tasks')" :desc="t('后端接口未返回核算初审任务', 'Backend did not return review tasks')" /></template>
         </el-table>
       </div>
 
-      <div class="page-card dist-card" title="点击放大查看" @click="openZoom">
+      <div class="page-card dist-card" :title="t('点击放大查看', 'Click to enlarge')" @click="openZoom">
         <div class="page-card-title">
-          <h3>各市州排放量</h3>
+          <h3>{{ t('各市州排放量', 'Emissions by City/State') }}</h3>
           <div class="dist-actions">
             <el-tag size="small" round>tCO₂e</el-tag>
-            <button type="button" class="zoom-btn" aria-label="放大查看" @click.stop="openZoom">
+            <button type="button" class="zoom-btn" :aria-label="t('放大查看', 'Enlarge')" @click.stop="openZoom">
               <el-icon :size="14"><FullScreen /></el-icon>
             </button>
           </div>
         </div>
         <div v-if="distData.length" ref="barRef" class="chart-box"></div>
-        <EmptyState v-else title="暂无市州排放数据" desc="后端态势接口未返回市州汇总" />
+        <EmptyState v-else :title="t('暂无市州排放数据', 'No city emission data')" :desc="t('后端态势接口未返回市州汇总', 'Backend did not return city summary')" />
       </div>
     </div>
 
     <div class="page-card">
-      <div class="page-card-title"><h3>快捷入口</h3></div>
+      <div class="page-card-title"><h3>{{ t('快捷入口', 'Quick Entries') }}</h3></div>
       <div class="quick-grid-inner">
         <button v-for="q in quicks" :key="q.path" class="qk-card" @click="$router.push(q.path)">
           <el-icon :size="24" :color="q.color"><component :is="q.icon" /></el-icon>
@@ -78,14 +78,14 @@
       <template #header>
         <div class="dd-head">
           <div>
-            <div class="dd-title">各市州排放量</div>
-            <div class="dd-sub">数据来自省厅态势接口 · 点击柱体进入市州专页</div>
+            <div class="dd-title">{{ t('各市州排放量', 'Emissions by City/State') }}</div>
+            <div class="dd-sub">{{ t('数据来自省厅态势接口 · 点击柱体进入市州专页', 'Data from provincial situation API · Click bar for city detail') }}</div>
           </div>
           <el-tag round size="small" effect="plain" class="dd-tag">tCO₂e</el-tag>
         </div>
       </template>
       <div ref="zoomRef" class="zoom-chart"></div>
-      <div class="dd-foot">市州排放量由后端汇总接口提供，本页不补造缺失数值。</div>
+      <div class="dd-foot">{{ t('市州排放量由后端汇总接口提供，本页不补造缺失数值。', 'City emissions from backend summary, no placeholder values.') }}</div>
     </el-dialog>
   </div>
 </template>
@@ -98,6 +98,7 @@ import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface ScreenSummary {
   enterprises: number
@@ -135,11 +136,11 @@ let bar: echarts.ECharts | null = null
 let zoom: echarts.ECharts | null = null
 
 const quicks = [
-  { name: '态势感知大屏', desc: '全省热力与动态数据', path: '/gov/big-screen', icon: 'DataBoard', color: '#00b581' },
-  { name: '智能初审台', desc: '异常比对与预警', path: '/gov/review', icon: 'Warning', color: '#ffb020' },
-  { name: '核查派单', desc: '线下核查与 H5 打卡', path: '/gov/dispatch', icon: 'Position', color: '#00d1ff' },
-  { name: '因子库管理', desc: '省级因子版本维护', path: '/gov/factors', icon: 'Collection', color: '#a06bff' },
-  { name: '意见书回传', desc: '盖章文件归档', path: '/gov/seal', icon: 'Stamp', color: '#ff6b6b' }
+  { name: t('态势感知大屏', 'Situation Big Screen'), desc: t('全省热力与动态数据', 'Provincial heat and dynamics'), path: '/gov/big-screen', icon: 'DataBoard', color: '#00b581' },
+  { name: t('智能初审台', 'Smart Review Console'), desc: t('异常比对与预警', 'Anomaly comparison & alert'), path: '/gov/review', icon: 'Warning', color: '#ffb020' },
+  { name: t('核查派单', 'Verification Dispatch'), desc: t('线下核查与 H5 打卡', 'Field verification & H5 check-in'), path: '/gov/dispatch', icon: 'Position', color: '#00d1ff' },
+  { name: t('因子库管理', 'Factor Library Mgmt'), desc: t('省级因子版本维护', 'Provincial factor versioning'), path: '/gov/factors', icon: 'Collection', color: '#a06bff' },
+  { name: t('意见书回传', 'Opinion Letter Return'), desc: t('盖章文件归档', 'Sealed document archive'), path: '/gov/seal', icon: 'Stamp', color: '#ff6b6b' }
 ]
 const fullCity: Record<string, string> = {
   贵阳: '贵阳市', 六盘水: '六盘水市', 遵义: '遵义市', 安顺: '安顺市', 毕节: '毕节市', 铜仁: '铜仁市',
@@ -166,13 +167,13 @@ async function loadDashboard() {
   ])
   const errors: string[] = []
   if (summaryResult.status === 'fulfilled') summary.value = summaryResult.value?.data ?? null
-  else { summary.value = null; errors.push(summaryResult.reason instanceof Error ? summaryResult.reason.message : '监管汇总加载失败') }
+  else { summary.value = null; errors.push(summaryResult.reason instanceof Error ? summaryResult.reason.message : t('监管汇总加载失败', 'Failed to load summary')) }
   if (cityResult.status === 'fulfilled') cityRows.value = Array.isArray(cityResult.value?.data) ? cityResult.value.data : []
-  else { cityRows.value = []; errors.push(cityResult.reason instanceof Error ? cityResult.reason.message : '市州排放加载失败') }
+  else { cityRows.value = []; errors.push(cityResult.reason instanceof Error ? cityResult.reason.message : t('市州排放加载失败', 'Failed to load city emissions')) }
   if (reviewResult.status === 'fulfilled') reviewTasks.value = Array.isArray(reviewResult.value?.data) ? reviewResult.value.data.map((row: ReviewRow) => ({ ...row, flag: row.flag ?? '' })) : []
-  else { reviewTasks.value = []; errors.push(reviewResult.reason instanceof Error ? reviewResult.reason.message : '初审任务加载失败') }
+  else { reviewTasks.value = []; errors.push(reviewResult.reason instanceof Error ? reviewResult.reason.message : t('初审任务加载失败', 'Failed to load review tasks')) }
   if (verificationResult.status === 'fulfilled') verification.value = verificationResult.value?.data ?? null
-  else { verification.value = null; errors.push(verificationResult.reason instanceof Error ? verificationResult.reason.message : '核查汇总加载失败') }
+  else { verification.value = null; errors.push(verificationResult.reason instanceof Error ? verificationResult.reason.message : t('核查汇总加载失败', 'Failed to load verification summary')) }
   loadError.value = errors.join('；')
   loading.value = false
 }
@@ -193,8 +194,8 @@ function distOption(big: boolean): echarts.EChartsOption {
       textStyle: { color: '#1e293b', fontSize: 12 },
       extraCssText: 'backdrop-filter: blur(10px); border-radius: 10px; box-shadow: 0 12px 30px rgba(15,23,42,.16);',
       formatter: (params: any) =>
-        `${fullCity[params.name] ?? params.name}<br/>排放量 <b style="color:#e2572b">${Number(params.value).toLocaleString()} tCO₂e</b>`
-        + (big ? '<br/><span style="color:#94a3b8;font-size:11px">点击查看该市州专页</span>' : '')
+        `${fullCity[params.name] ?? params.name}<br/>${t('排放量', 'Emissions')} <b style="color:#e2572b">${Number(params.value).toLocaleString()} tCO₂e</b>`
+        + (big ? `<br/><span style="color:#94a3b8;font-size:11px">${t('点击查看该市州专页', 'Click for city detail')}</span>` : '')
     },
     grid: big ? { left: 34, right: 90, top: 26, bottom: 26, containLabel: true } : { left: 4, right: 70, top: 6, bottom: 4, containLabel: true },
     xAxis: { type: 'value', show: false, max: (value: any) => Math.max(1, Math.ceil(value.max * 1.18)) },

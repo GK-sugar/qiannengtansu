@@ -1,52 +1,52 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">标准与政策库</div>
-      <div class="sub">温室气体核算方法学、碳管理政策法规与合规日历；数据来自后台标准库，随国家/地方标准更新维护</div>
+      <div class="title">{{ t('标准与政策库', 'Standards & Policy Library') }}</div>
+      <div class="sub">{{ t('温室气体核算方法学、碳管理政策法规与合规日历；数据来自后台标准库，随国家/地方标准更新维护', 'GHG accounting methodologies, carbon policies & compliance calendar; maintained by backend standards library') }}</div>
     </div>
 
     <el-tabs v-model="tab" class="std-tabs">
-      <el-tab-pane label="方法学库" name="method">
-        <el-table :data="methods" size="small" v-loading="loading" empty-text="暂无方法学数据">
-          <el-table-column prop="code" label="标准编号" width="150" />
-          <el-table-column prop="title" label="标准名称" min-width="280" />
-          <el-table-column prop="category" label="类别" width="110">
+      <el-tab-pane :label="t('方法学库', 'Methodology')" name="method">
+        <el-table :data="methods" size="small" v-loading="loading" :empty-text="t('暂无方法学数据', 'No methodology data')">
+          <el-table-column prop="code" :label="t('标准编号', 'Standard Code')" width="150" />
+          <el-table-column prop="title" :label="t('标准名称', 'Standard Title')" min-width="280" />
+          <el-table-column prop="category" :label="t('类别', 'Category')" width="110">
             <template #default="{ row }">{{ categoryText(row.category) }}</template>
           </el-table-column>
-          <el-table-column prop="industry" label="适用行业" width="100" />
-          <el-table-column prop="publishDate" label="发布" width="110" />
-          <el-table-column prop="effectiveDate" label="实施" width="110" />
-          <el-table-column prop="summary" label="适用范围" min-width="260" show-overflow-tooltip />
+          <el-table-column prop="industry" :label="t('适用行业', 'Applicable Industry')" width="100" />
+          <el-table-column prop="publishDate" :label="t('发布', 'Published')" width="110" />
+          <el-table-column prop="effectiveDate" :label="t('实施', 'Effective')" width="110" />
+          <el-table-column prop="summary" :label="t('适用范围', 'Scope')" min-width="260" show-overflow-tooltip />
         </el-table>
       </el-tab-pane>
 
-      <el-tab-pane label="政策库" name="policy">
-        <el-table :data="policies" size="small" v-loading="loading" empty-text="暂无政策数据">
-          <el-table-column prop="docNo" label="文号 / 法规编号" width="170" />
-          <el-table-column prop="title" label="政策名称" min-width="260" />
-          <el-table-column prop="issuer" label="发布机构" width="180" />
-          <el-table-column prop="publishDate" label="发布" width="110" />
-          <el-table-column prop="effectiveDate" label="生效" width="110" />
-          <el-table-column prop="category" label="类别" width="120">
+      <el-tab-pane :label="t('政策库', 'Policies')" name="policy">
+        <el-table :data="policies" size="small" v-loading="loading" :empty-text="t('暂无政策数据', 'No policy data')">
+          <el-table-column prop="docNo" :label="t('文号 / 法规编号', 'Doc / Regulation No.')" width="170" />
+          <el-table-column prop="title" :label="t('政策名称', 'Policy Title')" min-width="260" />
+          <el-table-column prop="issuer" :label="t('发布机构', 'Issuer')" width="180" />
+          <el-table-column prop="publishDate" :label="t('发布', 'Published')" width="110" />
+          <el-table-column prop="effectiveDate" :label="t('生效', 'Effective')" width="110" />
+          <el-table-column prop="category" :label="t('类别', 'Category')" width="120">
             <template #default="{ row }">{{ policyCategoryText(row.category) }}</template>
           </el-table-column>
-          <el-table-column prop="summary" label="要点" min-width="280" show-overflow-tooltip />
+          <el-table-column prop="summary" :label="t('要点', 'Highlights')" min-width="280" show-overflow-tooltip />
         </el-table>
       </el-tab-pane>
 
-      <el-tab-pane label="合规日历" name="calendar">
-        <el-table :data="calendar" size="small" v-loading="loading" empty-text="暂无合规节点">
-          <el-table-column prop="title" label="合规节点" min-width="200" />
-          <el-table-column prop="periodType" label="周期" width="100">
+      <el-tab-pane :label="t('合规日历', 'Compliance Calendar')" name="calendar">
+        <el-table :data="calendar" size="small" v-loading="loading" :empty-text="t('暂无合规节点', 'No compliance nodes')">
+          <el-table-column prop="title" :label="t('合规节点', 'Compliance Node')" min-width="200" />
+          <el-table-column prop="periodType" :label="t('周期', 'Period')" width="100">
             <template #default="{ row }">{{ periodText(row.periodType) }}</template>
           </el-table-column>
-          <el-table-column prop="deadline" label="截止" width="150" />
-          <el-table-column prop="applicableTo" label="适用主体" min-width="220" />
-          <el-table-column prop="basis" label="依据" min-width="220" show-overflow-tooltip />
-          <el-table-column prop="sourceType" label="来源" width="100">
+          <el-table-column prop="deadline" :label="t('截止', 'Deadline')" width="150" />
+          <el-table-column prop="applicableTo" :label="t('适用主体', 'Applicable Entity')" min-width="220" />
+          <el-table-column prop="basis" :label="t('依据', 'Basis')" min-width="220" show-overflow-tooltip />
+          <el-table-column prop="sourceType" :label="t('来源', 'Source')" width="100">
             <template #default="{ row }">
               <el-tag size="small" :type="row.sourceType === 'POLICY' ? 'warning' : 'info'" round>
-                {{ row.sourceType === 'POLICY' ? '政策要求' : '平台规则' }}
+                {{ row.sourceType === 'POLICY' ? t('政策要求', 'Policy Requirement') : t('平台规则', 'Platform Rule') }}
               </el-tag>
             </template>
           </el-table-column>
@@ -59,6 +59,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import request, { unwrapData } from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 const tab = ref('method')
 const loading = ref(false)

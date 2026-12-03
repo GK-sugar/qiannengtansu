@@ -127,6 +127,7 @@ import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import EmptyState from '@/components/EmptyState.vue'
+import { t } from '@/utils/i18n'
 
 interface Supplier {
   id?: number
@@ -188,7 +189,7 @@ async function loadSuppliers() {
     list.value = normalize(rows.filter((row) => row.id != null))
   } catch (error: any) {
     list.value = []
-    loadError.value = '伙伴档案加载失败：' + (error?.message || '请稍后重试')
+    loadError.value = t('伙伴档案加载失败：', 'Failed to load partners: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
   }
@@ -201,7 +202,7 @@ async function loadFlows() {
     flows.value = rows.filter((row) => row.id != null)
   } catch (error: any) {
     flows.value = []
-    loadError.value = '物料流转加载失败：' + (error?.message || '请稍后重试')
+    loadError.value = t('物料流转加载失败：', 'Failed to load material flows: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   }
 }
 
@@ -223,7 +224,7 @@ function resetForm() {
 
 async function onAdd() {
   if (!newSup.name.trim()) {
-    ElMessage.warning('请填写伙伴名称')
+    ElMessage.warning(t('请填写伙伴名称', 'Please enter partner name'))
     return
   }
   submitting.value = true
@@ -238,13 +239,13 @@ async function onAdd() {
       region: newSup.region.trim()
     })
     if (!response?.data?.saved || response.data.id == null) {
-      throw new Error('后端未返回已持久化的伙伴档案')
+      throw new Error(t('后端未返回已持久化的伙伴档案', 'Backend did not confirm save'))
     }
-    ElMessage.success('伙伴「' + newSup.name + '」已登记入库')
+    ElMessage.success(t('伙伴「', 'Partner "') + newSup.name + t('」已登记入库', '" registered'))
     editVisible.value = false
     await Promise.all([loadSuppliers(), loadFlows()])
   } catch (error: any) {
-    ElMessage.error('登记失败：' + (error?.message || '请稍后重试'))
+    ElMessage.error(t('登记失败：', 'Registration failed: ') + (error?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     submitting.value = false
   }
@@ -259,11 +260,11 @@ async function onWarn(row: Supplier) {
       content: '请更新资质证照、合同附件与本期物料流转数据。'
     })
     if (!response?.data?.saved || response.data.id == null) {
-      throw new Error('后端未返回已持久化的协同任务')
+      throw new Error(t('后端未返回已持久化的协同任务', 'Backend did not confirm task'))
     }
-    ElMessage.warning(`${row.name} 已生成资质更新协同任务`)
+    ElMessage.warning(row.name + t(' 已生成资质更新协同任务', ': compliance task created'))
   } catch (error: any) {
-    ElMessage.error('协同任务创建失败：' + (error?.message || '请稍后重试'))
+    ElMessage.error(t('协同任务创建失败：', 'Task creation failed: ') + (error?.message || t('请稍后重试', 'Please try again later')))
   }
 }
 

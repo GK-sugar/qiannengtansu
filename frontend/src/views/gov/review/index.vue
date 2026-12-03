@@ -1,83 +1,83 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">智能初审台</div>
-      <div class="sub">对企业核算任务进行初审；任务、评分、预警说明和通过结论均来自后端接口</div>
+      <div class="title">{{ t('智能初审台', 'Smart Review Console') }}</div>
+      <div class="sub">{{ t('对企业核算任务进行初审；任务、评分、预警说明和通过结论均来自后端接口', 'Preliminary review for enterprise tasks; all from backend') }}</div>
     </div>
 
     <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="load-error" />
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>待初审清单（{{ filtered.length }} 家）</h3>
+        <h3>{{ t('待初审清单', 'Pending Review List') }}（{{ filtered.length }} {{ t('家', '') }}）</h3>
         <div class="toolbar">
-          <el-select v-if="cityOptions.length" v-model="cityFilter" size="small" placeholder="全部市州" style="width: 150px" @change="onCityChange">
-            <el-option label="全部市州" value="" />
+          <el-select v-if="cityOptions.length" v-model="cityFilter" size="small" :placeholder="t('全部市州', 'All Cities')" style="width: 150px" @change="onCityChange">
+            <el-option :label="t('全部市州', 'All Cities')" value="" />
             <el-option v-for="c in cityOptions" :key="c.name" :label="`${c.short}（${c.count}）`" :value="c.name" />
           </el-select>
-          <el-button v-if="cityFilter" link type="primary" size="small" @click="clearCity">清除市州筛选</el-button>
+          <el-button v-if="cityFilter" link type="primary" size="small" @click="clearCity">{{ t('清除市州筛选', 'Clear city filter') }}</el-button>
           <el-radio-group v-model="filter" size="small">
-            <el-radio-button value="all">全部</el-radio-button>
-            <el-radio-button value="flagged">有预警</el-radio-button>
-            <el-radio-button value="passed">已通过</el-radio-button>
+            <el-radio-button value="all">{{ t('全部', 'All') }}</el-radio-button>
+            <el-radio-button value="flagged">{{ t('有预警', 'Flagged') }}</el-radio-button>
+            <el-radio-button value="passed">{{ t('已通过', 'Passed') }}</el-radio-button>
           </el-radio-group>
-          <el-input v-model="kw" placeholder="搜索企业 / 任务号" clearable style="width: 190px" size="small" :prefix-icon="Search" />
-          <el-button size="small" :loading="loading" @click="loadTasks">刷新</el-button>
+          <el-input v-model="kw" :placeholder="t('搜索企业 / 任务号', 'Search org / task')" clearable style="width: 190px" size="small" :prefix-icon="Search" />
+          <el-button size="small" :loading="loading" @click="loadTasks">{{ t('刷新', 'Refresh') }}</el-button>
         </div>
       </div>
 
       <el-table :data="filtered" size="small" highlight-current-row v-loading="loading">
-        <el-table-column prop="no" label="任务编号" width="145" />
-        <el-table-column prop="org" label="企业" min-width="190" />
-        <el-table-column label="所属市州" width="120">
+        <el-table-column prop="no" :label="t('任务编号', 'Task No.')" width="145" />
+        <el-table-column prop="org" :label="t('企业', 'Enterprise')" min-width="190" />
+        <el-table-column :label="t('所属市州', 'City')" width="120">
           <template #default="{ row }">{{ row.city ? cityShort(row.city) : '—' }}</template>
         </el-table-column>
-        <el-table-column prop="period" label="核算期" width="100" />
-        <el-table-column prop="score" label="评分" width="90" sortable>
+        <el-table-column prop="period" :label="t('核算期', 'Period')" width="100" />
+        <el-table-column prop="score" :label="t('评分', 'Score')" width="90" sortable>
           <template #default="{ row }">{{ formatScore(row.score) }}</template>
         </el-table-column>
-        <el-table-column prop="flag" label="预警说明" min-width="200">
+        <el-table-column prop="flag" :label="t('预警说明', 'Warning Note')" min-width="200">
           <template #default="{ row }"><span :class="{ warning: row.flag }">{{ row.flag || '—' }}</span></template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column :label="t('状态', 'Status')" width="100">
           <template #default="{ row }"><el-tag size="small" round :type="$tag('VERIFY_CONCLUSION', row.status)">{{ $dict('VERIFY_CONCLUSION', row.status) }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column :label="t('操作', 'Actions')" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openDetail(row)">审查</el-button>
-            <el-button v-if="row.status === 'PENDING'" link type="success" size="small" :loading="passingNo === row.no" @click="pass(row)">通过</el-button>
-            <el-button v-else-if="row.flag" link type="warning" size="small" @click="goDispatch">去派单</el-button>
+            <el-button link type="primary" size="small" @click="openDetail(row)">{{ t('审查', 'Review') }}</el-button>
+            <el-button v-if="row.status === 'PENDING'" link type="success" size="small" :loading="passingNo === row.no" @click="pass(row)">{{ t('通过', 'Approve') }}</el-button>
+            <el-button v-else-if="row.flag" link type="warning" size="small" @click="goDispatch">{{ t('去派单', 'Dispatch') }}</el-button>
           </template>
         </el-table-column>
-        <template #empty><EmptyState title="暂无初审任务" desc="后端接口未返回待初审核算任务" /></template>
+        <template #empty><EmptyState :title="t('暂无初审任务', 'No review tasks')" :desc="t('后端接口未返回待初审核算任务', 'Backend did not return pending tasks')" /></template>
       </el-table>
     </div>
 
-    <el-dialog v-model="detailVisible" title="智能初审详情" width="min(720px, 94vw)" align-center append-to-body class="review-detail-dialog">
+    <el-dialog v-model="detailVisible" :title="t('智能初审详情', 'Review Detail')" width="min(720px, 94vw)" align-center append-to-body class="review-detail-dialog">
       <template v-if="current">
         <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="任务编号">{{ current.no }}</el-descriptions-item>
-          <el-descriptions-item label="企业">{{ current.org }}</el-descriptions-item>
-          <el-descriptions-item label="所属市州">{{ current.city ? cityShort(current.city) : '—' }}</el-descriptions-item>
-          <el-descriptions-item label="核算期">{{ current.period }}</el-descriptions-item>
-          <el-descriptions-item label="评分">{{ formatScore(current.score) }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ $dict('VERIFY_CONCLUSION', current.status) }}</el-descriptions-item>
-          <el-descriptions-item label="预警说明" :span="2">{{ current.flag || '后端未返回预警说明' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('任务编号', 'Task No.')">{{ current.no }}</el-descriptions-item>
+          <el-descriptions-item :label="t('企业', 'Enterprise')">{{ current.org }}</el-descriptions-item>
+          <el-descriptions-item :label="t('所属市州', 'City')">{{ current.city ? cityShort(current.city) : '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('核算期', 'Period')">{{ current.period }}</el-descriptions-item>
+          <el-descriptions-item :label="t('评分', 'Score')">{{ formatScore(current.score) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('状态', 'Status')">{{ $dict('VERIFY_CONCLUSION', current.status) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('预警说明', 'Warning Note')" :span="2">{{ current.flag || t('后端未返回预警说明', 'No warning note from backend') }}</el-descriptions-item>
         </el-descriptions>
         <div class="formula-box">
-          <div class="fb-title">F6 波动率判定</div>
-          <div class="fb-note">当前任务接口未返回本期值、基准值和阈值，因此不在前端推算或展示演示波动率。</div>
+          <div class="fb-title">F6 {{ t('波动率判定', 'Volatility Check') }}</div>
+          <div class="fb-note">{{ t('当前任务接口未返回本期值、基准值和阈值，因此不在前端推算或展示演示波动率。', 'No value/baseline/threshold, skip demo volatility.') }}</div>
         </div>
-        <el-alert v-if="reasonLoading" type="info" show-icon :closable="false" title="正在获取后端预警说明…" />
+        <el-alert v-if="reasonLoading" type="info" show-icon :closable="false" :title="t('正在获取后端预警说明…', 'Fetching backend warning…')" />
         <el-alert v-else-if="reasonError" type="error" show-icon :closable="false" :title="reasonError" />
         <el-alert v-else-if="reason" type="warning" show-icon :closable="false" :title="reason" />
         <el-alert v-if="actionError" type="error" show-icon :closable="false" :title="actionError" />
       </template>
       <template #footer>
         <div v-if="current" class="detail-actions">
-          <el-button type="success" :loading="passingNo === current.no" :disabled="current.status !== 'PENDING'" @click="pass(current)">初审通过</el-button>
-          <el-button v-if="current.flag" type="warning" plain @click="goDispatch">前往核查派单</el-button>
-          <el-button @click="detailVisible = false">关闭</el-button>
+          <el-button type="success" :loading="passingNo === current.no" :disabled="current.status !== 'PENDING'" @click="pass(current)">{{ t('初审通过', 'Approve') }}</el-button>
+          <el-button v-if="current.flag" type="warning" plain @click="goDispatch">{{ t('前往核查派单', 'Go to dispatch') }}</el-button>
+          <el-button @click="detailVisible = false">{{ t('关闭', 'Close') }}</el-button>
         </div>
       </template>
     </el-dialog>
@@ -91,6 +91,7 @@ import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import EmptyState from '@/components/EmptyState.vue'
+import { t } from '@/utils/i18n'
 
 interface ReviewRow {
   no: string
@@ -172,7 +173,7 @@ async function loadTasks() {
     list.value = Array.isArray(res?.data) ? res.data.map((row: ReviewRow) => ({ ...row, flag: row.flag ?? '' })) : []
   } catch (error) {
     list.value = []
-    loadError.value = error instanceof Error ? error.message : '初审任务加载失败'
+    loadError.value = error instanceof Error ? error.message : t('初审任务加载失败', 'Failed to load tasks')
   } finally {
     loading.value = false
   }
@@ -205,9 +206,9 @@ async function openDetail(row: ReviewRow) {
   try {
     const res = await request.post('/v1/gov/review/reason', { desc: `${row.org} ${row.period}：${row.flag}` })
     reason.value = typeof res?.data?.reason === 'string' ? res.data.reason : ''
-    if (!reason.value) throw new Error('后端未返回预警说明')
+    if (!reason.value) throw new Error(t('后端未返回预警说明', 'No warning from backend'))
   } catch (error) {
-    reasonError.value = error instanceof Error ? error.message : '预警说明获取失败'
+    reasonError.value = error instanceof Error ? error.message : t('预警说明获取失败', 'Failed to get warning')
   } finally {
     reasonLoading.value = false
   }
@@ -218,12 +219,12 @@ async function pass(row: ReviewRow) {
   passingNo.value = row.no
   actionError.value = ''
   try {
-    await request.post(`/v1/gov/review/${encodeURIComponent(row.no)}/pass`, { comment: '初审通过' })
-    ElMessage.success(`${row.org} 初审通过结论已提交`)
+    await request.post(`/v1/gov/review/${encodeURIComponent(row.no)}/pass`, { comment: t('初审通过', 'Preliminary pass') })
+    ElMessage.success(row.org + t(' 初审通过结论已提交', ' pass submitted'))
     detailVisible.value = false
     await loadTasks()
   } catch (error) {
-    actionError.value = error instanceof Error ? error.message : '初审提交失败'
+    actionError.value = error instanceof Error ? error.message : t('初审提交失败', 'Failed to submit')
   } finally {
     passingNo.value = ''
   }

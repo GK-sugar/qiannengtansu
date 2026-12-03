@@ -3,15 +3,15 @@
     <template v-if="geo">
       <div class="city-head">
         <div class="ch-left">
-          <el-button round class="ghost-btn" @click="goScreen"><el-icon><Back /></el-icon>返回态势大屏</el-button>
-          <el-button round class="ghost-btn" @click="goDashboard">省级工作台</el-button>
+          <el-button round class="ghost-btn" @click="goScreen"><el-icon><Back /></el-icon>{{ t('返回态势大屏', 'Back to Big Screen') }}</el-button>
+          <el-button round class="ghost-btn" @click="goDashboard">{{ t('省级工作台', 'Provincial Dashboard') }}</el-button>
         </div>
         <div class="ch-main">
-          <div class="ch-tag">市州专页 · 数据隔离</div>
+          <div class="ch-tag">{{ t('市州专页 · 数据隔离', 'City Detail · Isolated Data') }}</div>
           <h1 class="ch-title">{{ geo.short }}<span v-if="fullName" class="ch-full">{{ fullName }}</span></h1>
           <div class="ch-sub">
-            纳入监测企业 {{ formatValue(city?.enterprises) }} 家 ｜ 占全省排放
-            <b>{{ share === null ? '—' : share + '%' }}</b> ｜ 统计期 {{ city?.period || '—' }}
+            {{ t('纳入监测企业', 'Enterprises') }} {{ formatValue(city?.enterprises) }} {{ t('家', '') }} ｜ {{ t('占全省排放', 'of provincial emissions') }}
+            <b>{{ share === null ? '—' : share + '%' }}</b> ｜ {{ t('统计期', 'Period') }} {{ city?.period || '—' }}
           </div>
         </div>
         <div class="ch-badge">
@@ -20,13 +20,13 @@
             <circle cx="22" cy="22" r="18" fill="none" stroke="#00b581" stroke-width="4" stroke-linecap="round"
               :stroke-dasharray="`${(share ?? 0) * 1.13} 113`" transform="rotate(-90 22 22)" />
           </svg>
-          <div class="ch-badge-text"><b>{{ geo.short }}</b><span>本页仅含该市数据</span></div>
+          <div class="ch-badge-text"><b>{{ geo.short }}</b><span>{{ t('本页仅含该市数据', 'Only this city') }}</span></div>
         </div>
       </div>
 
       <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="load-error" />
-      <el-empty v-if="!loading && !city" :description="loadError ? '市州数据加载失败' : '该市州暂无排放汇总数据'">
-        <el-button round type="primary" @click="loadCity">重新加载</el-button>
+      <el-empty v-if="!loading && !city" :description="loadError ? t('市州数据加载失败', 'Failed to load city data') : t('该市州暂无排放汇总数据', 'No emission summary')">
+        <el-button round type="primary" @click="loadCity">{{ t('重新加载', 'Reload') }}</el-button>
       </el-empty>
 
       <div v-else v-loading="loading">
@@ -40,34 +40,34 @@
 
         <div class="main-grid">
           <div class="page-card">
-            <div class="page-card-title"><h3>月度排放趋势</h3><span class="hint">真实接口接入后展示</span></div>
-            <el-empty description="后端尚未提供市级月度趋势数据" :image-size="90" />
+            <div class="page-card-title"><h3>{{ t('月度排放趋势', 'Monthly Emission Trend') }}</h3><span class="hint">{{ t('真实接口接入后展示', 'When real API ready') }}</span></div>
+            <el-empty :description="t('后端尚未提供市级月度趋势数据', 'No monthly trend API yet')" :image-size="90" />
           </div>
           <div class="page-card">
-            <div class="page-card-title"><h3>行业排放结构</h3><span class="hint">真实接口接入后展示</span></div>
-            <el-empty description="后端尚未提供市级行业结构数据" :image-size="90" />
+            <div class="page-card-title"><h3>{{ t('行业排放结构', 'Industry Structure') }}</h3><span class="hint">{{ t('真实接口接入后展示', 'When real API ready') }}</span></div>
+            <el-empty :description="t('后端尚未提供市级行业结构数据', 'No industry structure API yet')" :image-size="90" />
           </div>
         </div>
 
         <div class="page-card">
           <div class="page-card-title">
-            <h3>重点排放企业</h3>
-            <span class="hint">仅列示 {{ geo.short }} 辖区内企业</span>
+            <h3>{{ t('重点排放企业', 'Top Emitters') }}</h3>
+            <span class="hint">{{ t('仅列示', 'Only') }} {{ geo.short }}{{ t('辖区内企业', ' enterprises in scope') }}</span>
           </div>
           <el-table :data="[]" size="small">
             <el-table-column type="index" label="#" width="46" />
-            <el-table-column prop="name" label="企业名称" min-width="180" />
-            <el-table-column prop="industry" label="所属行业" width="130" />
-            <el-table-column prop="emission" label="排放量 (tCO₂e)" width="150" align="right" />
-            <el-table-column label="状态" width="100" align="center" />
-            <template #empty><EmptyState title="暂无市级企业明细" desc="后端尚未提供该市州的企业排放明细接口" /></template>
+            <el-table-column prop="name" :label="t('企业名称', 'Enterprise')" min-width="180" />
+            <el-table-column prop="industry" :label="t('所属行业', 'Industry')" width="130" />
+            <el-table-column prop="emission" :label="t('排放量 (tCO₂e)', 'Emissions')" width="150" align="right" />
+            <el-table-column :label="t('状态', 'Status')" width="100" align="center" />
+            <template #empty><EmptyState :title="t('暂无市级企业明细', 'No enterprise data')" :desc="t('后端尚未提供该市州的企业排放明细接口', 'No enterprise detail API yet')" /></template>
           </el-table>
         </div>
       </div>
     </template>
 
-    <el-empty v-else description="未找到该市州">
-      <el-button round type="primary" @click="goScreen">返回态势大屏</el-button>
+    <el-empty v-else :description="t('未找到该市州', 'City not found')">
+      <el-button round type="primary" @click="goScreen">{{ t('返回态势大屏', 'Back to Big Screen') }}</el-button>
     </el-empty>
   </div>
 </template>
@@ -77,6 +77,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import request from '@/utils/request'
 import EmptyState from '@/components/EmptyState.vue'
+import { t } from '@/utils/i18n'
 
 interface GeoCity {
   name: string
@@ -140,10 +141,10 @@ const share = computed(() => {
 })
 
 const metrics = computed(() => [
-  { label: '排放总量', value: toNumber(city.value?.emission ?? city.value?.value), unit: ' tCO₂e', extra: '市州接口汇总值' },
-  { label: '碳强度', value: toNumber(city.value?.intensity), unit: ' t/万元', extra: '单位工业增加值' },
-  { label: '待处置预警', value: toNumber(city.value?.warnings), unit: ' 项', extra: '市级预警字段' },
-  { label: '纳入企业', value: toNumber(city.value?.enterprises), unit: ' 家', extra: '市级企业字段' }
+  { label: t('排放总量', 'Total Emissions'), value: toNumber(city.value?.emission ?? city.value?.value), unit: ' tCO₂e', extra: t('市州接口汇总值', 'City API sum') },
+  { label: t('碳强度', 'Carbon Intensity'), value: toNumber(city.value?.intensity), unit: ' t/万元', extra: t('单位工业增加值', 'per 10k CNY industry VA') },
+  { label: t('待处置预警', 'Pending Alerts'), value: toNumber(city.value?.warnings), unit: ' 项', extra: t('市级预警字段', 'City alert field') },
+  { label: t('纳入企业', 'Enterprises'), value: toNumber(city.value?.enterprises), unit: ' 家', extra: t('市级企业字段', 'City enterprise field') }
 ])
 
 async function loadCity() {
@@ -165,13 +166,13 @@ async function loadCity() {
     city.value = row ? { ...row, emission: toNumber(row.emission ?? row.value) ?? undefined } : null
   } else {
     city.value = null
-    errors.push(cityResult.reason instanceof Error ? cityResult.reason.message : '市州排放数据加载失败')
+    errors.push(cityResult.reason instanceof Error ? cityResult.reason.message : t('市州排放数据加载失败', 'Failed to load city emissions'))
   }
   if (summaryResult.status === 'fulfilled') {
     summary.value = summaryResult.value?.data ?? null
   } else {
     summary.value = null
-    errors.push(summaryResult.reason instanceof Error ? summaryResult.reason.message : '全省汇总数据加载失败')
+    errors.push(summaryResult.reason instanceof Error ? summaryResult.reason.message : t('全省汇总数据加载失败', 'Failed to load summary'))
   }
   loadError.value = errors.join('；')
   loading.value = false

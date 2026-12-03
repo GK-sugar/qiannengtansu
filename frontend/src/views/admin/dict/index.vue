@@ -1,23 +1,23 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">系统数据字典与基础配置</div>
-      <div class="sub">统一维护行业分类、物料分类、核算方法等基础字典，以及平台级运行参数；所有改动实时写入数据库，供各业务规则直接读取</div>
+      <div class="title">{{ t('系统数据字典与基础配置', 'System Data Dictionary & Basic Configuration') }}</div>
+      <div class="sub">{{ t('统一维护行业分类、物料分类、核算方法等基础字典，以及平台级运行参数；所有改动实时写入数据库，供各业务规则直接读取', 'Unified maintenance of industry classification, material classification, accounting method dictionaries and platform-level runtime params. All changes written to DB in real time for business rules to read directly.') }}</div>
     </div>
 
     <div class="layout">
       <!-- 左：字典分类（数据库） -->
       <div class="page-card side">
-        <div class="page-card-title"><h3>字典分类</h3><el-button link type="primary" size="small" :icon="Plus" @click="openCat">新增</el-button></div>
+        <div class="page-card-title"><h3>{{ t('字典分类', 'Dictionary Categories') }}</h3><el-button link type="primary" size="small" :icon="Plus" @click="openCat">{{ t('新增', 'Add') }}</el-button></div>
         <div class="dict-nav" v-loading="loadingTypes">
           <div v-for="d in types" :key="d.dictCode" class="nav-item" :class="{ active: curCode === d.dictCode }" @click="curCode = d.dictCode">
             <el-icon :size="15"><component :is="iconOf(d.dictCode)" /></el-icon>
             <span class="nav-name">{{ d.dictName }}</span>
             <span class="nav-count">{{ countOf(d.dictCode) }}</span>
           </div>
-          <el-empty v-if="!types.length" description="暂无字典分类" :image-size="60" />
+          <el-empty v-if="!types.length" :description="t('暂无字典分类', 'No dictionary categories')" :image-size="60" />
         </div>
-        <div class="side-tip"><el-icon><InfoFilled /></el-icon>字典项按分类维护，保存后立即写入数据库并生效</div>
+        <div class="side-tip"><el-icon><InfoFilled /></el-icon>{{ t('字典项按分类维护，保存后立即写入数据库并生效', 'Dictionary items are maintained by category. Saved items are immediately written to DB and take effect.') }}</div>
       </div>
 
       <!-- 右：字典项 -->
@@ -25,26 +25,26 @@
         <div class="page-card-title">
           <h3>{{ curType?.dictName || '—' }}<span class="code">（{{ curCode }}）</span></h3>
           <div class="toolbar">
-            <el-input v-model="kw" placeholder="搜索名称 / 编码" clearable style="width: 190px" :prefix-icon="Search" />
-            <el-button type="primary" :icon="Plus" :disabled="!curCode" @click="openAdd">新增字典项</el-button>
+            <el-input v-model="kw" :placeholder="t('搜索名称 / 编码', 'Search name / code')" clearable style="width: 190px" :prefix-icon="Search" />
+            <el-button type="primary" :icon="Plus" :disabled="!curCode" @click="openAdd">{{ t('新增字典项', 'Add Dictionary Item') }}</el-button>
           </div>
         </div>
-        <el-table :data="filtered" size="small" stripe v-loading="loadingItems" max-height="430" empty-text="暂无字典项">
-          <el-table-column prop="itemValue" label="字典编码" width="130">
+        <el-table :data="filtered" size="small" stripe v-loading="loadingItems" max-height="430" :empty-text="t('暂无字典项', 'No dictionary items')">
+          <el-table-column prop="itemValue" :label="t('字典编码', 'Dict Code')" width="130">
             <template #default="{ row }"><span class="mono">{{ row.itemValue }}</span></template>
           </el-table-column>
-          <el-table-column prop="itemLabel" label="名称" min-width="120" show-overflow-tooltip />
-          <el-table-column prop="sort" label="排序" width="56" align="center" />
-          <el-table-column label="状态" width="72">
+          <el-table-column prop="itemLabel" :label="t('名称', 'Name')" min-width="120" show-overflow-tooltip />
+          <el-table-column prop="sort" :label="t('排序', 'Sort')" width="56" align="center" />
+          <el-table-column :label="t('状态', 'Status')" width="72">
             <template #default="{ row }">
-              <el-tag size="small" :type="row.enabled ? 'success' : 'info'" round>{{ row.enabled ? '启用' : '停用' }}</el-tag>
+              <el-tag size="small" :type="row.enabled ? 'success' : 'info'" round>{{ row.enabled ? t('启用', 'Enabled') : t('停用', 'Disabled') }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="120">
+          <el-table-column :label="t('操作', 'Actions')" width="120">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button link :type="row.enabled ? 'warning' : 'success'" size="small" @click="toggleItem(row)">{{ row.enabled ? '停用' : '启用' }}</el-button>
-              <el-button link type="danger" size="small" @click="removeItem(row)">删除</el-button>
+              <el-button link type="primary" size="small" @click="openEdit(row)">{{ t('编辑', 'Edit') }}</el-button>
+              <el-button link :type="row.enabled ? 'warning' : 'success'" size="small" @click="toggleItem(row)">{{ row.enabled ? t('停用', 'Disable') : t('启用', 'Enable') }}</el-button>
+              <el-button link type="danger" size="small" @click="removeItem(row)">{{ t('删除', 'Delete') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -53,50 +53,50 @@
 
     <!-- 平台配置（sys_config，读库） -->
     <div class="page-card config-card">
-      <div class="page-card-title"><h3>平台基础配置（sys_config）</h3><el-button size="small" @click="loadConfig">刷新</el-button></div>
-      <el-table :data="configs" size="small" stripe v-loading="loadingConfig" empty-text="暂无配置项">
-        <el-table-column prop="configKey" label="配置键" width="190">
+      <div class="page-card-title"><h3>{{ t('平台基础配置（sys_config）', 'Platform Basic Configuration (sys_config)') }}</h3><el-button size="small" @click="loadConfig">{{ t('刷新', 'Refresh') }}</el-button></div>
+      <el-table :data="configs" size="small" stripe v-loading="loadingConfig" :empty-text="t('暂无配置项', 'No config items')">
+        <el-table-column prop="configKey" :label="t('配置键', 'Config Key')" width="190">
           <template #default="{ row }"><span class="mono">{{ row.configKey }}</span></template>
         </el-table-column>
-        <el-table-column prop="configDesc" label="说明" min-width="120" show-overflow-tooltip />
-        <el-table-column label="值" min-width="150">
+        <el-table-column prop="configDesc" :label="t('说明', 'Description')" min-width="120" show-overflow-tooltip />
+        <el-table-column :label="t('值', 'Value')" min-width="150">
           <template #default="{ row }">
             <el-input v-model="row.configValue" size="small" :type="row.isSecret ? 'password' : 'text'" :show-password="!!row.isSecret" />
           </template>
         </el-table-column>
-        <el-table-column label="敏感" width="56" align="center">
-          <template #default="{ row }">{{ row.isSecret ? '是' : '否' }}</template>
+        <el-table-column :label="t('敏感', 'Sensitive')" width="56" align="center">
+          <template #default="{ row }">{{ row.isSecret ? t('是', 'Yes') : t('否', 'No') }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="64">
+        <el-table-column :label="t('操作', 'Actions')" width="64">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="saveConfigRow(row)">保存</el-button>
+            <el-button link type="primary" size="small" @click="saveConfigRow(row)">{{ t('保存', 'Save') }}</el-button>
           </template>
         </el-table-column>
       </el-table>
     </div>
 
     <!-- 字典项弹窗 -->
-    <el-dialog v-model="dlg" :title="editing ? '编辑字典项' : '新增字典项 · ' + (curType?.dictName || '')" width="460px">
+    <el-dialog v-model="dlg" :title="editing ? t('编辑字典项', 'Edit Dictionary Item') : t('新增字典项', 'Add Dictionary Item') + ' · ' + (curType?.dictName || '')" width="460px">
       <el-form label-width="90px">
-        <el-form-item label="字典编码"><el-input v-model="form.itemValue" placeholder="如 IND-COAL" /></el-form-item>
-        <el-form-item label="名称"><el-input v-model="form.itemLabel" /></el-form-item>
-        <el-form-item label="排序"><el-input-number v-model="form.sort" :min="0" /></el-form-item>
+        <el-form-item :label="t('字典编码', 'Dict Code')"><el-input v-model="form.itemValue" :placeholder="t('如 IND-COAL', 'e.g.: IND-COAL')" /></el-form-item>
+        <el-form-item :label="t('名称', 'Name')"><el-input v-model="form.itemLabel" /></el-form-item>
+        <el-form-item :label="t('排序', 'Sort')"><el-input-number v-model="form.sort" :min="0" /></el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dlg = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveItem">确定</el-button>
+        <el-button @click="dlg = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="saveItem">{{ t('确定', 'OK') }}</el-button>
       </template>
     </el-dialog>
 
     <!-- 新增分类弹窗 -->
-    <el-dialog v-model="catDlg" title="新增字典分类" width="440px">
+    <el-dialog v-model="catDlg" :title="t('新增字典分类', 'Add Dictionary Category')" width="440px">
       <el-form label-width="90px">
-        <el-form-item label="分类名称"><el-input v-model="catForm.dictName" placeholder="如 温室气体类型" /></el-form-item>
-        <el-form-item label="分类编码"><el-input v-model="catForm.dictCode" placeholder="如 GHG_TYPE" /></el-form-item>
+        <el-form-item :label="t('分类名称', 'Category Name')"><el-input v-model="catForm.dictName" :placeholder="t('如 温室气体类型', 'e.g.: GHG Type')" /></el-form-item>
+        <el-form-item :label="t('分类编码', 'Category Code')"><el-input v-model="catForm.dictCode" :placeholder="t('如 GHG_TYPE', 'e.g.: GHG_TYPE')" /></el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="catDlg = false">取消</el-button>
-        <el-button type="primary" :loading="savingCat" @click="saveCat">确定</el-button>
+        <el-button @click="catDlg = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="savingCat" @click="saveCat">{{ t('确定', 'OK') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -107,6 +107,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, InfoFilled } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface DictType { id?: number; dictCode: string; dictName: string; status?: string; remark?: string }
 interface DictItem { id?: number; dictCode: string; itemLabel: string; itemValue: string; sort: number; enabled: number }
@@ -148,7 +149,7 @@ async function loadTypes() {
     types.value = Array.isArray(r?.data) ? r.data : []
     if (!curCode.value && types.value.length) curCode.value = types.value[0].dictCode
   } catch (e: any) {
-    ElMessage.error('字典分类加载失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('字典分类加载失败', 'Failed to load dict categories') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally { loadingTypes.value = false }
 }
 async function loadItems() {
@@ -157,7 +158,7 @@ async function loadItems() {
     const r: any = await request.get('/v1/admin/dict/items')
     items.value = Array.isArray(r?.data) ? r.data : []
   } catch (e: any) {
-    ElMessage.error('字典项加载失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('字典项加载失败', 'Failed to load dict items') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally { loadingItems.value = false }
 }
 async function loadConfig() {
@@ -166,7 +167,7 @@ async function loadConfig() {
     const r: any = await request.get('/v1/admin/dict/config')
     configs.value = Array.isArray(r?.data) ? r.data : []
   } catch (e: any) {
-    ElMessage.error('配置加载失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('配置加载失败', 'Failed to load config') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally { loadingConfig.value = false }
 }
 
@@ -181,7 +182,7 @@ function openEdit(row: DictItem) {
   dlg.value = true
 }
 async function saveItem() {
-  if (!form.itemValue.trim() || !form.itemLabel.trim()) { ElMessage.warning('请填写编码与名称'); return }
+  if (!form.itemValue.trim() || !form.itemLabel.trim()) { ElMessage.warning(t('请填写编码与名称', 'Please fill in code and name')); return }
   saving.value = true
   try {
     if (editing.value && form.id) {
@@ -189,54 +190,54 @@ async function saveItem() {
     } else {
       await request.post('/v1/admin/dict/types/' + curCode.value + '/items', { itemLabel: form.itemLabel, itemValue: form.itemValue, sort: form.sort, enabled: 1 })
     }
-    ElMessage.success('已保存：' + form.itemLabel)
+    ElMessage.success(t('已保存', 'Saved') + '：' + form.itemLabel)
     dlg.value = false
     await loadItems()
   } catch (e: any) {
-    ElMessage.error('保存失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('保存失败', 'Save failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally { saving.value = false }
 }
 async function toggleItem(row: DictItem) {
   try {
     await request.put('/v1/admin/dict/items/' + row.id, { enabled: row.enabled ? 0 : 1 })
-    ElMessage.success('状态已更新')
+    ElMessage.success(t('状态已更新', 'Status updated'))
     await loadItems()
   } catch (e: any) {
-    ElMessage.error('更新失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('更新失败', 'Update failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   }
 }
 async function removeItem(row: DictItem) {
   try {
-    await ElMessageBox.confirm('确认删除字典项「' + row.itemLabel + '」？', '删除确认', { type: 'warning' })
+    await ElMessageBox.confirm(t('确认删除字典项「{label}」？', 'Confirm delete dict item "{label}"?').replace('{label}', row.itemLabel), t('删除确认', 'Delete Confirmation'), { type: 'warning' })
   } catch { return }
   try {
     await request.delete('/v1/admin/dict/items/' + row.id)
-    ElMessage.success('已删除')
+    ElMessage.success(t('已删除', 'Deleted'))
     await loadItems()
   } catch (e: any) {
-    ElMessage.error('删除失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('删除失败', 'Delete failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   }
 }
 function openCat() { Object.assign(catForm, { dictName: '', dictCode: '' }); catDlg.value = true }
 async function saveCat() {
-  if (!catForm.dictName.trim() || !catForm.dictCode.trim()) { ElMessage.warning('请填写分类名称与编码'); return }
+  if (!catForm.dictName.trim() || !catForm.dictCode.trim()) { ElMessage.warning(t('请填写分类名称与编码', 'Please fill in category name and code')); return }
   savingCat.value = true
   try {
     await request.post('/v1/admin/dict/types', { dictName: catForm.dictName, dictCode: catForm.dictCode.toUpperCase(), status: 'ENABLED' })
-    ElMessage.success('字典分类已创建')
+    ElMessage.success(t('字典分类已创建', 'Dict category created'))
     catDlg.value = false
     await loadTypes()
     curCode.value = catForm.dictCode.toUpperCase()
   } catch (e: any) {
-    ElMessage.error('创建失败：' + (e?.message || '编码可能已存在'))
+    ElMessage.error(t('创建失败', 'Create failed') + '：' + (e?.message || t('编码可能已存在', 'Code may already exist')))
   } finally { savingCat.value = false }
 }
 async function saveConfigRow(row: ConfigRow) {
   try {
     await request.put('/v1/admin/dict/config', { id: row.id, configKey: row.configKey, configValue: row.configValue, configDesc: row.configDesc, isSecret: row.isSecret })
-    ElMessage.success('配置已保存：' + row.configKey)
+    ElMessage.success(t('配置已保存', 'Config saved') + '：' + row.configKey)
   } catch (e: any) {
-    ElMessage.error('保存失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('保存失败', 'Save failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   }
 }
 

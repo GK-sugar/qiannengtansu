@@ -1,8 +1,8 @@
 <template>
   <div class="empty-state">
     <img :src="img" alt="empty" class="empty-img" />
-    <div class="empty-title">{{ title }}</div>
-    <div class="empty-desc">{{ desc }}</div>
+    <div class="empty-title">{{ titleText }}</div>
+    <div class="empty-desc">{{ descText }}</div>
     <slot />
   </div>
 </template>
@@ -11,11 +11,14 @@
 import { computed } from 'vue'
 import emptyDefault from '@/assets/empty/empty-default.svg'
 import emptySearch from '@/assets/empty/empty-search.svg'
+import { t } from '@/utils/i18n'
 
 const props = withDefaults(
   defineProps<{ title?: string; desc?: string; type?: 'default' | 'search' }>(),
-  { title: '暂无数据', desc: '这里还没有内容，快去创建第一条记录吧', type: 'default' }
+  { type: 'default' }
 )
+const titleText = computed(() => props.title ?? t('暂无数据', 'No Data'))
+const descText = computed(() => props.desc ?? t('这里还没有内容，快去创建第一条记录吧', 'Nothing here yet, create your first record'))
 const img = computed(() => (props.type === 'search' ? emptySearch : emptyDefault))
 </script>
 

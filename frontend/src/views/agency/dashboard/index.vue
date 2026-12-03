@@ -1,44 +1,44 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">数据包接收</div>
-      <div class="sub">{{ auth.user?.orgName }} ｜ 接收企业出海数据包（CBAM / ISO 14067），并进入国际标准复核队列</div>
+      <div class="title">{{ t('数据包接收', 'Package Reception') }}</div>
+      <div class="sub">{{ auth.user?.orgName }} ｜ {{ t('接收企业出海数据包（CBAM / ISO 14067），并进入国际标准复核队列', 'Receive enterprise export packages (CBAM / ISO 14067) and enter international review queue') }}</div>
     </div>
 
     <div class="stat-grid" v-loading="loading">
-      <StatCard label="数据包总数" :value="list.length" icon="Box" />
-      <StatCard label="待复核" :value="pendingCount" icon="Clock" tint="#ffb020" />
-      <StatCard label="复核中" :value="reviewingCount" icon="Refresh" tint="#00d1ff" />
-      <StatCard label="已接收" :value="acceptedCount" icon="CircleCheck" />
+      <StatCard :label="t('数据包总数', 'Total Packages')" :value="list.length" icon="Box" />
+      <StatCard :label="t('待复核', 'Pending Review')" :value="pendingCount" icon="Clock" tint="#ffb020" />
+      <StatCard :label="t('复核中', 'Reviewing')" :value="reviewingCount" icon="Refresh" tint="#00d1ff" />
+      <StatCard :label="t('已接收', 'Accepted')" :value="acceptedCount" icon="CircleCheck" />
     </div>
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>数据包清单</h3>
+        <h3>{{ t('数据包清单', 'Package List') }}</h3>
         <div class="toolbar">
-          <el-input v-model="kw" placeholder="搜索企业 / 数据包编号" clearable style="width: 220px" :prefix-icon="Search" />
-          <el-button size="small" :loading="loading" @click="loadPackages">刷新</el-button>
-          <el-button size="small" type="primary" @click="openReview">复核队列</el-button>
+          <el-input v-model="kw" :placeholder="t('搜索企业 / 数据包编号', 'Search enterprise / package No.')" clearable style="width: 220px" :prefix-icon="Search" />
+          <el-button size="small" :loading="loading" @click="loadPackages">{{ t('刷新', 'Refresh') }}</el-button>
+          <el-button size="small" type="primary" @click="openReview">{{ t('复核队列', 'Review Queue') }}</el-button>
         </div>
       </div>
 
       <el-alert v-if="loadError" type="error" show-icon :closable="false" :title="loadError" class="load-error" />
       <el-table :data="filtered" size="small" v-loading="loading">
-        <el-table-column prop="no" label="数据包编号" min-width="170" />
-        <el-table-column prop="org" label="企业" min-width="180" />
-        <el-table-column prop="period" label="核算期" width="110" />
-        <el-table-column prop="rows" label="数据行数" width="100" align="right" />
-        <el-table-column prop="receivedAt" label="接收时间" width="130" />
-        <el-table-column label="状态" width="100">
+        <el-table-column prop="no" :label="t('数据包编号', 'Package No.')" min-width="170" />
+        <el-table-column prop="org" :label="t('企业', 'Enterprise')" min-width="180" />
+        <el-table-column prop="period" :label="t('核算期', 'Period')" width="110" />
+        <el-table-column prop="rows" :label="t('数据行数', 'Rows')" width="100" align="right" />
+        <el-table-column prop="receivedAt" :label="t('接收时间', 'Received At')" width="130" />
+        <el-table-column :label="t('状态', 'Status')" width="100">
           <template #default="{ row }"><el-tag size="small" round :type="statusMeta[row.status]?.type ?? 'info'">{{ statusMeta[row.status]?.text ?? row.status ?? '—' }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column :label="t('操作', 'Action')" width="150" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :loading="acceptingNo === row.no" :disabled="row.status === '已接收'" @click="onAccept(row)">接收</el-button>
-            <el-button link type="success" size="small" @click="openReview">复核</el-button>
+            <el-button link type="primary" size="small" :loading="acceptingNo === row.no" :disabled="row.status === '已接收'" @click="onAccept(row)">{{ t('接收', 'Accept') }}</el-button>
+            <el-button link type="success" size="small" @click="openReview">{{ t('复核', 'Review') }}</el-button>
           </template>
         </el-table-column>
-        <template #empty><EmptyState title="暂无数据包" desc="后端接口未返回企业数据包" /></template>
+        <template #empty><EmptyState :title="t('暂无数据包', 'No packages')" :desc="t('后端接口未返回企业数据包', 'Backend did not return enterprise packages')" /></template>
       </el-table>
     </div>
   </div>
@@ -53,6 +53,7 @@ import request from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
+import { t } from '@/utils/i18n'
 
 interface PackageRow {
   no: string
@@ -94,7 +95,7 @@ async function loadPackages() {
     const res = await request.get('/v1/agency/packages')
     list.value = Array.isArray(res?.data) ? res.data : []
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : '数据包加载失败'
+    loadError.value = error instanceof Error ? error.message : t('数据包加载失败', 'Failed to load packages')
   } finally {
     loading.value = false
   }
@@ -105,11 +106,11 @@ async function onAccept(row: PackageRow) {
   acceptingNo.value = row.no
   try {
     const res = await request.post(`/v1/agency/packages/${encodeURIComponent(row.no)}/accept`)
-    if (res?.data?.accepted !== true) throw new Error('后端未确认数据包接收成功')
+    if (res?.data?.accepted !== true) throw new Error(t('后端未确认数据包接收成功', 'Backend did not confirm acceptance'))
     row.status = '已接收'
-    ElMessage.success(`数据包 ${row.no} 已接收`)
+    ElMessage.success(t('数据包 ', 'Package ') + row.no + t(' 已接收', ' accepted'))
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '数据包接收失败')
+    ElMessage.error(error instanceof Error ? error.message : t('数据包接收失败', 'Failed to accept package'))
   } finally {
     acceptingNo.value = ''
   }

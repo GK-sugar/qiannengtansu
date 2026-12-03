@@ -1,8 +1,8 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">物流追踪</div>
-      <div class="sub">运单与轨迹来自后端运输台账；新规划仅使用城市坐标或真实 GPS 起终点，Canvas 底图在高德不可用时保留</div>
+      <div class="title">{{ t('物流追踪', 'Logistics Tracking') }}</div>
+      <div class="sub">{{ t('运单与轨迹来自后端运输台账；新规划仅使用城市坐标或真实 GPS 起终点，Canvas 底图在高德不可用时保留', 'Waybills & tracks from backend transport ledger; planning uses city coords or real GPS only; Canvas map preserved when AMap unavailable') }}</div>
     </div>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="loadError" class="load-error" />
@@ -11,8 +11,8 @@
       <div class="track-head">
         <div class="th-left">
           <div class="waybill">
-            <span class="wb-label">运单号</span>
-            <span class="wb-no">{{ waybill || '未选择运单' }}</span>
+            <span class="wb-label">{{ t('运单号', 'Waybill No.') }}</span>
+            <span class="wb-no">{{ waybill || t('未选择运单', 'No waybill selected') }}</span>
             <el-button v-if="waybill" link class="copy-btn" @click="copyWaybill"><el-icon><CopyDocument /></el-icon></el-button>
           </div>
           <div class="th-meta">
@@ -29,8 +29,8 @@
 
       <div class="track-body">
         <div class="timeline-wrap">
-          <div class="tl-title">物流节点</div>
-          <div v-if="!timelineNodes.length" class="timeline-empty">暂无运单节点</div>
+          <div class="tl-title">{{ t('物流节点', 'Logistics Nodes') }}</div>
+          <div v-if="!timelineNodes.length" class="timeline-empty">{{ t('暂无运单节点', 'No waybill nodes') }}</div>
           <div v-else class="timeline">
             <div v-for="(node, i) in timelineNodes" :key="i" class="tl-item" :class="node.state">
               <div class="tl-rail">
@@ -51,18 +51,18 @@
         <div class="map-wrap">
           <div class="map-head">
             <el-tag round size="small" :type="mapMode === 'amap' ? 'success' : 'info'">
-              {{ mapMode === 'amap' ? '高德地图 · 真实底图' : 'Canvas · 地理底图' }}
+              {{ mapMode === 'amap' ? t('高德地图 · 真实底图', 'AMap · Real Map') : t('Canvas · 地理底图', 'Canvas · Geographic Map') }}
             </el-tag>
             <span class="map-tip">{{ mapTip }}</span>
           </div>
           <div ref="mapBox" class="map-box">
             <div ref="amapBox" v-show="mapMode === 'amap'" class="amap-box"></div>
             <canvas ref="trackCanvas" v-show="mapMode === 'canvas'" class="track-canvas"></canvas>
-            <div v-if="mapMode === 'canvas' && !routeLngLat().length" class="map-empty">选择运单或规划起终点后显示轨迹</div>
+            <div v-if="mapMode === 'canvas' && !routeLngLat().length" class="map-empty">{{ t('选择运单或规划起终点后显示轨迹', 'Select waybill or plan endpoints to show track') }}</div>
             <div v-if="planned.mileage" class="map-hud">
-              <div class="hud-title">{{ selectedTrack ? '运单里程' : '起终点直线估算' }}</div>
+              <div class="hud-title">{{ selectedTrack ? t('运单里程', 'Waybill Mileage') : t('起终点直线估算', 'Endpoint Straight-line') }}</div>
               <div class="hud-miles">{{ Number(planned.mileage).toFixed(1) }} km</div>
-              <div class="hud-sub">{{ plannedRoute.length }} 个真实坐标点</div>
+              <div class="hud-sub">{{ plannedRoute.length }}{{ t(' 个真实坐标点', ' real coord points') }}</div>
             </div>
           </div>
         </div>
@@ -169,6 +169,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Check, CopyDocument } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface City { name: string; lng: number; lat: number }
 interface Track {
@@ -300,7 +301,7 @@ async function loadTrips(selectFirst = false) {
     tracks.value = []
     selectedTrack.value = null
     plannedRoute.value = []
-    loadError.value = '运输轨迹加载失败：' + (e?.message || '请稍后重试')
+    loadError.value = t('运输轨迹加载失败：', 'Failed to load tracks: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loadingTrips.value = false
   }
@@ -318,7 +319,7 @@ function loadTrack(row: Track, silent = false) {
   planned.emission = row.emission
   plannedRoute.value = row.points.length >= 2 ? row.points : []
   redraw()
-  if (!silent) ElMessage.success('已加载运单 ' + (row.tripNo || ''))
+  if (!silent) ElMessage.success(t('已加载运单 ', 'Waybill loaded: ') + (row.tripNo || ''))
 }
 
 function routeEndpoints(): { a: [number, number]; b: [number, number] } | null {
@@ -342,11 +343,11 @@ function haversine(a: [number, number], b: [number, number]) {
 function onPlan() {
   const ends = routeEndpoints()
   if (!ends) {
-    ElMessage.warning('请选择有效的起点与终点')
+    ElMessage.warning(t('请选择有效的起点与终点', 'Select valid start and end points'))
     return
   }
   if (form.from === form.to && !gpsStart.value) {
-    ElMessage.warning('起点与终点不能相同')
+    ElMessage.warning(t('起点与终点不能相同', 'Start and end must differ'))
     return
   }
   planning.value = true
@@ -361,7 +362,7 @@ function onPlan() {
 
 function useCurrentLocation() {
   if (!('geolocation' in navigator)) {
-    ElMessage.error('当前设备不支持 Geolocation')
+    ElMessage.error(t('当前设备不支持 Geolocation', 'Geolocation not supported'))
     return
   }
   locating.value = true
@@ -370,17 +371,17 @@ function useCurrentLocation() {
       const point: [number, number] = [position.coords.longitude, position.coords.latitude]
       if (!point.every(Number.isFinite)) {
         locating.value = false
-        ElMessage.error('GPS 返回了无效坐标')
+        ElMessage.error(t('GPS 返回了无效坐标', 'Invalid GPS coords'))
         return
       }
       gpsStart.value = point
-      form.from = '当前位置'
+      form.from = t('当前位置', 'Current Location')
       locating.value = false
-      ElMessage.success('已使用真实 GPS 坐标作为起点')
+      ElMessage.success(t('已使用真实 GPS 坐标作为起点', 'Using real GPS as start point'))
     },
     error => {
       locating.value = false
-      ElMessage.error(error.code === 1 ? '定位权限被拒绝，无法使用当前位置' : '定位失败，请稍后重试')
+      ElMessage.error(error.code === 1 ? t('定位权限被拒绝，无法使用当前位置', 'Location permission denied') : t('定位失败，请稍后重试', 'Location failed, try again'))
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
   )
@@ -389,7 +390,7 @@ function useCurrentLocation() {
 function copyWaybill() {
   const text = waybill.value
   if (!text) return
-  const done = () => ElMessage.success('运单号已复制：' + text)
+  const done = () => ElMessage.success(t('运单号已复制：', 'Waybill copied: ') + text)
   const fallback = () => {
     const textarea = document.createElement('textarea')
     textarea.value = text
@@ -398,8 +399,8 @@ function copyWaybill() {
     document.body.appendChild(textarea)
     textarea.focus()
     textarea.select()
-    try { document.execCommand('copy') ? done() : ElMessage.warning('复制失败，请手动记录运单号') }
-    catch { ElMessage.warning('复制失败，请手动记录运单号') }
+    try { document.execCommand('copy') ? done() : ElMessage.warning(t('复制失败，请手动记录运单号', 'Copy failed, please note waybill manually')) }
+    catch { ElMessage.warning(t('复制失败，请手动记录运单号', 'Copy failed, please note waybill manually')) }
     finally { textarea.remove() }
   }
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(fallback)
@@ -408,15 +409,15 @@ function copyWaybill() {
 
 async function onSave() {
   if (!form.plate.trim()) {
-    ElMessage.warning('请填写车牌号或承运人')
+    ElMessage.warning(t('请填写车牌号或承运人', 'Enter plate or carrier'))
     return
   }
   if (!form.from && !gpsStart.value) {
-    ElMessage.warning('请选择起点')
+    ElMessage.warning(t('请选择起点', 'Select start point'))
     return
   }
   if (!form.to) {
-    ElMessage.warning('请选择终点')
+    ElMessage.warning(t('请选择终点', 'Select end point'))
     return
   }
 
@@ -426,14 +427,14 @@ async function onSave() {
     if (form.mode === 'ROAD') {
       const ends = routeEndpoints()
       if (!ends) {
-        ElMessage.warning('请先规划起终点')
+        ElMessage.warning(t('请先规划起终点', 'Plan endpoints first'))
         saving.value = false
         return
       }
       const res: any = await request.post('/v1/enterprise/logistics/trips', {
         plateNo: form.plate.trim(),
-        transportMode: '公路',
-        startName: gpsStart.value ? '当前位置' : form.from,
+        transportMode: modeLabel(form.mode),
+        startName: gpsStart.value ? t('当前位置', 'Current Location') : form.from,
         endName: form.to,
         fromLng: ends.a[0],
         fromLat: ends.a[1],
@@ -441,37 +442,37 @@ async function onSave() {
         toLat: ends.b[1],
         weightT: form.weight
       })
-      if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || '后端未确认运输记录入库结果')
-      ElMessage.success('运输记录已入库' + (res.data?.tripNo ? '：' + res.data.tripNo : ''))
+      if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || t('后端未确认运输记录入库结果', 'Backend did not confirm save'))
+      ElMessage.success(t('运输记录已入库', 'Track saved') + (res.data?.tripNo ? '：' + res.data.tripNo : ''))
     } else {
       // 多式联运：走手工航点接口 /trips/manual
       // waypoints：优先用表单里的坐标，没有则回退到城市选点
       const starts: [number, number] = [Number(form.startLng), Number(form.startLat)]
       const ends: [number, number] = [Number(form.endLng), Number(form.endLat)]
       if (!starts.every(Number.isFinite) || !ends.every(Number.isFinite)) {
-        ElMessage.warning('请填写有效的起终点经纬度')
+        ElMessage.warning(t('请填写有效的起终点经纬度', 'Enter valid start/end coords'))
         saving.value = false
         return
       }
       const waypoints: { lng: number; lat: number; name: string }[] = [
-        { lng: starts[0], lat: starts[1], name: form.from || '起点' },
-        { lng: ends[0], lat: ends[1], name: form.to || '终点' }
+        { lng: starts[0], lat: starts[1], name: form.from || t('起点', 'Start') },
+        { lng: ends[0], lat: ends[1], name: form.to || t('终点', 'End') }
       ]
       const res: any = await request.post('/v1/enterprise/logistics/trips/manual', {
         transportMode: modeLabel(form.mode),
         plateNo: form.plate.trim(),
-        startName: form.from || '起点',
-        endName: form.to || '终点',
+        startName: form.from || t('起点', 'Start'),
+        endName: form.to || t('终点', 'End'),
         weightT: form.weight,
         mileageKm: form.mileageKm,
         waypoints
       })
-      if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || '后端未确认运输记录入库结果')
-      ElMessage.success(`${modeLabel(form.mode)}运输记录已入库（${res.data?.tripNo || ''}）`)
+      if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.message || t('后端未确认运输记录入库结果', 'Backend did not confirm save'))
+      ElMessage.success(modeLabel(form.mode) + t('运输记录已入库（', ' track saved (') + (res.data?.tripNo || '') + ')')
     }
     await loadTrips(true)
   } catch (e: any) {
-    ElMessage.error('运输记录入库失败：' + (e?.message || '请稍后重试'))
+    ElMessage.error(t('运输记录入库失败：', 'Save failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     saving.value = false
   }
@@ -479,11 +480,11 @@ async function onSave() {
 
 function modeLabel(code: string) {
   switch (code) {
-    case 'ROAD': return '公路'
-    case 'RAIL': return '铁路'
-    case 'WATER': return '水运'
-    case 'AIR': return '航空'
-    case 'PIPELINE': return '管道'
+    case 'ROAD': return t('公路', 'Road')
+    case 'RAIL': return t('铁路', 'Rail')
+    case 'WATER': return t('水运', 'Water')
+    case 'AIR': return t('航空', 'Air')
+    case 'PIPELINE': return t('管道', 'Pipeline')
     default: return code
   }
 }

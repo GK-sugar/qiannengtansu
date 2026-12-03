@@ -1,19 +1,19 @@
 <template>
-  <el-button text class="fh-trigger" title="查看页面中 F1–F13 编号的完整定义" @click="open = true">
+  <el-button text class="fh-trigger" :title="t('查看页面中 F1–F13 编号的完整定义', 'View complete definitions of F1–F13 on this page')" @click="open = true">
     <el-icon><QuestionFilled /></el-icon>
-    <span>F 指标说明</span>
+    <span>{{ t('F 指标说明', 'F Indicator Help') }}</span>
   </el-button>
 
   <el-drawer v-model="open" size="min(520px, 100vw)" append-to-body class="fh-drawer">
     <template #header>
       <div class="fh-drawer-head">
-        <div class="fh-drawer-title">F1–F13 公式与指标说明</div>
-        <div class="fh-drawer-sub">平台统一口径 · 共 {{ FORMULAS.length }} 项指标</div>
+        <div class="fh-drawer-title">{{ t('F1–F13 公式与指标说明', 'F1–F13 Formulas & Indicators') }}</div>
+        <div class="fh-drawer-sub">{{ t('平台统一口径 · 共 ', 'Platform Unified Standard · Total ') }}{{ FORMULAS.length }}{{ t(' 项指标', ' items') }}</div>
       </div>
     </template>
     <div class="fh-note">
       <el-icon><InfoFilled /></el-icon>
-      页面中出现的 <b>F1~F13</b> 是平台内置公式编号，含义与算法如下（完整推导见《公式与算法说明》文档）。
+      {{ t('页面中出现的 ', 'The ') }}<b>F1~F13</b>{{ t(' 是平台内置公式编号，含义与算法如下（完整推导见《公式与算法说明》文档）。', ' are built-in formula codes. Meanings and algorithms are as follows (full derivation in Formula & Algorithm doc).') }}
     </div>
     <div class="fh-list">
       <div v-for="f in FORMULAS" :key="f.code" class="fh-item">
@@ -33,6 +33,7 @@
 import { ref } from 'vue'
 import { InfoFilled, QuestionFilled } from '@element-plus/icons-vue'
 import { FORMULAS } from '@/utils/formulas'
+import { t } from '@/utils/i18n'
 
 const open = ref(false)
 </script>

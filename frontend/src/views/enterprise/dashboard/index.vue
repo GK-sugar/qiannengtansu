@@ -2,11 +2,11 @@
   <div class="page">
     <!-- 问候横幅 -->
     <div class="hero-banner">
-      <div class="title">你好，{{ auth.user?.realName || '企业用户' }} · 今天也是减碳的一天</div>
-      <div class="sub">{{ auth.user?.orgName || '当前企业' }}<template v-if="reportPeriod"> ｜ 最近核算期 {{ reportPeriod }}</template></div>
+      <div class="title">{{ t('你好，', 'Hello, ') }}{{ auth.user?.realName || t('企业用户', 'Enterprise User') }}{{ t(' · 今天也是减碳的一天', ' · Another day of carbon reduction') }}</div>
+      <div class="sub">{{ auth.user?.orgName || t('当前企业', 'Current Enterprise') }}<template v-if="reportPeriod">{{ t(' ｜ 最近核算期 ', ' | Latest reporting period ') }}{{ reportPeriod }}</template></div>
       <div class="banner-btn">
-        <el-button round class="hero-solid" @click="$router.push('/enterprise/data-entry')">去填报</el-button>
-        <el-button round class="hero-ghost" @click="$router.push('/enterprise/ai')">问 AI 碳管家</el-button>
+        <el-button round class="hero-solid" @click="$router.push('/enterprise/data-entry')">{{ t('去填报', 'Go to Report') }}</el-button>
+        <el-button round class="hero-ghost" @click="$router.push('/enterprise/ai')">{{ t('问 AI 碳管家', 'Ask AI Carbon Assistant') }}</el-button>
       </div>
     </div>
 
@@ -29,15 +29,15 @@
     <div class="chart-row">
       <!-- 排放趋势 -->
       <div class="page-card chart-card">
-        <div class="page-card-title"><h3>近期排放趋势（tCO₂e）</h3></div>
+        <div class="page-card-title"><h3>{{ t('近期排放趋势（tCO₂e）', 'Recent Emission Trend (tCO₂e)') }}</h3></div>
         <div v-if="trendData.length" ref="trendRef" class="chart-box"></div>
-        <EmptyState v-else title="暂无排放趋势" desc="后端尚未返回真实核算报告" />
+        <EmptyState v-else :title="t('暂无排放趋势', 'No emission trend')" :desc="t('后端尚未返回真实核算报告', 'Backend has not returned real report yet')" />
       </div>
       <!-- 范围构成 -->
       <div class="page-card chart-card">
-        <div class="page-card-title"><h3>排放范围构成</h3></div>
+        <div class="page-card-title"><h3>{{ t('排放范围构成', 'Emission Scope Composition') }}</h3></div>
         <div v-if="pieData.length" ref="pieRef" class="chart-box"></div>
-        <EmptyState v-else title="暂无范围构成" desc="后端尚未返回范围一至三数据" />
+        <EmptyState v-else :title="t('暂无范围构成', 'No scope composition')" :desc="t('后端尚未返回范围一至三数据', 'Backend has not returned Scope 1-3 data yet')" />
       </div>
     </div>
 
@@ -45,27 +45,27 @@
       <!-- 待办 -->
       <div class="page-card">
         <div class="page-card-title">
-          <h3>待办事项</h3>
-          <el-button link type="primary" @click="toggleTodoFilter">{{ todoFilter === 'all' ? '全部' : '未读' }}（{{ shownTodos.length }}）</el-button>
+          <h3>{{ t('待办事项', 'To-do Items') }}</h3>
+          <el-button link type="primary" @click="toggleTodoFilter">{{ todoFilter === 'all' ? t('全部', 'All') : t('未读', 'Unread') }}（{{ shownTodos.length }}）</el-button>
         </div>
         <el-timeline v-if="shownTodos.length">
           <el-timeline-item v-for="todo in shownTodos" :key="todo.id" :type="todo.type" :timestamp="todo.time">
             <div class="todo-line">
               <span class="todo-text"><span v-if="todo.unread" class="unread-dot"></span>{{ todo.text }}</span>
-              <el-button v-if="todo.link" link type="primary" size="small" @click="$router.push(todo.link)">查看</el-button>
+              <el-button v-if="todo.link" link type="primary" size="small" @click="$router.push(todo.link)">{{ t('查看', 'View') }}</el-button>
             </div>
           </el-timeline-item>
         </el-timeline>
-        <EmptyState v-else title="暂无待办" desc="当前企业没有可展示的真实通知" />
+        <EmptyState v-else :title="t('暂无待办', 'No to-dos')" :desc="t('当前企业没有可展示的真实通知', 'No real notifications to display for the current enterprise')" />
       </div>
       <!-- 排放源排行 -->
       <div class="page-card">
-        <div class="page-card-title"><h3>排放源排行</h3><el-tag size="small" round>最近核算期</el-tag></div>
+        <div class="page-card-title"><h3>{{ t('排放源排行', 'Emission Sources Ranking') }}</h3><el-tag size="small" round>{{ t('最近核算期', 'Latest Period') }}</el-tag></div>
         <el-table :data="rankData" size="small">
-          <el-table-column prop="source" label="排放源" />
-          <el-table-column prop="value" label="排放量(tCO₂e)" width="130" sortable />
+          <el-table-column prop="source" :label="t('排放源', 'Source')" />
+          <el-table-column prop="value" :label="t('排放量(tCO₂e)', 'Emission (tCO₂e)')" width="130" sortable />
           <template #empty>
-            <EmptyState title="暂无排放源排行" desc="后端尚未返回真实核算报告" />
+            <EmptyState :title="t('暂无排放源排行', 'No emission ranking')" :desc="t('后端尚未返回真实核算报告', 'Backend has not returned real report yet')" />
           </template>
         </el-table>
       </div>
@@ -80,6 +80,7 @@ import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface ActivityRow {
   id?: number
@@ -142,22 +143,22 @@ const rankData = computed(() => report.value?.source === 'DB' ? report.value.ran
 
 const statCards = computed(() => [
   {
-    label: '最近核算期碳排放（tCO₂e）', value: report.value?.total ?? null, suffix: ' t', icon: 'Odometer',
-    tint: '#00b581', decimals: 2, extra: reportPeriod.value || '暂无真实报告', emptyText: '暂无真实核算报告'
+    label: t('最近核算期碳排放（tCO₂e）', 'Latest Period Emission (tCO₂e)'), value: report.value?.total ?? null, suffix: ' t', icon: 'Odometer',
+    tint: '#00b581', decimals: 2, extra: reportPeriod.value || t('暂无真实报告', 'No real report yet'), emptyText: t('暂无真实核算报告', 'No real report yet')
   },
   {
-    label: '产品碳强度', value: report.value?.intensity ?? null, suffix: ' kgCO₂e/t', icon: 'TrendCharts',
-    tint: '#00d1ff', decimals: 4, extra: reportPeriod.value || '暂无真实报告', emptyText: '暂无真实核算报告'
+    label: t('产品碳强度', 'Product Carbon Intensity'), value: report.value?.intensity ?? null, suffix: ' kgCO₂e/t', icon: 'TrendCharts',
+    tint: '#00d1ff', decimals: 4, extra: reportPeriod.value || t('暂无真实报告', 'No real report yet'), emptyText: t('暂无真实核算报告', 'No real report yet')
   },
   {
-    label: '护照申请', value: finance.value?.applyCount ?? null, suffix: ' 本', icon: 'Stamp',
-    tint: '#a06bff', decimals: 0, extra: '来自企业信誉档案', emptyText: '暂无真实企业档案'
+    label: t('护照申请', 'Passport Applications'), value: finance.value?.applyCount ?? null, suffix: ' 本', icon: 'Stamp',
+    tint: '#a06bff', decimals: 0, extra: t('来自企业信誉档案', 'From enterprise credit profile'), emptyText: t('暂无真实企业档案', 'No enterprise profile yet')
   },
   {
-    label: '绿色金融信誉分', value: finance.value?.score ?? null, suffix: ' 分', icon: 'Money',
+    label: t('绿色金融信誉分', 'Green Finance Credit Score'), value: finance.value?.score ?? null, suffix: ' 分', icon: 'Money',
     tint: '#ffb020', decimals: 0,
-    extra: finance.value?.level ? `${finance.value.level} 级 · 预授信 ${Number(finance.value.creditQuotaWan || 0).toLocaleString()} 万` : '',
-    emptyText: '暂无真实金融数据'
+    extra: finance.value?.level ? `${finance.value.level} ${t('级 · 预授信 ', '· Pre-credit ')}${Number(finance.value.creditQuotaWan || 0).toLocaleString()} ${t('万', 'W')}` : '',
+    emptyText: t('暂无真实金融数据', 'No finance data yet')
   }
 ])
 
@@ -177,7 +178,7 @@ const todoTypes: Record<string, Todo['type']> = {
 
 const todos = computed<Todo[]>(() => notifications.value.map((item) => ({
   id: Number(item.id),
-  text: item.title || item.content || '业务通知',
+  text: item.title || item.content || t('业务通知', 'Business Notification'),
   type: todoTypes[item.bizType || ''] || 'primary',
   time: formatTime(item.createTime),
   unread: item.readFlag === 0,
@@ -213,7 +214,7 @@ async function loadDashboard() {
     const rows: ActivityRow[] = Array.isArray(pageData?.records) ? pageData.records : Array.isArray(pageData) ? pageData : []
     period = [...new Set(rows.filter(isCurrentOrg).map((row) => row.period).filter(Boolean))].sort((a, b) => b.localeCompare(a))[0] || ''
   } catch (error: any) {
-    pageError.value = '核算期加载失败：' + (error?.message || '请稍后重试')
+    pageError.value = t('核算期加载失败：', 'Failed to load period: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   }
 
   const requests: Promise<any>[] = [
@@ -229,13 +230,13 @@ async function loadDashboard() {
     if (result.status === 'fulfilled') {
       const data = result.value?.data
       if (data?.source === 'DEMO') {
-        pageError.value = '当前核算期暂无真实报告数据'
+        pageError.value = t('当前核算期暂无真实报告数据', 'No real report data for current period')
       } else if (data?.source === 'DB') {
         report.value = data
         reportPeriod.value = data.period || period
       }
     } else {
-      pageError.value = '核算报告加载失败：' + ((result.reason as any)?.message || '请稍后重试')
+      pageError.value = t('核算报告加载失败：', 'Failed to load report: ') + ((result.reason as any)?.message || t('请稍后重试', 'Please try again later'))
     }
   }
 
@@ -267,7 +268,7 @@ function renderCharts() {
       xAxis: { type: 'category', data: trendData.value.map((item) => item.month), axisLine: { lineStyle: { color: '#d8e0ea' } }, axisLabel: { color: '#93a1b5' } },
       yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
       series: [{
-        name: '碳排放', type: 'line', smooth: true, data: trendData.value.map((item) => item.value),
+        name: t('碳排放', 'Emission'), type: 'line', smooth: true, data: trendData.value.map((item) => item.value),
         itemStyle: { color: '#00b581' }, areaStyle: { opacity: 0.12, color: '#00b581' }
       }]
     })

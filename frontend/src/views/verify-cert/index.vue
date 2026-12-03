@@ -5,22 +5,21 @@
 
     <div class="vc-shell">
       <div class="vc-head">
-        <img src="@/assets/logo/logo-mark.svg" class="vc-logo" alt="黔能碳溯" />
+        <img src="@/assets/logo/logo-mark.svg" class="vc-logo" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
         <div>
-          <div class="vc-brand">黔能碳溯 · CBAM 证书验真</div>
+          <div class="vc-brand">{{ t('黔能碳溯 · CBAM 证书验真', 'Qian-Neng · CBAM Certificate Verification') }}</div>
           <div class="vc-brand-sub">QNCT CERTIFICATE VERIFICATION</div>
         </div>
       </div>
 
       <p class="vc-desc">
-        输入证书编号与证书上的 <b>6 位验真码</b>，系统将复算 SHA-256 并与签发时写入的 verify_hash 比对；
-        验真通过同时可核对证书是否已在哈希链存证、是否被吊销。
+        {{ t('输入证书编号与证书上的 ', 'Enter the certificate number and the ') }}<b>{{ t('6 位验真码', '6-digit verification code') }}</b>{{ t('，系统将复算 SHA-256 并与签发时写入的 verify_hash 比对；验真通过同时可核对证书是否已在哈希链存证、是否被吊销。', '. The system recalculates SHA-256 and compares with the verify_hash written at issuance; it also checks whether the certificate is hash-chained or revoked.') }}
       </p>
 
       <div class="vc-form">
-        <el-input v-model="certNo" placeholder="证书编号，如 CBAM-2026-001001-000001" size="large" clearable @keyup.enter="verify" />
-        <el-input v-model="code" placeholder="6 位验真码" size="large" maxlength="6" class="code-input" @keyup.enter="verify" />
-        <el-button type="primary" size="large" :loading="loading" class="verify-btn" @click="verify">验 真</el-button>
+        <el-input v-model="certNo" :placeholder="t('证书编号，如 CBAM-2026-001001-000001', 'Certificate No., e.g. CBAM-2026-001001-000001')" size="large" clearable @keyup.enter="verify" />
+        <el-input v-model="code" :placeholder="t('6 位验真码', '6-digit code')" size="large" maxlength="6" class="code-input" @keyup.enter="verify" />
+        <el-button type="primary" size="large" :loading="loading" class="verify-btn" @click="verify">{{ t('验 真', 'VERIFY') }}</el-button>
       </div>
 
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="vc-alert" />
@@ -28,24 +27,24 @@
       <div v-if="result" class="vc-result" :class="result.valid ? 'ok' : 'bad'">
         <div class="vr-title">
           <el-icon :size="20"><CircleCheckFilled v-if="result.valid" /><CircleCloseFilled v-else /></el-icon>
-          <b>{{ result.valid ? '验真通过' : '验真未通过' }}</b>
+          <b>{{ result.valid ? t('验真通过', 'Verified') : t('验真未通过', 'Verification Failed') }}</b>
         </div>
         <div class="vr-msg">{{ result.message }}</div>
         <el-descriptions v-if="result.found" :column="2" border size="small" class="vr-table">
-          <el-descriptions-item label="证书编号">{{ result.certNo }}</el-descriptions-item>
-          <el-descriptions-item label="证书状态">{{ statusText(result.status) }}</el-descriptions-item>
-          <el-descriptions-item label="履约企业">{{ result.orgName || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="覆盖年度">{{ result.periodYear || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="产品">{{ result.productName || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="CN 编码">{{ result.cnCode || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="可抵销量">{{ result.volumeCo2eT }} tCO₂e</el-descriptions-item>
-          <el-descriptions-item label="签发时间">{{ fmt(result.issueTime) }}</el-descriptions-item>
-          <el-descriptions-item label="存证区块">{{ result.blockSeq == null ? '—' : '#' + result.blockSeq }}</el-descriptions-item>
-          <el-descriptions-item label="验真哈希"><span class="mono">{{ result.verifyHash || '—' }}</span></el-descriptions-item>
+          <el-descriptions-item :label="t('证书编号', 'Certificate No.')">{{ result.certNo }}</el-descriptions-item>
+          <el-descriptions-item :label="t('证书状态', 'Status')">{{ statusText(result.status) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('履约企业', 'Enterprise')">{{ result.orgName || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('覆盖年度', 'Period Year')">{{ result.periodYear || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('产品', 'Product')">{{ result.productName || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('CN 编码', 'CN Code')">{{ result.cnCode || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('可抵销量', 'Offset Volume')">{{ result.volumeCo2eT }} tCO₂e</el-descriptions-item>
+          <el-descriptions-item :label="t('签发时间', 'Issue Time')">{{ fmt(result.issueTime) }}</el-descriptions-item>
+          <el-descriptions-item :label="t('存证区块', 'Block Seq')">{{ result.blockSeq == null ? '—' : '#' + result.blockSeq }}</el-descriptions-item>
+          <el-descriptions-item :label="t('验真哈希', 'Verify Hash')"><span class="mono">{{ result.verifyHash || '—' }}</span></el-descriptions-item>
         </el-descriptions>
       </div>
 
-      <a class="back-login" @click.prevent="router.push('/login')">返回登录</a>
+      <a class="back-login" @click.prevent="router.push('/login')">{{ t('返回登录', 'Back to Login') }}</a>
     </div>
   </div>
 </template>
@@ -55,6 +54,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleCheckFilled, CircleCloseFilled } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import { t } from '@/utils/i18n'
 
 interface CertVerifyResult {
   found: boolean
@@ -91,7 +91,7 @@ async function verify() {
   error.value = ''
   result.value = null
   if (!certNo.value.trim() || !code.value.trim()) {
-    error.value = '请填写证书编号与验真码'
+    error.value = t('请填写证书编号与验真码', 'Please enter certificate number and verification code')
     return
   }
   loading.value = true
@@ -99,10 +99,10 @@ async function verify() {
     const res: any = await request.get('/v1/public/verify/cert', {
       params: { certNo: certNo.value.trim(), code: code.value.trim().toUpperCase() }
     })
-    if (res?.code !== 0 || !res.data) throw new Error(res?.message || '验真服务返回异常')
+    if (res?.code !== 0 || !res.data) throw new Error(res?.message || t('验真服务返回异常', 'Verification service returned error'))
     result.value = res.data
   } catch (e: any) {
-    error.value = '验真失败：' + (e?.message || '请稍后重试')
+    error.value = t('验真失败：', 'Verification failed: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
   }
