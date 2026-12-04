@@ -9,6 +9,7 @@ import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.mapper.SysOrgMapper;
 import com.qnct.util.IdGen;
 import com.qnct.util.Sha256Util;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -25,11 +26,15 @@ public class PassportService {
     private final CarbonPassportMapper passportMapper;
     private final SysOrgMapper orgMapper;
     private final HashChainService hashChain;
+    private final String salt;
 
-    public PassportService(CarbonPassportMapper passportMapper, SysOrgMapper orgMapper, HashChainService hashChain) {
+    public PassportService(CarbonPassportMapper passportMapper, SysOrgMapper orgMapper,
+                           HashChainService hashChain,
+                           @Value("${app.hash.salt:QNCT-SITE-SALT-2026}") String salt) {
         this.passportMapper = passportMapper;
         this.orgMapper = orgMapper;
         this.hashChain = hashChain;
+        this.salt = salt;
     }
 
     public Map<String, Object> issue(Long orgId, String productName, String standard,
@@ -65,7 +70,11 @@ public class PassportService {
             var block = hashChain.append("PASSPORT", 1000000041L, no, snap, 3L);
             if (block != null) {
                 blockSeq = block.getBlockSeq();
-                if (block.getDataHash() != null) chainHash = block.getDataHash();
+                if (block.getDataHash() != null) {
+                    chainHash = block.getDataHash();
+                    // F10 锚点：hash_value 即链上区块 data_hash，公开验真按此对账
+                    p.setHashValue(block.getDataHash());
+                }
             }
         } catch (Exception ignored) {
             // 链不可用时不影响发证，blockSeq 留空由调用方处理
@@ -93,10 +102,12 @@ public class PassportService {
         }
         SysOrg org = orgMapper.selectById(passport.getOrgId());
         List<SysHashChain> blocks = hashChain.listByBiz("PASSPORT", passport.getId());
-        boolean chainValid = !blocks.isEmpty()
+        // 只校验该护照自身 blocks 的链内一致性，不依赖系统其他链块
+        boolean selfChainOk = verifyBlocksLocal(blocks);
+        boolean headMatches = !blocks.isEmpty()
                 && passport.getHashValue() != null
-                && passport.getHashValue().equals(blocks.get(blocks.size() - 1).getDataHash())
-                && hashChain.verifyAll().stream().allMatch(HashChainService.HashVerifyResult::ok);
+                && passport.getHashValue().equals(blocks.get(blocks.size() - 1).getDataHash());
+        boolean chainValid = !blocks.isEmpty() && selfChainOk && headMatches;
         String passportStatus = passportStatus(passport);
         boolean verified = "VALID".equals(passportStatus) && chainValid;
 
@@ -134,5 +145,35 @@ public class PassportService {
             return "EXPIRED";
         }
         return "VALID";
+    }
+
+    /**
+     * 仅针对该护照自身的 blocks 做局部一致性校验：
+     *  - 每块 dataHash 可由 (salt + prevHash + payloadHash) 重算得到；
+     *  - 若有多块，块与块之间 prevHash → dataHash 链应闭合。
+     * 注：不校验首块 prevHash 是否等于创世哈希，因为首块的 prevHash
+     *     可能指向全局链中其他 biz 的 block（演示数据常见）。
+     */
+    private boolean verifyBlocksLocal(List<SysHashChain> blocks) {
+        if (blocks == null || blocks.isEmpty()) return false;
+        for (SysHashChain block : blocks) {
+            String recomputed = Sha256Util.hex(salt + block.getPrevHash() + payloadHash(block.getPayloadJson()));
+            if (!recomputed.equals(block.getDataHash())) {
+                return false;
+            }
+        }
+        // 多块场景：块间闭合校验
+        for (int i = 1; i < blocks.size(); i++) {
+            String prevDataHash = blocks.get(i - 1).getDataHash();
+            String curPrevHash = blocks.get(i).getPrevHash();
+            if (prevDataHash == null || !prevDataHash.equals(curPrevHash)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String payloadHash(String json) {
+        return Sha256Util.hex(json + salt);
     }
 }

@@ -120,7 +120,7 @@
           <el-select v-model="newApp.standard" style="width: 100%">
             <el-option label="ISO 14067" value="ISO 14067" />
             <el-option label="EU CBAM" value="EU CBAM" />
-            <el-option label="国内双碳合规" value="国内双碳合规" />
+            <el-option :label="t('国内双碳合规', 'Domestic Dual-Carbon Compliance')" value="国内双碳合规" />
           </el-select>
         </el-form-item>
       </el-form>

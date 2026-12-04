@@ -1,8 +1,8 @@
 <template>
   <div class="page">
     <div class="hero-banner">
-      <div class="title">Scope 3 供应链排放分摊</div>
-      <div class="sub">按 ISO 14067 / GHG Protocol 对上游采购、物流运输、废弃物等 15 个 Scope 3 子类别进行自动分摊计算</div>
+      <div class="title">{{ t('Scope 3 供应链排放分摊', 'Scope 3 Supply-chain Emission Allocation') }}</div>
+      <div class="sub">{{ t('按 ISO 14067 / GHG Protocol 对上游采购、物流运输、废弃物等 15 个 Scope 3 子类别进行自动分摊计算', 'Auto-allocates 15 Scope 3 subcategories (purchased goods, logistics, waste, etc.) per ISO 14067 / GHG Protocol') }}</div>
     </div>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="loadError" class="load-error" />
@@ -10,14 +10,14 @@
     <div class="summary-row">
       <div class="page-card">
         <div class="page-card-title">
-          <h3>Scope 3 分类汇总</h3>
-          <el-button type="primary" :loading="calculating" @click="onCalculate">触发重算</el-button>
+          <h3>{{ t('Scope 3 分类汇总', 'Scope 3 Category Summary') }}</h3>
+          <el-button type="primary" :loading="calculating" @click="onCalculate">{{ t('触发重算', 'Trigger Recalculation') }}</el-button>
         </div>
-        <div v-if="!summary.length" class="empty">暂无分摊结果，请先登记物料流转并点击重算</div>
+        <div v-if="!summary.length" class="empty">{{ t('暂无分摊结果，请先登记物料流转并点击重算', 'No allocation results yet; register material flows and recalculate') }}</div>
         <div v-else class="pie-wrap">
           <div ref="chartRef" class="chart"></div>
           <div class="total-hud">
-            <div class="hud-title">Scope 3 总排放</div>
+            <div class="hud-title">{{ t('Scope 3 总排放', 'Scope 3 Total') }}</div>
             <div class="hud-value">{{ totalEmission.toFixed(2) }}</div>
             <div class="hud-unit">kgCO₂e</div>
           </div>
@@ -25,37 +25,37 @@
       </div>
 
       <div class="page-card">
-        <div class="page-card-title"><h3>子类别明细</h3></div>
+        <div class="page-card-title"><h3>{{ t('子类别明细', 'Subcategory Details') }}</h3></div>
         <el-table :data="summary" size="small" border v-loading="loading">
           <el-table-column prop="scope" label="Scope 3" width="90" align="center">
-            <template #default="{ row }"><el-tag size="small" round>类别 {{ row.scope }}</el-tag></template>
+            <template #default="{ row }"><el-tag size="small" round>{{ t('类别', 'Cat.') }} {{ row.scope }}</el-tag></template>
           </el-table-column>
-          <el-table-column prop="label" label="子类别" min-width="200" />
-          <el-table-column label="排放 (kgCO₂e)" min-width="150" align="right">
+          <el-table-column prop="label" :label="t('子类别', 'Subcategory')" min-width="200" />
+          <el-table-column :label="t('排放 (kgCO₂e)', 'Emission (kgCO₂e)')" min-width="150" align="right">
             <template #default="{ row }">
               <span class="num-green">{{ Number(row.emission).toFixed(2) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="活动量" min-width="120" align="right">
+          <el-table-column :label="t('活动量', 'Activity')" min-width="120" align="right">
             <template #default="{ row }">{{ Number(row.quantity).toFixed(2) }} {{ row.activityUnit }}</template>
           </el-table-column>
-          <el-table-column prop="description" label="分摊依据" min-width="180" show-overflow-tooltip />
+          <el-table-column prop="description" :label="t('分摊依据', 'Allocation Basis')" min-width="180" show-overflow-tooltip />
           <template #empty>
-            <div class="empty">暂无数据</div>
+            <div class="empty">{{ t('暂无数据', 'No Data') }}</div>
           </template>
         </el-table>
       </div>
     </div>
 
     <div class="page-card" style="margin-top: 16px">
-      <div class="page-card-title"><h3>最近分摊记录</h3></div>
+      <div class="page-card-title"><h3>{{ t('最近分摊记录', 'Recent Allocations') }}</h3></div>
       <el-table :data="summary" size="small" v-loading="loading">
         <el-table-column prop="scope" label="Scope" width="80" />
-        <el-table-column prop="label" label="子类别" min-width="200" />
-        <el-table-column label="排放" min-width="120" align="right">
+        <el-table-column prop="label" :label="t('子类别', 'Subcategory')" min-width="200" />
+        <el-table-column :label="t('排放', 'Emission')" min-width="120" align="right">
           <template #default="{ row }">{{ Number(row.emission).toFixed(2) }} kgCO₂e</template>
         </el-table-column>
-        <el-table-column label="占比" width="120" align="right">
+        <el-table-column :label="t('占比', 'Share')" width="120" align="right">
           <template #default="{ row }">
             <el-progress :percentage="percent(row.emission)" :stroke-width="6" />
           </template>
@@ -66,11 +66,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import * as echarts from 'echarts'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface Scope3Row {
   scope: number
@@ -144,7 +144,7 @@ function renderChart() {
     tooltip: { trigger: 'item', formatter: '{b}: {c} kgCO₂e ({d}%)' },
     legend: { type: 'scroll', bottom: 0, textStyle: { fontSize: 11 } },
     series: [{
-      name: 'Scope 3 分摊',
+      name: t('Scope 3 分摊', 'Scope 3 Allocation'),
       type: 'pie',
       radius: ['45%', '75%'],
       avoidLabelOverlap: true,
@@ -156,6 +156,8 @@ function renderChart() {
 }
 
 const onResize = () => chart?.resize()
+
+watch(locale, () => renderChart())
 
 onMounted(async () => {
   window.addEventListener('resize', onResize)

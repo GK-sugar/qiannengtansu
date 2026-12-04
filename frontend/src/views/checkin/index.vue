@@ -67,8 +67,8 @@
             <div class="vd-icon">{{ locState === 'ok' ? inRange ? '✓' : '✕' : '?' }}</div>
             <div>
               <div class="vd-title">{{ verdictTitle }}</div>
-              <div class="vd-sub" v-if="locState === 'ok'">距离核查点 {{ dist?.toFixed(1) }} m，有效半径 {{ task.radius }} m</div>
-              <div class="vd-sub" v-else>完成真实 GPS 定位后才可提交打卡</div>
+              <div class="vd-sub" v-if="locState === 'ok'">{{ t('距离核查点', 'Distance to checkpoint') }} {{ dist?.toFixed(1) }} m，{{ t('有效半径', 'Valid radius') }} {{ task.radius }} m</div>
+              <div class="vd-sub" v-else>{{ t('完成真实 GPS 定位后才可提交打卡', 'Complete a real GPS fix before submitting check-in') }}</div>
             </div>
           </div>
         </div>

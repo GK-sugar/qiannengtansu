@@ -6,6 +6,7 @@ import com.qnct.entity.SysHashChain;
 import com.qnct.entity.SysOrg;
 import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.mapper.SysOrgMapper;
+import com.qnct.util.Sha256Util;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -20,10 +21,11 @@ import static org.mockito.Mockito.when;
 
 class PassportServiceTest {
 
+    private static final String SALT = "QNCT-SITE-SALT-2026";
     private final CarbonPassportMapper passportMapper = mock(CarbonPassportMapper.class);
     private final SysOrgMapper orgMapper = mock(SysOrgMapper.class);
     private final HashChainService hashChain = mock(HashChainService.class);
-    private final PassportService service = new PassportService(passportMapper, orgMapper, hashChain);
+    private final PassportService service = new PassportService(passportMapper, orgMapper, hashChain, SALT);
 
     @Test
     void verifiesRealPassportAndChain() {
@@ -101,7 +103,7 @@ class PassportServiceTest {
         passport.setOrgId(1L);
         passport.setPassportNo("P1");
         passport.setVerifyToken("token");
-        passport.setHashValue("hash");
+        passport.setHashValue(chainBlock().getDataHash());
         passport.setStatus(status);
         passport.setValidFrom(from);
         passport.setValidTo(to);
@@ -116,7 +118,10 @@ class PassportServiceTest {
 
     private SysHashChain chainBlock() {
         SysHashChain block = new SysHashChain();
-        block.setDataHash("hash");
+        block.setPrevHash("0".repeat(64));
+        block.setPayloadJson("{\"passportNo\":\"P1\"}");
+        block.setDataHash(Sha256Util.hex(SALT + block.getPrevHash()
+                + Sha256Util.hex(block.getPayloadJson() + SALT)));
         block.setBlockSeq(401L);
         return block;
     }
