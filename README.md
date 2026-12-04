@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V23 连续迁移（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
+- 数据库设计：Flyway V1~V20 连续迁移（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -80,7 +80,7 @@
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | 🟡 菜单/框架可切换，正文中文 |
 | FR-14 | 自动化测试 | 🟡 后端 20 类 96 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V23 + Docker Compose + README |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V20 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -146,7 +146,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V23 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V20 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置 + 5 端演示账号
 │   ├─ V3__demo_seed.sql                     演示业务记录（活动/护照/化验/供应链/物流）
@@ -195,7 +195,7 @@ Get-Content -Raw -Encoding UTF8 sql\seed_ceads_emission_data.sql | mysql -uroot 
 
 > **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V23 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 70 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
-> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V23 合并覆盖）。
+> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V20 合并覆盖）。
 
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
@@ -247,12 +247,12 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V19` | Flyway 迁移（23 个版本顺序执行） | 首次初始化，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V20` | Flyway 迁移（20 个版本顺序执行） | 首次初始化，自动创建 `flyway_schema_history` |
 | `sql/seed_ceads_emission_data.sql` | 国家 + 31 省年度 CO₂ 排放数据（1997-2022） | 来源中国碳核算数据库 CEADs（见下节） |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 
-Flyway V1~V23 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V20 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -275,9 +275,7 @@ Flyway V1~V23 迁移内容（按实际文件名，后端首次启动自动执行
 | V17 | `V17__drop_unused_tables.sql` | 删除已被取代且无读写的表：`gov_summary_snapshot` / `ocr_task` / `carbon_task` / `carbon_result_item` |
 | V18 | `V18__emission_factor_expansion.sql` | 排放因子扩充至 38 条：汽油/煤油/燃料油/LPG/原油/石脑油/石油焦、无烟煤/烟煤/次烟煤/褐煤、焦炉/高炉/转炉煤气、SF₆/HFC-134a/HFC-32/R410A/R404A（IPCC 2006 缺省值 × NCV、AR5 GWP100） |
 | V19 | `V19__audit_snapshot.sql` | 审计快照表 `sys_audit_snapshot`（写请求字段级前后快照，配合 `app.audit.*`：AUDIT_ENABLED / AUDIT_MAX_BODY_BYTES / AUDIT_MAX_SNAPSHOT_BYTES） |
-| V20 | `V20__register_active_unique.sql` | `sys_register_apply` 活动申请唯一约束（生成列 `active_username` / `active_org_code` + 唯一键），防并发重复注册 |
-| V22 | `V22__passport_chain_anchor.sql` | 将「已有链上区块」的护照 `hash_value` 对齐为链尾区块真实 `data_hash`，修复公开验真恒为差异的历史占位值 |
-| V23 | `V23__passport_chain_backfill.sql` | 为其余无链上区块的演示护照按全局链尾顺序补写 PASSPORT 区块（h(i)=SHA256(salt‖h(i−1)‖SHA256(payload‖salt))），随后统一对齐锚点；48 张护照全部可验真，启动验链 102 块全 OK |
+| V20 | `V20__register_active_unique.sql` | 注册申请活动状态唯一约束：同一 `username` / `org_code` 仅允许一条 PENDING_PROVINCE / PENDING_NATIONAL 申请 |
 
 > **预留未接线表（保留）**：`ai_conversation` / `ai_message`（AI 会话历史）、`ent_facility`（设施档案）、`sc_supplier_contract`（供应链合同）、`sys_permission` / `sys_role_permission`（动态菜单权限底座）、`sys_verify_log`（验真日志）。这些表暂无代码读写，作为后续功能底座保留。
 
@@ -414,31 +412,37 @@ docker compose --env-file .env up -d --build
 ```
 
 - 访问 http://localhost/ （Nginx 托管 `frontend/dist` + `/api` 反代后端）。
+- 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `443:443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
-- MySQL 首次启动由 `docker-entrypoint-initdb.d` 自动执行 `schema.sql → base-data.sql`（生产结构与基础数据，不含演示数据）。
-- 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须 `mysqldump` 备份。
+- 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
+- MySQL 首次启动由 `docker-entrypoint-initdb.d` 自动执行 `schema.sql → base-data.sql`（生产结构与基础数据，不含演示数据）；随后后端首次启动由 Flyway 以 `baseline 3` 接管，自动执行 V4~V20（V6/V7/V12 的表由对应迁移创建）。
+- 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 备份与恢复演练
 
-生产升级或恢复前，按以下步骤完成一次演练（脚本位于 `deploy/`）：
+生产升级或恢复前，按以下步骤完成一次演练（脚本位于 `deploy/`）。备份脚本优先使用 `.env` 中的 `MYSQL_BACKUP_HOST/PORT/USER/PASSWORD`（宿主机可达地址），backend 容器内部仍使用 `MYSQL_HOST/PORT` + `MYSQL_APP_USER/PASSWORD`。
 
 ```bash
 # 1) 备份当前库（deploy/.env 或 MYSQL_* 环境变量提供连接信息）
+#    备份包含 flyway_schema_history，并生成 .sha256 校验文件
 powershell -ExecutionPolicy Bypass -File deploy/backup.ps1 -OutDir deploy/backups
 
-# 2) 校验备份文件存在且大小非 0，记录 SHA256
-powershell -Command "Get-FileHash deploy/backups/qnct_*.sql -Algorithm SHA256"
+# 2) 恢复到独立演练库（目标库不存在时自动创建；会先清空该库全部表）
+powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -Latest -Db qnct_restore -AutoConfirm
 
-# 3) 恢复到独立演练库（不要直接覆盖生产库）
-powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -Latest -Db qnct_restore
-
-# 4) 对比核心表行数与最新业务时间
+# 3) 对比核心表行数与最新业务时间
 mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operate_time) FROM sys_audit_log;"
 
-# 5) 重启后端后确认 Flyway 校验通过（日志出现 Successfully validated / Schema up to date）
+# 4) 用恢复库启动后端，确认 Flyway 校验通过
+#    日志应出现：Successfully validated ... / Schema `qnct_restore` is up to date
+#    （spring.flyway.schemas 跟随 MYSQL_DB，恢复到独立库也能正确 validate）
+
+# 5) 回滚演练：在测试库制造一次变更，再用发布前备份恢复
+powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups/<发布前备份>.sql -Db qnct -AutoConfirm
+#    启动上一版 jar / dist，确认 /actuator/health = UP，再切回新版本
 ```
 
-演练通过后再执行正式切换；恢复脚本会重建 `flyway_schema_history`，由 Flyway 接管版本校验。
+`restore.ps1` 不再删除 `flyway_schema_history`：恢复后历史版本与 schema 一致，Flyway 直接 validate；只有备份文件本身缺少历史表时才会提示重新 backup。CI 另有 `migration` job，在全新 MySQL 8.0 上空库执行 V1→最新并 validate。
 
 ## 测试
 
@@ -465,7 +469,7 @@ mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operat
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V23；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V20；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏**：Canvas 先绘保底，高德脚本加载 + 底图双重门控成功后升级真实底图，失败自动回退 Canvas。
 

@@ -4,6 +4,8 @@
 -- 不包含演示组织、用户或业务记录。
 -- ============================================================================
 
+SET NAMES utf8mb4;
+
 INSERT INTO `sys_role` (`id`,`role_code`,`role_name`,`role_type`,`data_scope`,`remark`) VALUES
   (1,'SUPER_ADMIN','超级管理员','ADMIN','ALL','平台最高权限，RBAC/监控/审计/哈希链'),
   (2,'GOV_ADMIN','省厅管理员','GOV','ALL','省厅监管端管理'),

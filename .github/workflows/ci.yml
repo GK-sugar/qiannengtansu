@@ -28,6 +28,40 @@ jobs:
       - name: Package (skip tests)
         run: mvn -B -DskipTests package
 
+  migration:
+    name: Flyway empty DB V1 -> latest
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: qnct_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+      - name: Flyway migrate empty DB (V1 -> latest) and validate
+        env:
+          CI_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/qnct_ci?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+          CI_MYSQL_USER: root
+          CI_MYSQL_PASSWORD: root
+        run: mvn -B -Dtest=FlywayMigrationCheckTest test
+
   frontend:
     name: Frontend build & type-check
     runs-on: ubuntu-latest
