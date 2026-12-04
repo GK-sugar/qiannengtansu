@@ -34,9 +34,9 @@ public class FileService {
         String path = storage.save(bizType.toLowerCase(Locale.ROOT), ext, content);
         String md5 = digest("MD5", content);
         String sha = sha256(content);
-        jdbc.update("INSERT INTO sys_file (org_id,user_id,file_name,file_path,file_type,file_size,md5,storage_type,biz_type,biz_id) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                orgId, userId, fileName, path, ext, content.length, md5,
+        jdbc.update("INSERT INTO sys_file (org_id,user_id,file_name,file_path,file_type,file_size,md5,sha256,storage_type,biz_type,biz_id) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                orgId, userId, fileName, path, ext, content.length, md5, sha,
                 "oss".equalsIgnoreCase(storage.type()) ? "OSS" : "LOCAL", bizType, bizId);
         Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         return new Stored(id == null ? 0L : id, fileName, path, content.length, sha);
