@@ -4,7 +4,6 @@ import com.qnct.common.Result;
 import com.qnct.config.RateLimit;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
-import com.qnct.util.Sha256Util;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -39,28 +38,33 @@ public class PublicController {
         return Result.ok(passportService.verify(token));
     }
 
-    /** CBAM 证书公开验真：编号 + 验真码复算 SHA-256，与签发时 verify_hash 比对 */
+    /** CBAM 证书公开验真：编号 + 验真码校验，返回证书文件 SHA-256 作为 verify_hash */
     @RateLimit(requests = 20, seconds = 60, key = "public_cert_verify")
     @GetMapping("/verify/cert")
     public Result<Map<String, Object>> verifyCert(@RequestParam String certNo,
                                                   @RequestParam(required = false) String code) {
         Map<String, Object> out = new LinkedHashMap<>();
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, cert_no, org_id, org_name, cn_code, product_name, period_year, volume_co2e, "
-                        + "status, issue_time, verify_hash, verify_code, revoke_reason "
-                        + "FROM cbam_certificate WHERE cert_no=? AND deleted=0", certNo);
+                "SELECT c.id, c.cert_no, c.org_id, c.org_name, c.cn_code, c.product_name, c.period_year, c.volume_co2e, "
+                        + "c.status, c.issue_time, c.verify_hash, c.verify_code, c.revoke_reason, f.sha256 AS file_sha256 "
+                        + "FROM cbam_certificate c LEFT JOIN sys_file f ON f.id=c.pdf_file_id AND f.deleted=0 "
+                        + "WHERE c.cert_no=? AND c.deleted=0", certNo);
         if (rows.isEmpty()) {
             out.put("found", false);
             out.put("message", "未找到该证书编号");
             return Result.ok(out);
         }
         Map<String, Object> r = rows.get(0);
-        String stored = r.get("verify_hash") == null ? "" : String.valueOf(r.get("verify_hash"));
+        String stored = r.get("verify_hash") == null ? "" : String.valueOf(r.get("verify_hash")).trim();
+        String fileSha = r.get("file_sha256") == null ? "" : String.valueOf(r.get("file_sha256")).trim();
+        String storedCode = r.get("verify_code") == null ? "" : String.valueOf(r.get("verify_code")).trim();
         String input = code == null ? "" : code.trim().toUpperCase();
-        String expected = Sha256Util.hex(certNo + "|" + input + "|" + r.get("period_year")
-                + "|" + r.get("org_id") + "|CBAM");
         boolean revoked = "REVOKED".equals(r.get("status"));
-        boolean valid = !input.isEmpty() && expected.equalsIgnoreCase(stored) && !revoked;
+        boolean codeOk = !input.isEmpty() && input.equalsIgnoreCase(storedCode);
+        // 新证书要求 sys_file.sha256 与证书 verify_hash 一致；历史证书 file_sha256 为空时放行
+        boolean hashOk = fileSha.isEmpty() || fileSha.equalsIgnoreCase(stored);
+        boolean valid = codeOk && !revoked && hashOk;
+        String verifyHash = stored.isEmpty() ? fileSha : stored;
         BigDecimal volumeT = r.get("volume_co2e") == null ? BigDecimal.ZERO
                 : new BigDecimal(r.get("volume_co2e").toString()).divide(new BigDecimal("1000"), 4, RoundingMode.HALF_UP);
         Long blockSeq = null;
@@ -69,6 +73,18 @@ public class PublicController {
                     "SELECT block_seq FROM sys_hash_chain WHERE biz_type='CBAM_CERT' AND biz_id=? "
                             + "ORDER BY block_seq DESC LIMIT 1", Long.class, r.get("id"));
         } catch (Exception ignored) {
+        }
+        String message;
+        if (revoked) {
+            message = "证书已吊销" + (r.get("revoke_reason") == null ? "" : "：" + r.get("revoke_reason"));
+        } else if (input.isEmpty()) {
+            message = "请填写证书上的 6 位验真码";
+        } else if (!codeOk) {
+            message = "验真失败：验真码不匹配";
+        } else if (!hashOk) {
+            message = "验真失败：证书文件哈希与存证不一致";
+        } else {
+            message = "验真通过：证书编号与验真码匹配，证书文件 SHA-256 已存证";
         }
         out.put("found", true);
         out.put("valid", valid);
@@ -80,11 +96,9 @@ public class PublicController {
         out.put("volumeCo2eT", volumeT);
         out.put("status", r.get("status"));
         out.put("issueTime", r.get("issue_time"));
-        out.put("verifyHash", stored);
+        out.put("verifyHash", verifyHash);
         out.put("blockSeq", blockSeq);
-        out.put("message", revoked ? "证书已吊销" + (r.get("revoke_reason") == null ? "" : "：" + r.get("revoke_reason"))
-                : (valid ? "验真通过：证书编号与验真码匹配，且已在哈希链存证"
-                : (input.isEmpty() ? "请填写证书上的 6 位验真码" : "验真失败：验真码不匹配或证书状态异常")));
+        out.put("message", message);
         return Result.ok(out);
     }
 

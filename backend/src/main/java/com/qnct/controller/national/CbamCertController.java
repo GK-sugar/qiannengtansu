@@ -6,14 +6,11 @@ import com.qnct.mapper.CbamCertificateMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
 import com.qnct.service.HashChainService;
-import com.qnct.util.Sha256Util;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
@@ -142,8 +139,6 @@ public class CbamCertController {
                 Long.class, "CBAM-" + year + "-" + orgPad + "-%");
         String certNo = String.format("CBAM-%s-%s-%06d", year, orgPad, nextSeq);
         String verifyCode = randomBase36(6);
-        // verify_hash = SHA256(certNo | verifyCode | period | orgId) — 公开验真不可逆推出明文
-        String verifyHash = com.qnct.util.Sha256Util.hex(certNo + "|" + verifyCode + "|" + year + "|" + orgId + "|CBAM");
 
         String cnCode = (String) body.get("cnCode");
         String productName = (String) body.get("productName");
@@ -171,7 +166,6 @@ public class CbamCertController {
         c.setStatus("ISSUED");
         c.setIssueBy(currentUserId);
         c.setIssueTime(LocalDateTime.now());
-        c.setVerifyHash(verifyHash);
         c.setVerifyCode(verifyCode);
         mapper.insert(c);
 
@@ -181,7 +175,7 @@ public class CbamCertController {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("certNo", certNo);
         resp.put("verifyCode", verifyCode); // 仅在签发时返回，后续从 DB 取出脱敏
-        resp.put("verifyHash", verifyHash);
+        resp.put("verifyHash", doc.get("sha256"));
         resp.put("fileId", doc.get("fileId"));
         resp.put("fileName", doc.get("fileName"));
         resp.put("sha256", doc.get("sha256"));
@@ -192,6 +186,7 @@ public class CbamCertController {
 
     /** 证书文件生成/重取：已生成过则直接返回登记文件，否则渲染并落库 */
     @PostMapping("/{id}/document")
+    @Transactional
     public Result<Map<String, Object>> document(@PathVariable Long id) {
         var rows = jdbc.queryForList("SELECT * FROM cbam_certificate WHERE id=? AND deleted=0", id);
         if (rows.isEmpty()) return Result.fail(404, "证书不存在");
@@ -203,6 +198,7 @@ public class CbamCertController {
                 Map<String, Object> out = new LinkedHashMap<>();
                 out.put("fileId", Long.parseLong(fileIdObj.toString()));
                 out.put("fileName", meta.get("file_name"));
+                out.put("sha256", meta.get("sha256"));
                 out.put("cached", true);
                 out.put("msg", "证书文件已存在，可直接下载");
                 return Result.ok(out);
@@ -256,12 +252,15 @@ public class CbamCertController {
         String fileName = c.getCertNo() + "_CBAM应购证书.html";
         byte[] bytes = FileService.utf8(html);
         var stored = files.store("CBAM_CERT", c.getId(), fileName, "html", bytes, c.getOrgId(), userId);
-        jdbc.update("UPDATE cbam_certificate SET pdf_file_id=?, update_time=NOW() WHERE id=?", stored.id(), c.getId());
+        c.setPdfFileId(stored.id());
+        c.setVerifyHash(stored.sha256());
+        jdbc.update("UPDATE cbam_certificate SET pdf_file_id=?, verify_hash=?, update_time=NOW() WHERE id=?",
+                stored.id(), stored.sha256(), c.getId());
         var block = hashChain.append("CBAM_CERT", c.getId(), c.getCertNo(), Map.of(
                 "certNo", c.getCertNo(), "orgId", c.getOrgId(), "orgName", c.getOrgName(),
                 "periodYear", c.getPeriodYear(), "volumeCo2eKg", c.getVolumeCo2e(),
                 "fileId", stored.id(), "fileName", fileName,
-                "sha256", stored.sha256(), "verifyHash", c.getVerifyHash() == null ? "" : c.getVerifyHash()),
+                "sha256", stored.sha256(), "verifyHash", stored.sha256()),
                 userId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("fileId", stored.id());
@@ -313,13 +312,12 @@ public class CbamCertController {
                     <tr><th>签发时间</th><td>%10$s</td></tr>
                     <tr><th>签发方</th><td>黔能碳溯平台 · 国家级终审与发证中心</td></tr>
                     <tr><th>验真码</th><td><span class="code">%11$s</span>（凭证书编号 + 验真码核验）</td></tr>
-                    <tr><th>验真哈希 SHA-256</th><td class="hash">%12$s</td></tr>
-                    <tr><th>证书状态</th><td class="%14$s">%13$s</td></tr>
+                    <tr><th>证书状态</th><td class="%13$s">%12$s</td></tr>
                   </table>
                 </div>
                 <div class="foot">本证书由黔能碳溯平台按核查报告核查确认的超额隐含排放签发，仅用于平台内部履约与演示；
                 文件 SHA-256 与区块号已写入 sys_hash_chain 存证，篡改任一字段验链必失败。
-                签发编号 %1$s · 生成时间 %15$s · 机构号 %3$d。</div>
+                签发编号 %1$s · 生成时间 %14$s · 机构号 %3$d。</div>
                 </body></html>
                 """.formatted(
                 FileService.esc(c.getCertNo()), FileService.esc(c.getOrgName()), c.getOrgId(),
@@ -330,7 +328,6 @@ public class CbamCertController {
                 price,
                 c.getIssueTime() == null ? genTime : c.getIssueTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
                 FileService.esc(c.getVerifyCode() == null ? "—" : c.getVerifyCode()),
-                c.getVerifyHash() == null || c.getVerifyHash().isBlank() ? "—" : c.getVerifyHash(),
                 revoked ? "已吊销" : "已签发", revoked ? "revoke" : "",
                 genTime);
     }
