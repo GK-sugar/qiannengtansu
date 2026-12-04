@@ -72,8 +72,15 @@ public class FileController {
         Object orgId = meta.get("org_id");
         boolean sameOrg = lu != null && orgId != null
                 && String.valueOf(orgId).equals(String.valueOf(lu.getOrgId()));
-        if (lu != null && "enterprise".equals(roleKey) && orgId != null && !sameOrg) {
-            throw new BizException("无权下载其他机构的文件");
+        boolean ownerEnterprise = lu != null && "enterprise".equals(roleKey) && sameOrg;
+        // CBAM 证书仅签发端（国家级/超管）与证书所属企业可下载
+        if ("CBAM_CERT".equalsIgnoreCase(bizType)) {
+            boolean issuer = "admin".equals(roleKey) || "national".equals(roleKey);
+            if (!issuer && !ownerEnterprise) {
+                throw new BizException(403, "无权下载该证书文件");
+            }
+        } else if (lu != null && "enterprise".equals(roleKey) && orgId != null && !sameOrg) {
+            throw new BizException(403, "无权下载其他机构的文件");
         }
         // 核查机构：仅可下载本机构文件，或被指派数据包所引用的文件
         if (lu != null && "agency".equals(roleKey) && !sameOrg

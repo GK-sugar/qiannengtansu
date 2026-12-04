@@ -1,55 +1,73 @@
 # ============================================================================
-# 黔能碳溯 · MySQL 数据库备份脚本（PowerShell 5 兼容）
+# 黔能碳溯 · MySQL 数据库备份脚本（PowerShell 5.1+ 兼容）
 # 用法：
 #   1) 环境变量注入：
-#      $env:MYSQL_HOST="127.0.0.1"; $env:MYSQL_USER="root"; $env:MYSQL_PASSWORD="xxx"; $env:MYSQL_DB="qnct"
+#      $env:MYSQL_HOST="127.0.0.1"; $env:MYSQL_PORT="3306"
+#      $env:MYSQL_USER="root"; $env:MYSQL_PASSWORD="xxx"; $env:MYSQL_DB="qnct"
 #      .\deploy\backup.ps1
 #   2) 或直接参数：
-#      .\deploy\backup.ps1 -Host 127.0.0.1 -User root -Password xxx -Db qnct
+#      .\deploy\backup.ps1 -Host 127.0.0.1 -Port 3306 -User root -Password xxx -Db qnct
 #   3) 或从 deploy/.env 加载（若存在）
+#
+# 说明：
+#   - 备份包含 flyway_schema_history，恢复后可直接用 Flyway validate 校验；
+#   - 使用 --single-transaction 获得 InnoDB 一致性快照；
+#   - --result-file 直接落盘，避免 PowerShell 管道改写编码/BOM；
+#   - 同时生成 .sha256 校验文件。
 # ============================================================================
 
 param(
-    [string]$Host,
+    [Alias('Host')]
+    [string]$DbHost,
     [string]$User,
     [string]$Password,
     [string]$Db,
-    [string]$Port = "3306",
+    [string]$Port,
     [string]$OutDir,
     [switch]$SkipCreateOutDir
 )
 
-# ---------- 解析来源优先级：参数 > 环境变量 > deploy/.env ----------
-$scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$scriptRoot = $PSScriptRoot
+if (-not $scriptRoot) { $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path }
 
-function Get-Value {
-    param(
-        [string]$ParamValue,
-        [string]$EnvName
-    )
-    if ($ParamValue -and $ParamValue.Trim() -ne "") { return $ParamValue }
-    if ($env:$EnvName) { return $env:$EnvName }
-    return $null
+function Get-EnvValue {
+    param([string]$Name)
+    $value = [Environment]::GetEnvironmentVariable($Name)
+    if ([string]::IsNullOrWhiteSpace($value)) { return $null }
+    return $value
 }
 
-# 尝试加载 deploy/.env 里的 MYSQL_* 变量
+function Get-Value {
+    param([string]$ParamValue, [string]$EnvName)
+    if ($ParamValue -and $ParamValue.Trim() -ne "") { return $ParamValue }
+    return (Get-EnvValue $EnvName)
+}
+
+# 尝试加载 deploy/.env 里的 MYSQL_* 变量（不覆盖已有进程环境变量）
 $envFile = Join-Path $scriptRoot ".env"
 if (Test-Path $envFile) {
     Write-Host "[backup] Loading env from $envFile"
     Get-Content $envFile -ErrorAction SilentlyContinue | ForEach-Object {
-        if ($_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.+?)\s*$') {
+        if ($_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$') {
             $name = $Matches[1]
             $value = $Matches[2].Trim().Trim('"').Trim("'")
-            if (-not $env:$name) { $env:$name = $value }
+            if ([string]::IsNullOrWhiteSpace((Get-EnvValue $name))) {
+                [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+            }
         }
     }
 }
 
-$MYSQL_HOST     = Get-Value $Host     "MYSQL_HOST"
-$MYSQL_USER     = Get-Value $User     "MYSQL_USER"
-$MYSQL_PASSWORD = Get-Value $Password "MYSQL_PASSWORD"
+$MYSQL_HOST     = Get-Value $DbHost   "MYSQL_BACKUP_HOST"
+if (-not $MYSQL_HOST) { $MYSQL_HOST = Get-Value $null "MYSQL_HOST" }
+$MYSQL_USER     = Get-Value $User     "MYSQL_BACKUP_USER"
+if (-not $MYSQL_USER) { $MYSQL_USER = Get-Value $null "MYSQL_USER" }
+$MYSQL_PASSWORD = Get-Value $Password "MYSQL_BACKUP_PASSWORD"
+if (-not $MYSQL_PASSWORD) { $MYSQL_PASSWORD = Get-Value $null "MYSQL_PASSWORD" }
 $MYSQL_DB       = Get-Value $Db       "MYSQL_DB"
-$MYSQL_PORT     = if ($env:MYSQL_PORT) { $env:MYSQL_PORT } else { $Port }
+$envPort        = Get-EnvValue "MYSQL_BACKUP_PORT"
+if (-not $envPort) { $envPort = Get-EnvValue "MYSQL_PORT" }
+$MYSQL_PORT     = if ($Port) { $Port } elseif ($envPort) { $envPort } else { "3306" }
 
 if (-not $MYSQL_HOST -or -not $MYSQL_USER -or -not $MYSQL_PASSWORD -or -not $MYSQL_DB) {
     Write-Error "[backup] Missing one of MYSQL_HOST / MYSQL_USER / MYSQL_PASSWORD / MYSQL_DB"
@@ -70,20 +88,13 @@ if (-not (Test-Path $OutDir)) {
 # ---------- 时间戳 + 文件名 ----------
 $ts = Get-Date -Format "yyyyMMdd_HHmmss"
 $outFile = Join-Path $OutDir "${MYSQL_DB}_${ts}.sql"
-if ($outFile.EndsWith(".sql")) {
-    $gzFile = $null
-}
 
 Write-Host "[backup] Target: mysql://$MYSQL_USER@$MYSQL_HOST`:$MYSQL_PORT/$MYSQL_DB"
 Write-Host "[backup] Output: $outFile"
 
 # ---------- mysqldump ----------
-# --ignore-table 排除 Flyway 版本表（每次启动由 Flyway 自己重新 baseline 或迁移）
-# --single-transaction 保证 InnoDB 一致性快照
-# --routines --triggers --events 一并导出
-# --skip-add-locks --no-create-info 可选，保留默认更安全
-
-$ignoreTable = "${MYSQL_DB}.flyway_schema_history"
+# 注意：不要排除 flyway_schema_history。恢复后 Flyway validate 依赖该表。
+# --single-transaction 保证 InnoDB 一致性快照；--no-tablespaces 避免 app 账号缺 PROCESS 权限。
 $mysqldumpArgs = @(
     "--host=$MYSQL_HOST"
     "--port=$MYSQL_PORT"
@@ -94,16 +105,21 @@ $mysqldumpArgs = @(
     "--triggers"
     "--events"
     "--set-gtid-purged=OFF"
-    "--ignore-table=$ignoreTable"
+    "--no-tablespaces"
+    "--hex-blob"
+    "--default-character-set=utf8mb4"
+    "--result-file=$outFile"
     $MYSQL_DB
 )
 
 # 查找 mysqldump：优先 PATH，其次常见安装路径
-$mysqldump = (Get-Command mysqldump -ErrorAction SilentlyContinue)?.Source
+$mysqldumpCmd = Get-Command mysqldump -ErrorAction SilentlyContinue
+$mysqldump = if ($mysqldumpCmd) { $mysqldumpCmd.Source } else { $null }
 if (-not $mysqldump) {
     $candidates = @(
         "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqldump.exe",
-        "C:\Program Files\MySQL\MySQL Server 5.7\bin\mysqldump.exe"
+        "C:\Program Files\MySQL\MySQL Server 5.7\bin\mysqldump.exe",
+        "D:\MySQL\bin\mysqldump.exe"
     )
     foreach ($c in $candidates) {
         if (Test-Path $c) { $mysqldump = $c; break }
@@ -115,15 +131,23 @@ if (-not $mysqldump) {
 }
 Write-Host "[backup] Using mysqldump: $mysqldump"
 
-& $mysqldump @mysqldumpArgs 2>&1 | Out-File -FilePath $outFile -Encoding utf8
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "[backup] mysqldump failed with exit code $LASTEXITCODE"
-    exit $LASTEXITCODE
+$errFile = "$outFile.err"
+& $mysqldump @mysqldumpArgs 2> $errFile
+$dumpExit = $LASTEXITCODE
+if ($dumpExit -ne 0) {
+    if (Test-Path $errFile) { Get-Content $errFile | ForEach-Object { Write-Host $_ } }
+    Remove-Item $outFile -Force -ErrorAction SilentlyContinue
+    Remove-Item $errFile -Force -ErrorAction SilentlyContinue
+    Write-Error "[backup] mysqldump failed with exit code $dumpExit"
+    exit $dumpExit
 }
+Remove-Item $errFile -Force -ErrorAction SilentlyContinue
 
 $size = (Get-Item $outFile).Length
+$hash = (Get-FileHash $outFile -Algorithm SHA256).Hash
+"$hash  $([IO.Path]::GetFileName($outFile))" | Set-Content "$outFile.sha256" -Encoding Ascii
 Write-Host "[backup] Done. $([math]::Round($size/1KB,1)) KB written to $outFile"
+Write-Host "[backup] SHA256: $hash"
 
 # ---------- 自动清理：保留最近 10 份 ----------
 $allBackups = Get-ChildItem $OutDir -Filter "${MYSQL_DB}_*.sql" | Sort-Object LastWriteTime -Descending
@@ -131,6 +155,7 @@ if ($allBackups.Count -gt 10) {
     $old = $allBackups | Select-Object -Skip 10
     foreach ($f in $old) {
         Remove-Item $f.FullName -Force
+        Remove-Item "$($f.FullName).sha256" -Force -ErrorAction SilentlyContinue
         Write-Host "[backup] Rotated old backup: $($f.Name)"
     }
 }

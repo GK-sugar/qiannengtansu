@@ -184,6 +184,7 @@ CREATE TABLE IF NOT EXISTS `sys_file` (
   `file_type`    VARCHAR(64)  DEFAULT NULL COMMENT '文件类型: IMAGE/PDF/DOCX/ZIP/XLSX',
   `file_size`    BIGINT UNSIGNED DEFAULT 0 COMMENT '文件大小(字节)',
   `md5`          CHAR(32)     DEFAULT NULL COMMENT 'MD5摘要',
+  `sha256`       CHAR(64)     DEFAULT NULL COMMENT 'SHA-256摘要',
   `storage_type` VARCHAR(16)  NOT NULL DEFAULT 'LOCAL' COMMENT 'LOCAL本地/OSS',
   `bucket`       VARCHAR(128) DEFAULT NULL COMMENT 'OSS Bucket',
   `biz_type`     VARCHAR(32)  DEFAULT NULL COMMENT '业务来源: LAB_REPORT/CHECKIN_PHOTO/REPORT_FILE/PACKAGE...',
@@ -192,7 +193,8 @@ CREATE TABLE IF NOT EXISTS `sys_file` (
   `deleted`      TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除',
   PRIMARY KEY (`id`),
   KEY `idx_file_biz` (`biz_type`,`biz_id`),
-  KEY `idx_file_md5` (`md5`)
+  KEY `idx_file_md5` (`md5`),
+  KEY `idx_file_sha256` (`sha256`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文件表';
 
 CREATE TABLE IF NOT EXISTS `sys_audit_log` (

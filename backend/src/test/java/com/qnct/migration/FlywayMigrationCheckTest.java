@@ -1,0 +1,114 @@
+package com.qnct.migration;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * CI 迁移门禁：在一个空 MySQL 库上执行 V1 -> 最新版 Flyway 迁移并 validate。
+ *
+ * 本地默认跳过（没有 CI_MYSQL_URL）；CI 的 migration job 注入该变量后执行：
+ *   mvn -B -Dtest=FlywayMigrationCheckTest test
+ *
+ * 注意：这里故意不使用 application.yml 的 baseline-version=3，
+ * 而是 baselineOnMigrate(false) + 空库，确保 V1 也会被执行。
+ */
+@EnabledIfEnvironmentVariable(named = "CI_MYSQL_URL", matches = ".+")
+class FlywayMigrationCheckTest {
+
+    private static final String[] REQUIRED_TABLES = {
+            // V6
+            "methodology_library", "policy_document", "compliance_calendar",
+            // V7
+            "ref_cn_product", "cbam_verification_report", "cbam_certificate",
+            "energy_benchmark", "sys_api_key", "sc_scope3_rule",
+            // V12 / V19
+            "ent_evidence_chain", "sys_audit_snapshot"
+    };
+
+    @Test
+    void emptyDatabaseMigratesFromV1ToLatestAndValidates() throws Exception {
+        String url = System.getenv("CI_MYSQL_URL");
+        String user = envOrDefault("CI_MYSQL_USER", "root");
+        String password = envOrDefault("CI_MYSQL_PASSWORD", "root");
+
+        // 前置条件：CI 新建的库必须为空，否则“空库 V1 -> 最新”的结论不成立。
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(
+                     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")) {
+            assertTrue(result.next(), "无法读取 information_schema.tables");
+            assertEquals(0, result.getInt(1),
+                    "CI 数据库必须为空库；请确认 MySQL service 每次都是全新实例");
+        }
+
+        Flyway flyway = Flyway.configure()
+                .dataSource(url, user, password)
+                .locations("classpath:db/migration")
+                .baselineOnMigrate(false)
+                .cleanDisabled(true)
+                .load();
+
+        flyway.migrate();
+        flyway.validate();
+
+        MigrationInfo current = flyway.info().current();
+        assertNotNull(current, "Flyway 迁移后必须存在当前版本");
+        assertTrue(versionAtLeast(current.getVersion().getVersion(), 20),
+                "当前版本应至少为 V20，实际为 " + current.getVersion());
+        assertEquals(0, flyway.info().pending().length, "迁移后不应有 pending migration");
+
+        List<String> appliedVersions = new ArrayList<>();
+        for (MigrationInfo info : flyway.info().applied()) {
+            appliedVersions.add(info.getVersion().getVersion());
+        }
+        assertTrue(appliedVersions.contains("1"), "空库迁移必须包含 V1，实际=" + appliedVersions);
+        assertTrue(appliedVersions.contains("6"), "空库迁移必须包含 V6");
+        assertTrue(appliedVersions.contains("7"), "空库迁移必须包含 V7");
+        assertTrue(appliedVersions.contains("12"), "空库迁移必须包含 V12");
+        assertTrue(appliedVersions.contains("20"), "空库迁移必须包含 V20");
+
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+             Statement statement = connection.createStatement()) {
+            for (String table : REQUIRED_TABLES) {
+                try (ResultSet result = statement.executeQuery(
+                        "SELECT COUNT(*) FROM information_schema.tables "
+                                + "WHERE table_schema = DATABASE() AND table_name = '" + table + "'")) {
+                    assertTrue(result.next());
+                    assertEquals(1, result.getInt(1), "缺少迁移表：" + table);
+                }
+            }
+
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "flyway_schema_history 中存在失败记录");
+            }
+        }
+    }
+
+    private static String envOrDefault(String name, String defaultValue) {
+        String value = System.getenv(name);
+        return value == null || value.isBlank() ? defaultValue : value;
+    }
+
+    private static boolean versionAtLeast(String version, int minimum) {
+        try {
+            return Integer.parseInt(version) >= minimum;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+}
