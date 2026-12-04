@@ -12,6 +12,8 @@ import com.qnct.mapper.SysRoleMapper;
 import com.qnct.mapper.SysUserMapper;
 import com.qnct.mapper.SysUserRoleMapper;
 import com.qnct.security.UserDetailsServiceImpl;
+import com.qnct.service.PermissionService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,13 +38,18 @@ public class RbacController {
     private final SysRoleMapper roleMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final UserDetailsServiceImpl userService;
+    private final JdbcTemplate jdbc;
+    private final PermissionService permissionService;
 
     public RbacController(SysUserMapper userMapper, SysRoleMapper roleMapper,
-                          SysUserRoleMapper userRoleMapper, UserDetailsServiceImpl userService) {
+                          SysUserRoleMapper userRoleMapper, UserDetailsServiceImpl userService,
+                          JdbcTemplate jdbc, PermissionService permissionService) {
         this.userMapper = userMapper;
         this.roleMapper = roleMapper;
         this.userRoleMapper = userRoleMapper;
         this.userService = userService;
+        this.jdbc = jdbc;
+        this.permissionService = permissionService;
     }
 
     /** 管理员重置用户密码：BCrypt 编码后写入 sys_user，下次登录立即生效。 */
@@ -147,6 +155,7 @@ public class RbacController {
             link.setRoleId(roleId);
             userRoleMapper.insert(link);
         }
+        permissionService.clearAll();
         return Result.ok(Map.of("userId", id, "roles", validatedRoleIds,
                 "roleNames", roleNames, "note", "用户-角色绑定已写入 sys_user_role"));
     }
@@ -177,13 +186,83 @@ public class RbacController {
     }
 
     @PostMapping("/roles")
+    @Transactional
     public Result<Map<String, Object>> saveRole(@RequestBody SysRole role) {
         role.setCreateTime(LocalDateTime.now());
         try {
             roleMapper.insert(role);
-        } catch (Exception ignored) {
+            if (role.getId() != null) {
+                // 新角色默认获得共享接口权限，菜单/业务接口由管理员在权限树中勾选
+                jdbc.update("INSERT IGNORE INTO sys_role_permission (role_id, permission_id) "
+                        + "SELECT ?, id FROM sys_permission WHERE id IN (3001,3002,3003,3004,3005,3006)", role.getId());
+            }
+            permissionService.clearAll();
+        } catch (Exception e) {
+            return Result.fail(500, "角色保存失败，请检查角色码是否重复");
         }
         return Result.ok(Map.of("saved", true, "dataScopeNote", "ATTR值说明：ALL全省 / REGION本市 / ORG本企业 / SELF本人"));
+    }
+
+    /** 权限树（菜单/按钮/接口） */
+    @GetMapping("/permissions")
+    public Result<List<Map<String, Object>>> permissions() {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> r : jdbc.queryForList(
+                "SELECT id, parent_id, perm_type, perm_code, perm_name, route_path, status "
+                        + "FROM sys_permission WHERE deleted = 0 ORDER BY parent_id, sort, id")) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", r.get("id"));
+            m.put("parentId", r.get("parent_id"));
+            m.put("permType", r.get("perm_type"));
+            m.put("permCode", r.get("perm_code"));
+            m.put("permName", r.get("perm_name"));
+            m.put("routePath", r.get("route_path"));
+            m.put("status", r.get("status"));
+            rows.add(m);
+        }
+        return Result.ok(rows);
+    }
+
+    @GetMapping("/roles/{id}/permissions")
+    public Result<List<Long>> rolePermissions(@PathVariable Long id) {
+        SysRole role = roleMapper.selectById(id);
+        if (role == null || Integer.valueOf(1).equals(role.getDeleted())) {
+            return Result.fail(404, "角色不存在：" + id);
+        }
+        return Result.ok(jdbc.queryForList(
+                "SELECT permission_id FROM sys_role_permission WHERE role_id = ? ORDER BY permission_id",
+                Long.class, id));
+    }
+
+    /** 保存角色权限（菜单/按钮/接口一次性覆盖） */
+    @PostMapping("/roles/{id}/permissions")
+    @Transactional
+    public Result<Map<String, Object>> saveRolePermissions(@PathVariable Long id,
+                                                           @RequestBody(required = false) List<Long> permissionIds) {
+        SysRole role = roleMapper.selectById(id);
+        if (role == null || Integer.valueOf(1).equals(role.getDeleted())) {
+            return Result.fail(404, "角色不存在：" + id);
+        }
+        if ("SUPER_ADMIN".equals(role.getRoleCode())) {
+            return Result.fail(400, "超管角色固定拥有全部权限，不允许修改");
+        }
+        List<Long> ids = permissionIds == null ? List.of() : permissionIds.stream()
+                .filter(Objects::nonNull).distinct().toList();
+        if (!ids.isEmpty()) {
+            String placeholders = String.join(",", ids.stream().map(ignored -> "?").toList());
+            Long exists = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys_permission WHERE deleted = 0 AND status = 'ENABLED' AND id IN ("
+                            + placeholders + ")", Long.class, ids.toArray());
+            if (exists == null || exists.longValue() != ids.size()) {
+                return Result.fail(400, "存在无效或停用的权限项");
+            }
+        }
+        jdbc.update("DELETE FROM sys_role_permission WHERE role_id = ?", id);
+        for (Long permissionId : ids) {
+            jdbc.update("INSERT INTO sys_role_permission (role_id, permission_id) VALUES (?,?)", id, permissionId);
+        }
+        permissionService.clearAll();
+        return Result.ok(Map.of("roleId", id, "permissionCount", ids.size(), "saved", true));
     }
 
     @GetMapping("/menus")

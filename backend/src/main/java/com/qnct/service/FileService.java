@@ -54,6 +54,17 @@ public class FileService {
         return storage.read(String.valueOf(meta.get("file_path")));
     }
 
+    /** 核查机构是否可凭数据包授权访问该文件（文件须为已指派给该机构的数据包文件） */
+    public boolean isAgencyPackageFile(long fileId, Long agencyOrgId) {
+        if (agencyOrgId == null) return false;
+        Long count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM data_package p "
+                        + "JOIN passport_application pa ON pa.data_package_id = p.id AND pa.deleted = 0 "
+                        + "WHERE p.deleted = 0 AND p.package_file_id = ? AND pa.agency_id = ?",
+                Long.class, fileId, agencyOrgId);
+        return count != null && count > 0;
+    }
+
     public static String sha256(byte[] content) {
         return digest("SHA-256", content);
     }

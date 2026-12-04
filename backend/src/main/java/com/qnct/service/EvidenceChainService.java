@@ -1,5 +1,6 @@
 package com.qnct.service;
 
+import com.qnct.common.BizException;
 import com.qnct.entity.EntEvidenceChain;
 import com.qnct.mapper.EntEvidenceChainMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +27,22 @@ public class EvidenceChainService {
     public EntEvidenceChain add(EntEvidenceChain chain) {
         mapper.insert(chain);
         return chain;
+    }
+
+    /** 校验证据引用的文件/化验单归属当前机构，防止跨机构挂接后经预览泄露名称 */
+    public void validateReferences(Long fileId, Long labReportId, Long orgId) {
+        if (labReportId != null) {
+            Long n = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lab_report WHERE id=? AND org_id=? AND deleted=0",
+                    Long.class, labReportId, orgId);
+            if (n == null || n == 0) throw new BizException(403, "无权关联其他机构的化验单");
+        }
+        if (fileId != null) {
+            Long n = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys_file WHERE id=? AND org_id=? AND deleted=0",
+                    Long.class, fileId, orgId);
+            if (n == null || n == 0) throw new BizException(403, "无权关联其他机构的文件");
+        }
     }
 
     /** 按业务（biz_type + biz_id）取全部证据，按 sort 排序；orgId 非空时强制机构隔离 */
@@ -60,8 +77,8 @@ public class EvidenceChainService {
                 + "CASE WHEN e.file_id IS NULL THEN NULL ELSE CONCAT('/api/v1/files/', e.file_id, '/download') END AS file_url, "
                 + "l.report_no AS lab_report_no, l.report_name AS lab_product "
                 + "FROM ent_evidence_chain e "
-                + "LEFT JOIN sys_file f ON f.id = e.file_id AND f.deleted = 0 "
-                + "LEFT JOIN lab_report l ON l.id = e.lab_report_id "
+                + "LEFT JOIN sys_file f ON f.id = e.file_id AND f.deleted = 0 AND f.org_id = e.org_id "
+                + "LEFT JOIN lab_report l ON l.id = e.lab_report_id AND l.deleted = 0 AND l.org_id = e.org_id "
                 + "WHERE e.biz_id = ? AND e.deleted = 0 "
                 + (orgId == null ? "" : " AND e.org_id = ? ")
                 + (bizType == null || bizType.isBlank() ? "" : " AND e.biz_type = ? ")

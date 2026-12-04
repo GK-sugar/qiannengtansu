@@ -169,6 +169,15 @@ router.beforeEach((to) => {
     // 角色无权访问：跳回该用户自己的首页
     return { path: auth.user?.homePath || '/login' }
   }
+  const menuPaths = auth.user?.menuPaths
+  if (Array.isArray(menuPaths)) {
+    const path = to.path
+    const alwaysAllowed = path === '/profile' || path.startsWith('/gov/city/')
+    if (!alwaysAllowed && !menuPaths.includes(path)) {
+      const home = auth.user?.homePath
+      return { path: home && menuPaths.includes(home) ? home : '/profile' }
+    }
+  }
   return true
 })
 

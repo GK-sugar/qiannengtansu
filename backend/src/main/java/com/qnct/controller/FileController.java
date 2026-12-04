@@ -5,7 +5,6 @@ import com.qnct.common.Result;
 import com.qnct.security.LoginUser;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
-import com.qnct.service.HashChainService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,19 +23,19 @@ import java.util.Map;
 public class FileController {
 
     private final FileService files;
-    private final HashChainService hashChain;
 
-    public FileController(FileService files, HashChainService hashChain) {
+    public FileController(FileService files) {
         this.files = files;
-        this.hashChain = hashChain;
     }
 
-    /** 通用上传（整改证据、扫描件等），toChain=true 时同步写哈希链存证 */
+    /**
+     * 通用上传（整改证据、扫描件等）。
+     * 不在客户端请求里触发哈希链写入：存证业务由核算/报告/签章等后端流程按真实业务对象自行上链。
+     */
     @PostMapping("/upload")
     public Result<Map<String, Object>> upload(@RequestParam("file") MultipartFile file,
                                               @RequestParam(defaultValue = "MISC") String bizType,
-                                              @RequestParam(required = false) Long bizId,
-                                              @RequestParam(defaultValue = "false") boolean toChain) {
+                                              @RequestParam(required = false) Long bizId) {
         if (file == null || file.isEmpty()) {
             throw new BizException("上传文件为空");
         }
@@ -55,13 +54,6 @@ public class FileController {
         m.put("name", stored.fileName());
         m.put("size", stored.size());
         m.put("sha256", stored.sha256());
-        if (toChain) {
-            var block = hashChain.append(bizType.toUpperCase(), bizId, name,
-                    Map.of("fileId", stored.id(), "fileName", name, "sha256", stored.sha256(), "size", stored.size()),
-                    SecurityUtils.userId());
-            m.put("blockSeq", block.getBlockSeq());
-            m.put("chainHash", block.getDataHash());
-        }
         return Result.ok(m);
     }
 
@@ -78,9 +70,15 @@ public class FileController {
             throw new BizException(403, "无权下载注册资质文件");
         }
         Object orgId = meta.get("org_id");
-        if (lu != null && "enterprise".equals(roleKey) && orgId != null
-                && !String.valueOf(orgId).equals(String.valueOf(lu.getOrgId()))) {
+        boolean sameOrg = lu != null && orgId != null
+                && String.valueOf(orgId).equals(String.valueOf(lu.getOrgId()));
+        if (lu != null && "enterprise".equals(roleKey) && orgId != null && !sameOrg) {
             throw new BizException("无权下载其他机构的文件");
+        }
+        // 核查机构：仅可下载本机构文件，或被指派数据包所引用的文件
+        if (lu != null && "agency".equals(roleKey) && !sameOrg
+                && !files.isAgencyPackageFile(id, lu.getOrgId())) {
+            throw new BizException(403, "无权下载该文件");
         }
         byte[] bytes = files.read(meta);
         String name = String.valueOf(meta.get("file_name"));

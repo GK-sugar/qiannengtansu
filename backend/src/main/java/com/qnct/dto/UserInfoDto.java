@@ -1,5 +1,7 @@
 package com.qnct.dto;
 
+import java.util.List;
+
 public record UserInfoDto(
         Long id,
         String username,
@@ -8,5 +10,7 @@ public record UserInfoDto(
         Long orgId,
         String orgName,
         String dataScope,
-        String homePath) {
+        String homePath,
+        List<String> permissions,
+        List<String> menuPaths) {
 }

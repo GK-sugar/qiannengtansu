@@ -19,6 +19,6 @@ public interface EnergyBenchmarkService {
      */
     Map<String, Object> benchmark(String industry, String product, String metric, double actual);
 
-    /** 批量对标：按 org 的 ent_activity_data 最近 30 天聚合 */
+    /** 按 org 所属行业返回基准列表；企业未录入实际能耗时 actual=null、level=NO_DATA，不生成占位值 */
     List<Map<String, Object>> benchmarkOrg(Long orgId);
 }

@@ -9,4 +9,6 @@ export interface AuthUser {
   orgName: string
   dataScope?: string
   homePath: string
+  permissions?: string[]
+  menuPaths?: string[]
 }

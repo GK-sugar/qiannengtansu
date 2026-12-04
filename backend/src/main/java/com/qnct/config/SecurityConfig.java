@@ -65,6 +65,9 @@ public class SecurityConfig {
                 ).permitAll()
                 // 开放 API 由 APIKeyAuthFilter 鉴权（不依赖 JWT，放行后 Filter 内部验证）
                 .requestMatchers("/api/v1/open/**").permitAll()
+                // /actuator/health 公开；其余（metrics、prometheus、info、beans、env、configprops、mappings、threaddump）仅 admin 可访问
+                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/**").hasAuthority("ROLE_SUPER_ADMIN")
                 .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_SUPER_ADMIN")
                 .requestMatchers("/api/v1/gov/**").hasAnyAuthority("ROLE_GOV", "ROLE_SUPER_ADMIN")
                 .requestMatchers("/api/v1/agency/**").hasAnyAuthority("ROLE_AGENCY", "ROLE_SUPER_ADMIN")

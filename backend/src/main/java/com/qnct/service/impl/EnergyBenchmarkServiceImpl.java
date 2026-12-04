@@ -73,17 +73,30 @@ public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
 
     @Override
     public List<Map<String, Object>> benchmarkOrg(Long orgId) {
-        // 简化：按 ent_activity_data 最近 30 天的活动汇总（按 ENERGY_TYPE）
-        // 真正对标需活动数据里有单位产品能耗字段 — 先返回 org 所属行业的基准列表 + "无实际能耗" 占位
         List<Map<String, Object>> org = jdbc.queryForList(
-                "SELECT org_type, industry1 FROM sys_org WHERE id=?", orgId);
+                "SELECT org_type, industry_type FROM sys_org WHERE id=? AND deleted=0", orgId);
         if (org.isEmpty()) return Collections.emptyList();
-        String industry = (String) org.get(0).get("industry1");
-        if (industry == null) industry = "COAL_MINING";
+        Object industryObj = org.get(0).get("industry_type");
+        if (industryObj == null || String.valueOf(industryObj).isBlank()) return Collections.emptyList();
+        String industry = String.valueOf(industryObj);
         List<Map<String, Object>> list = new ArrayList<>();
         for (Map<String, Object> bm : benchmarks(industry, null)) {
-            double placeholderActual = ((Number) bm.get("benchmark_value")).doubleValue() * 0.95; // 占位：假设达标
-            list.add(benchmark(industry, (String) bm.get("product"), (String) bm.get("metric"), placeholderActual));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("industry", industry);
+            row.put("product", bm.get("product"));
+            row.put("metric", bm.get("metric"));
+            row.put("benchmark_value", bm.get("benchmark_value"));
+            row.put("unit", bm.get("unit"));
+            row.put("upper_alert", bm.get("upper_alert"));
+            row.put("upper_warning", bm.get("upper_warning"));
+            row.put("upper_blacklist", bm.get("upper_blacklist"));
+            row.put("standard_code", bm.get("standard_code"));
+            row.put("actual", null);
+            row.put("hit", true);
+            row.put("level", "NO_DATA");
+            row.put("levelLabel", "无实际能耗数据");
+            row.put("msg", "当前企业未录入可对标的单位产品能耗，仅返回基准值");
+            list.add(row);
         }
         return list;
     }

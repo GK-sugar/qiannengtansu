@@ -1,0 +1,56 @@
+{
+  "pages": [
+    { "role": "enterprise", "path": "/enterprise/dashboard", "title": "数据看板", "titleEn": "Dashboard", "desc": "企业排放总览、趋势与范围构成", "keywords": ["看板", "首页", "排放总览", "dashboard", "home"] },
+    { "role": "enterprise", "path": "/enterprise/data-entry", "title": "碳数据填报", "titleEn": "Data Entry", "desc": "录入月度煤、电、油、运输等活动数据", "keywords": ["填报", "录入", "活动数据", "data entry"] },
+    { "role": "enterprise", "path": "/enterprise/lab-report", "title": "化验单识别", "titleEn": "Lab Report OCR", "desc": "拍照识别化验单灰分、硫分与低位发热量", "keywords": ["化验单", "识别", "发热量", "ocr", "lab"] },
+    { "role": "enterprise", "path": "/enterprise/calc-report", "title": "碳排核算与报告", "titleEn": "Calculation & Report", "desc": "按 F1~F5 核算三范围排放并生成报告", "keywords": ["核算", "报告", "排放计算", "碳排", "calculation", "report"] },
+    { "role": "enterprise", "path": "/enterprise/benchmark", "title": "能效对标", "titleEn": "Energy Benchmark", "desc": "与行业能效基准横向对标", "keywords": ["对标", "能效", "benchmark"] },
+    { "role": "enterprise", "path": "/enterprise/vam", "title": "瓦斯与合规", "titleEn": "VAM & Compliance", "desc": "瓦斯利用与合规状态", "keywords": ["瓦斯", "合规", "vam"] },
+    { "role": "enterprise", "path": "/enterprise/rectify", "title": "整改计划与预算", "titleEn": "Rectification Plan", "desc": "整改措施、责任部门与预算", "keywords": ["整改", "预算", "rectify"] },
+    { "role": "enterprise", "path": "/enterprise/carbon-account", "title": "碳账户与履约", "titleEn": "Carbon Account", "desc": "碳账户余额、配额与履约进度", "keywords": ["碳账户", "履约", "配额", "carbon account"] },
+    { "role": "enterprise", "path": "/enterprise/evidence", "title": "证据链管理", "titleEn": "Evidence Chain", "desc": "业务与发票、磅单、运单、化验单逐条关联", "keywords": ["证据链", "发票", "磅单", "evidence"] },
+    { "role": "enterprise", "path": "/enterprise/footprint", "title": "产品碳足迹", "titleEn": "Product Footprint", "desc": "产品维度的碳足迹明细", "keywords": ["产品", "足迹", "footprint"] },
+    { "role": "enterprise", "path": "/enterprise/cbam", "title": "CBAM 申报", "titleEn": "CBAM Declaration", "desc": "欧盟碳边境调节机制申报填报", "keywords": ["cbam", "欧盟", "碳边境", "申报"] },
+    { "role": "enterprise", "path": "/enterprise/passport", "title": "护照申请", "titleEn": "Passport", "desc": "提交碳足迹护照申请并跟踪状态", "keywords": ["护照", "申请", "passport"] },
+    { "role": "enterprise", "path": "/enterprise/export", "title": "出海数据包", "titleEn": "Export Package", "desc": "按 CBAM 模板导出合规数据包", "keywords": ["出海", "数据包", "导出", "export"] },
+    { "role": "enterprise", "path": "/enterprise/supply", "title": "供应链协同", "titleEn": "Supply Chain", "desc": "供应商与物料流转协同", "keywords": ["供应链", "供应商", "supply"] },
+    { "role": "enterprise", "path": "/enterprise/scope3", "title": "Scope 3 分摊", "titleEn": "Scope 3 Allocation", "desc": "范围三排放按供应链上下游分摊", "keywords": ["scope 3", "范围三", "分摊"] },
+    { "role": "enterprise", "path": "/enterprise/logistics", "title": "物流追踪", "titleEn": "Logistics", "desc": "运单轨迹与按 F4 折算运输排放", "keywords": ["物流", "运输", "轨迹", "logistics"] },
+    { "role": "enterprise", "path": "/enterprise/finance", "title": "绿色金融", "titleEn": "Green Finance", "desc": "信誉分雷达与预授信额度（F7/F8）", "keywords": ["绿色金融", "授信", "信誉分", "finance"] },
+    { "role": "enterprise", "path": "/enterprise/esg", "title": "ESG 披露", "titleEn": "ESG Disclosure", "desc": "E/S/G 三栏披露指标", "keywords": ["esg", "披露"] },
+    { "role": "enterprise", "path": "/enterprise/ai", "title": "AI 碳管家", "titleEn": "AI Assistant", "desc": "企业碳智能问答（当前页面）", "keywords": ["ai", "碳管家", "问答"] },
+    { "role": "enterprise", "path": "/enterprise/standards", "title": "标准与政策库", "titleEn": "Standards & Policy", "desc": "方法学、标准与政策原文检索", "keywords": ["标准", "政策", "方法学", "standards"] },
+
+    { "role": "gov", "path": "/gov/dashboard", "title": "监管工作台", "titleEn": "Supervision", "desc": "全省监管总览与待办", "keywords": ["监管", "工作台", "dashboard"] },
+    { "role": "gov", "path": "/gov/big-screen", "title": "态势感知大屏", "titleEn": "Big Screen", "desc": "贵州省碳排放态势全屏大屏", "keywords": ["大屏", "态势", "地图", "big screen"], "fullscreen": true },
+    { "role": "gov", "path": "/gov/review", "title": "智能初审台", "titleEn": "Smart Review", "desc": "报告/申请智能比对，F6 异常标红", "keywords": ["初审", "审核", "review"] },
+    { "role": "gov", "path": "/gov/dispatch", "title": "核查派单", "titleEn": "Inspection Dispatch", "desc": "派发线下核查与执法任务", "keywords": ["派单", "派发", "dispatch"] },
+    { "role": "gov", "path": "/gov/verification", "title": "核查工作台", "titleEn": "Verification Workbench", "desc": "核查任务与打卡记录", "keywords": ["核查", "工作台", "verification"] },
+    { "role": "gov", "path": "/gov/seal", "title": "意见书回传", "titleEn": "Opinion Letter", "desc": "电子签章意见书回传", "keywords": ["意见书", "签章", "seal"] },
+    { "role": "gov", "path": "/gov/register", "title": "注册审批", "titleEn": "Registration Review", "desc": "企业/机构注册省级初审与转报", "keywords": ["注册", "审批", "register"] },
+    { "role": "gov", "path": "/gov/factors", "title": "因子库管理", "titleEn": "Factor Library", "desc": "排放因子版本化维护", "keywords": ["因子", "因子库", "factor"] },
+    { "role": "gov", "path": "/gov/standards", "title": "标准与政策库", "titleEn": "Standards & Policy", "desc": "方法学、标准与政策原文检索", "keywords": ["标准", "政策", "方法学", "standards"] },
+
+    { "role": "agency", "path": "/agency/dashboard", "title": "数据包接收", "titleEn": "Package Inbox", "desc": "接收企业出海数据包", "keywords": ["数据包", "接收", "package"] },
+    { "role": "agency", "path": "/agency/review", "title": "国际标准复核", "titleEn": "International Review", "desc": "按 ISO14067/CBAM 复核并给出结论", "keywords": ["复核", "国际标准", "审查", "review"] },
+    { "role": "agency", "path": "/agency/passport", "title": "护照签发", "titleEn": "Passport Issuing", "desc": "复核通过后签发碳足迹护照", "keywords": ["护照", "签发", "passport"] },
+    { "role": "agency", "path": "/agency/benchmark", "title": "能效对标", "titleEn": "Energy Benchmark", "desc": "与行业能效基准对标", "keywords": ["对标", "能效", "benchmark"] },
+
+    { "role": "national", "path": "/national/issuance", "title": "终审与发证中心", "titleEn": "Final Review & Issuing", "desc": "国家级终审、发证与哈希链存证", "keywords": ["终审", "发证", "issuance", "final review", "issuing"] },
+    { "role": "national", "path": "/national/register", "title": "注册终审", "titleEn": "Registration Final Review", "desc": "企业/机构注册国家级终审", "keywords": ["注册", "终审", "register"] },
+    { "role": "national", "path": "/national/monitor", "title": "跨国互认监控", "titleEn": "Mutual Recognition", "desc": "海外扫码验真与互认回流", "keywords": ["互认", "跨国", "验真", "monitor"] },
+    { "role": "national", "path": "/national/forecast", "title": "宏观预测驾驶舱", "titleEn": "Forecast Cockpit", "desc": "2030 情景外推与达峰结论", "keywords": ["预测", "宏观", "达峰", "forecast"] },
+    { "role": "national", "path": "/national/tariff", "title": "国际关税预警", "titleEn": "Carbon Tariff Alert", "desc": "CBAM 关税影响测算（F13）", "keywords": ["关税", "cbam", "预警", "tariff"] },
+    { "role": "national", "path": "/national/blacklist", "title": "黑名单通报系统", "titleEn": "Blacklist", "desc": "企业黑名单跨省通报与权限冻结", "keywords": ["黑名单", "通报", "blacklist"] },
+    { "role": "national", "path": "/national/standards", "title": "标准与政策库", "titleEn": "Standards & Policy", "desc": "方法学、标准与政策原文检索", "keywords": ["标准", "政策", "方法学", "standards"] },
+
+    { "role": "admin", "path": "/admin/dashboard", "title": "系统监控看板", "titleEn": "System Monitor", "desc": "系统运行总览", "keywords": ["监控", "看板", "dashboard", "system monitor"] },
+    { "role": "admin", "path": "/admin/monitor", "title": "系统运行与接口监控", "titleEn": "Runtime & API Monitor", "desc": "接口调用与运行指标", "keywords": ["接口", "运行", "监控", "monitor"] },
+    { "role": "admin", "path": "/admin/rbac", "title": "RBAC 权限控制中心", "titleEn": "RBAC Center", "desc": "角色、权限与四级数据隔离", "keywords": ["权限", "角色", "rbac"] },
+    { "role": "admin", "path": "/admin/audit-center", "title": "全链路操作审计与可信存证中心", "titleEn": "Audit & Evidence Center", "desc": "操作日志、字段级快照与一键验链", "keywords": ["审计", "存证", "验链", "audit"] },
+    { "role": "admin", "path": "/admin/api-key", "title": "开放 API 管理", "titleEn": "Open API Keys", "desc": "开放接口密钥管理", "keywords": ["api", "密钥", "open api"] },
+    { "role": "admin", "path": "/admin/dict", "title": "数据字典与基础配置", "titleEn": "Dictionary & Config", "desc": "字典与系统基础配置", "keywords": ["字典", "配置", "dict"] },
+
+    { "role": "all", "path": "/profile", "title": "个人信息", "titleEn": "Profile", "desc": "修改个人资料与密码", "keywords": ["个人信息", "资料", "密码", "profile"] }
+  ]
+}

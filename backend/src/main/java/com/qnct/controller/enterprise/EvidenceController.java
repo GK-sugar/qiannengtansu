@@ -50,6 +50,7 @@ public class EvidenceController {
         chain.setRemark(str(body.get("remark")));
         Object sort = body.get("sort");
         chain.setSort(sort == null ? 0 : ((Number) sort).intValue());
+        service.validateReferences(chain.getFileId(), chain.getLabReportId(), chain.getOrgId());
         service.add(chain);
         return Result.ok(Map.of("id", chain.getId()));
     }

@@ -11,9 +11,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final RbacInterceptor rbacInterceptor;
+    private final PermissionInterceptor permissionInterceptor;
 
-    public WebMvcConfig(RbacInterceptor rbacInterceptor) {
+    public WebMvcConfig(RbacInterceptor rbacInterceptor, PermissionInterceptor permissionInterceptor) {
         this.rbacInterceptor = rbacInterceptor;
+        this.permissionInterceptor = permissionInterceptor;
     }
 
     @Override
@@ -26,6 +28,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/v1/auth/login",
                         "/api/v1/auth/register/**",
                         "/api/v1/public/**",
+                        "/error",
+                        "/actuator/**"
+                );
+        // 接口级权限：未配置 API 权限的接口继续走 URL 角色规则
+        registry.addInterceptor(permissionInterceptor)
+                .addPathPatterns("/api/**")
+                .excludePathPatterns(
+                        "/api/v1/auth/login",
+                        "/api/v1/auth/register/**",
+                        "/api/v1/public/**",
+                        "/api/v1/open/**",
+                        "/api/v1/admin/dict/allItems",
                         "/error",
                         "/actuator/**"
                 );

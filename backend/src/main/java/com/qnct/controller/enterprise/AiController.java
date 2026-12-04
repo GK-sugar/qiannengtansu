@@ -1,6 +1,8 @@
 package com.qnct.controller.enterprise;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.qnct.common.BizException;
+import com.qnct.config.RateLimit;
 import com.qnct.dto.ChatRequest;
 import com.qnct.entity.EmissionFactor;
 import com.qnct.entity.EntActivityData;
@@ -51,13 +53,27 @@ public class AiController {
 
     /** SSE：data: {delta:"..."}，结束 data: {done:true, live:boolean} */
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @RateLimit(requests = 8, seconds = 60, key = "ent-ai:chat")
     public SseEmitter chat(@Valid @RequestBody ChatRequest req) {
+        String msg = req.message() == null ? "" : req.message();
+        if (msg.length() > 2000) throw new BizException(400, "消息过长，最多 2000 字");
+        if (req.history() != null && req.history().size() > 20) {
+            throw new BizException(400, "历史消息过多，最多 20 轮");
+        }
+        if (req.history() != null && req.history().stream()
+                .anyMatch(h -> h.content() != null && h.content().length() > 2000)) {
+            throw new BizException(400, "历史消息单条最多 2000 字");
+        }
         SseEmitter emitter = new SseEmitter(120_000L);
         Long orgId = SecurityUtils.orgId();
         String context = buildDbContext(orgId) + buildRagContext(req.message());
-        String answer = llm.chat(req.message(), req.history() == null ? null
-                        : req.history().stream().map(h -> Map.of("role", h.role(), "content", h.content())).toList(),
-                context);
+        // 只接受真实对话角色，防止客户端伪造 system 消息覆盖系统提示词
+        List<Map<String, String>> history = req.history() == null ? null : req.history().stream()
+                .filter(h -> h.content() != null && !h.content().isBlank()
+                        && ("user".equals(h.role()) || "assistant".equals(h.role())))
+                .map(h -> Map.of("role", h.role(), "content", h.content()))
+                .toList();
+        String answer = llm.chat(req.message(), history, context);
         // 拆句模拟流式输出（真实 Key 场景可改为边收边发）
         new Thread(() -> {
             try {

@@ -72,17 +72,23 @@ const loadError = ref('')
 const acceptingNo = ref('')
 const list = ref<PackageRow[]>([])
 
-const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'primary' | 'success' }> = {
+const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'primary' | 'success' | 'danger' }> = {
+  SUBMITTED: { text: t('待接收', 'Awaiting Accept'), type: 'info' },
+  RETURNED: { text: t('已退回', 'Returned'), type: 'danger' },
+  PENDING: { text: t('待复核', 'Pending Review'), type: 'warning' },
+  REVIEWING: { text: t('复核中', 'Reviewing'), type: 'primary' },
+  PASSED: { text: t('已通过', 'Passed'), type: 'success' },
+  ACCEPTED: { text: t('已接收', 'Accepted'), type: 'success' },
+  待接收: { text: '待接收', type: 'info' },
+  已退回: { text: '已退回', type: 'danger' },
   待复核: { text: '待复核', type: 'warning' },
   复核中: { text: '复核中', type: 'primary' },
-  已接收: { text: '已接收', type: 'success' },
-  PENDING: { text: '待复核', type: 'warning' },
-  REVIEWING: { text: '复核中', type: 'primary' },
-  ACCEPTED: { text: '已接收', type: 'success' }
+  已通过: { text: '已通过', type: 'success' },
+  已接收: { text: '已接收', type: 'success' }
 }
-const pendingCount = computed(() => list.value.filter((r) => ['待复核', 'PENDING'].includes(r.status)).length)
-const reviewingCount = computed(() => list.value.filter((r) => ['复核中', 'REVIEWING'].includes(r.status)).length)
-const acceptedCount = computed(() => list.value.filter((r) => ['已接收', 'ACCEPTED'].includes(r.status)).length)
+const pendingCount = computed(() => list.value.filter((r) => ['SUBMITTED', '待接收', 'PENDING', '待复核'].includes(r.status)).length)
+const reviewingCount = computed(() => list.value.filter((r) => ['REVIEWING', '复核中'].includes(r.status)).length)
+const acceptedCount = computed(() => list.value.filter((r) => ['ACCEPTED', '已接收', 'PASSED', '已通过'].includes(r.status)).length)
 const filtered = computed(() => {
   const keyword = kw.value.trim().toLowerCase()
   return list.value.filter((r) => !keyword || r.org?.toLowerCase().includes(keyword) || r.no?.toLowerCase().includes(keyword))
@@ -107,7 +113,8 @@ async function onAccept(row: PackageRow) {
   try {
     const res = await request.post(`/v1/agency/packages/${encodeURIComponent(row.no)}/accept`)
     if (res?.data?.accepted !== true) throw new Error(t('后端未确认数据包接收成功', 'Backend did not confirm acceptance'))
-    row.status = '已接收'
+    // 后端已真的落库，返回的 status 是真实的 REVIEWING/ACCEPTED/PASSED
+    row.status = res.data.status ?? 'REVIEWING'
     ElMessage.success(t('数据包 ', 'Package ') + row.no + t(' 已接收', ' accepted'))
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : t('数据包接收失败', 'Failed to accept package'))

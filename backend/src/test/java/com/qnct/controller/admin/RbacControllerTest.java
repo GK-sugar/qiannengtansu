@@ -13,6 +13,7 @@ import com.qnct.mapper.SysRoleMapper;
 import com.qnct.mapper.SysUserMapper;
 import com.qnct.mapper.SysUserRoleMapper;
 import com.qnct.security.UserDetailsServiceImpl;
+import com.qnct.service.PermissionService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -41,6 +43,10 @@ class RbacControllerTest {
     private SysUserRoleMapper userRoleMapper;
     @Mock
     private UserDetailsServiceImpl userService;
+    @Mock
+    private JdbcTemplate jdbc;
+    @Mock
+    private PermissionService permissionService;
 
     private RbacController controller;
 
@@ -50,7 +56,7 @@ class RbacControllerTest {
         TableInfoHelper.initTableInfo(assistant, SysUser.class);
         TableInfoHelper.initTableInfo(assistant, SysUserRole.class);
         TableInfoHelper.initTableInfo(assistant, SysRole.class);
-        controller = new RbacController(userMapper, roleMapper, userRoleMapper, userService);
+        controller = new RbacController(userMapper, roleMapper, userRoleMapper, userService, jdbc, permissionService);
     }
 
     @Test

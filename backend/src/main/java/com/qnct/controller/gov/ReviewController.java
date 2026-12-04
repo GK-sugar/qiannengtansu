@@ -1,6 +1,8 @@
 package com.qnct.controller.gov;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.security.DataScopeContext;
 import com.qnct.service.LlmGateway;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,8 +55,10 @@ public class ReviewController {
 
     /** LLM 生成预警原因（无 Key 降级知识库） */
     @PostMapping("/reason")
+    @RateLimit(requests = 10, seconds = 60, key = "gov:reason")
     public Result<Map<String, Object>> reason(@RequestBody Map<String, String> body) {
         String desc = body.getOrDefault("desc", "");
+        if (desc.length() > 2000) throw new BizException(400, "异常描述最多 2000 字");
         String answer = llm.chat("请用一段话解释本省企业数据异常的潜在原因与整改建议：" + desc, null, "省厅监管端");
         return Result.ok(Map.of("reason", answer, "live", llm.live()));
     }

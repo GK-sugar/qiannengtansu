@@ -1,7 +1,9 @@
 package com.qnct.controller.enterprise;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.McoalComplianceService;
 import com.qnct.service.StorageGateway;
@@ -51,8 +53,10 @@ public class LabVisionController {
 
     /** 化验单照片(Base64 dataUrl) → 结构化字段（调用视觉模型真实读图，不可用时明确报错） */
     @PostMapping("/recognize")
+    @RateLimit(requests = 5, seconds = 60, key = "lab:recognize")
     public Result<Map<String, Object>> recognize(@RequestBody Map<String, String> body) {
         String image = body.getOrDefault("image", "");
+        if (image.length() > 8 * 1024 * 1024) throw new BizException(400, "图片过大（base64 ≤ 8MB）");
         Map<String, Object> fields = vision.extractLabFields(image);
         if (image != null && !image.isBlank()) {
             fields.put("filePath", storage.saveBase64("lab", image));

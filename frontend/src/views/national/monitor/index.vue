@@ -11,7 +11,7 @@
     <div v-if="summaryLoaded" class="stat-grid">
       <StatCard :label="t('海外查验总数', 'Total Overseas Verifications')" :value="summary.total" icon="Connection" tint="#00b581" :suffix="t(' 次', ' times')" :extra="t('后端汇总', 'Backend Summary')" :animated="false" />
       <StatCard :label="t('覆盖国家 / 地区', 'Covered Countries / Regions')" :value="summary.countries" icon="Position" tint="#00d1ff" :suffix="t(' 个', ' count')" :extra="t('扫描明细去重', 'Scan details deduplicated')" :animated="false" />
-      <StatCard :label="t('异常告警', 'Discrepancy Alerts')" :value="summary.discrepancy" icon="Warning" tint="#ff5f56" :suffix="t(' 次', ' times')" extra="DISCREPANCY" :animated="false" />
+      <StatCard :label="t('异常告警', 'Discrepancy Alerts')" :value="summary.discrepancy" icon="Warning" tint="#ff5f56" :suffix="t(' 次', ' times')" :extra="t('待处理 ', 'Pending ') + summary.pending" :animated="false" />
       <StatCard :label="t('互认通过率', 'Mutual Recognition Pass Rate')" :value="healthValue" icon="Medal" tint="#ffb020" suffix=" %" :extra="t('后端健康度', 'Backend Health')" :decimals="2" :animated="false" />
     </div>
     <el-empty v-else-if="!summaryLoading && summaryError" :description="t('暂无真实互认汇总', 'No real mutual recognition summary')" />
@@ -52,32 +52,82 @@
           </template>
         </el-table-column>
         <el-table-column prop="scanTime" :label="t('扫码时间', 'Scan Time')" width="170" />
-        <el-table-column :label="t('处置状态', 'Disposal Status')" width="120" fixed="right">
+        <el-table-column :label="t('处置状态', 'Disposal Status')" width="120">
           <template #default="{ row }">
-            <el-tag v-if="row.verifyResult === 'DISCREPANCY'" type="danger" size="small" round>{{ t('待人工核查', 'Awaiting Manual Review') }}</el-tag>
+            <el-tag v-if="row.verifyResult === 'DISCREPANCY'" size="small" round effect="dark"
+              :type="dispositionMeta[row.dispositionStatus]?.type ?? 'info'">
+              {{ dispositionMeta[row.dispositionStatus]?.text ?? (row.dispositionStatus || t('待处理', 'Pending')) }}
+            </el-tag>
             <span v-else-if="row.verifyResult === 'VERIFIED'" class="dim">{{ t('已互认', 'Recognized') }}</span>
             <span v-else class="dim">{{ t('待确认', 'Pending') }}</span>
           </template>
         </el-table-column>
+        <el-table-column :label="t('处置人 / 时间', 'Handler / Time')" width="180">
+          <template #default="{ row }">
+            <div v-if="row.handlerName" class="handler-cell">
+              <b>{{ row.handlerName }}</b>
+              <span class="dim">{{ row.dispositionTime || '—' }}</span>
+            </div>
+            <span v-else class="dim">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('操作', 'Actions')" width="130" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="row.verifyResult === 'DISCREPANCY' && row.dispositionStatus !== 'RESOLVED' && row.dispositionStatus !== 'REJECTED'"
+              link type="primary" size="small" @click="openDispose(row)">
+              {{ row.dispositionStatus === 'PENDING' ? t('开始处置', 'Dispose') : t('完成处置', 'Complete') }}
+            </el-button>
+            <el-tooltip v-else-if="row.dispositionNote" :content="row.dispositionNote" placement="left">
+              <span class="dim note-link">{{ t('查看意见', 'View Note') }}</span>
+            </el-tooltip>
+            <span v-else class="dim">{{ t('已完成', 'Done') }}</span>
+          </template>
+        </el-table-column>
       </el-table>
-      <div class="table-note">{{ t('后端暂未提供异常扫描核查处置接口，页面不展示「一键启动核查」的模拟成功提示。', 'Backend does not provide discrepancy scan review API. No simulated "one-click review" success prompt on page.') }}</div>
+      <div class="table-note">{{ t('异常扫码由国家级直接处置：待处理 → 核查中 → 已处置/已驳回，系统记录处置人、时间与意见；非异常记录不进入处置流程。', 'Discrepancies are disposed directly by the national authority: Pending → Processing → Resolved/Rejected, with handler, time and note recorded. Non-discrepancy records are excluded.') }}</div>
     </div>
+
+    <el-dialog v-model="disposeVisible" :title="t('异常扫码处置', 'Discrepancy Disposition') + ' · ' + (disposing?.passportNo ?? '')" width="520px">
+      <el-form label-width="90px">
+        <el-form-item :label="t('处置动作', 'Action')">
+          <el-radio-group v-model="disposeForm.status">
+            <el-radio-button value="PROCESSING" :disabled="disposing?.dispositionStatus !== 'PENDING'">{{ t('核查中', 'Processing') }}</el-radio-button>
+            <el-radio-button value="RESOLVED">{{ t('已处置', 'Resolved') }}</el-radio-button>
+            <el-radio-button value="REJECTED">{{ t('已驳回', 'Rejected') }}</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="t('处置意见', 'Note')">
+          <el-input v-model="disposeForm.note" type="textarea" :rows="3" maxlength="500" show-word-limit
+            :placeholder="t('填写核查结论或驳回原因（选填）', 'Enter review conclusion or rejection reason (optional)')" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="disposeVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="disposeLoading" @click="submitDisposition">{{ t('保存处置', 'Save') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
 import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
 import { t } from '@/utils/i18n'
 
 interface Scan {
+  id?: number
   passportNo?: string
   country?: string
   city?: string
   ip?: string
   verifyResult?: string
+  dispositionStatus?: string
+  handlerName?: string
+  dispositionNote?: string
+  dispositionTime?: string
   scanTime?: string
 }
 
@@ -85,16 +135,55 @@ interface Summary {
   total: number
   countries: number
   discrepancy: number
+  pending: number
+  processing: number
   health: string
 }
 
-const summary = ref<Summary>({ total: 0, countries: 0, discrepancy: 0, health: '' })
+const summary = ref<Summary>({ total: 0, countries: 0, discrepancy: 0, pending: 0, processing: 0, health: '' })
 const summaryLoaded = ref(false)
 const summaryLoading = ref(false)
 const summaryError = ref(false)
 const scans = ref<Scan[]>([])
 const scansLoading = ref(false)
 const scansError = ref(false)
+
+const dispositionMeta = computed<Record<string, { text: string; type: 'danger' | 'warning' | 'success' | 'info' }>>(() => ({
+  PENDING: { text: t('待处理', 'Pending'), type: 'danger' },
+  PROCESSING: { text: t('核查中', 'Processing'), type: 'warning' },
+  RESOLVED: { text: t('已处置', 'Resolved'), type: 'success' },
+  REJECTED: { text: t('已驳回', 'Rejected'), type: 'info' },
+  'N/A': { text: t('非异常', 'N/A'), type: 'info' }
+}))
+const disposeVisible = ref(false)
+const disposeLoading = ref(false)
+const disposing = ref<Scan | null>(null)
+const disposeForm = reactive({ status: 'PROCESSING', note: '' })
+
+function openDispose(row: Scan) {
+  disposing.value = row
+  disposeForm.status = row.dispositionStatus === 'PENDING' ? 'PROCESSING' : 'RESOLVED'
+  disposeForm.note = ''
+  disposeVisible.value = true
+}
+
+async function submitDisposition() {
+  if (!disposing.value?.id || disposeLoading.value) return
+  disposeLoading.value = true
+  try {
+    await request.post(`/v1/national/monitor/scans/${disposing.value.id}/disposition`, {
+      status: disposeForm.status,
+      note: disposeForm.note
+    })
+    ElMessage.success(t('处置结果已保存', 'Disposition saved'))
+    disposeVisible.value = false
+    await refresh()
+  } catch (error: any) {
+    ElMessage.error(error instanceof Error ? error.message : t('处置保存失败', 'Failed to save disposition'))
+  } finally {
+    disposeLoading.value = false
+  }
+}
 
 const trendRef = ref<HTMLDivElement>()
 const countryRef = ref<HTMLDivElement>()
@@ -176,11 +265,13 @@ async function loadSummary() {
       total: Number(data.total) || 0,
       countries: Number(data.countries) || 0,
       discrepancy: Number(data.discrepancy) || 0,
+      pending: Number(data.pending) || 0,
+      processing: Number(data.processing) || 0,
       health: String(data.health || '')
     }
     summaryLoaded.value = true
   } catch {
-    summary.value = { total: 0, countries: 0, discrepancy: 0, health: '' }
+    summary.value = { total: 0, countries: 0, discrepancy: 0, pending: 0, processing: 0, health: '' }
     summaryLoaded.value = false
     summaryError.value = true
   } finally {
@@ -238,6 +329,8 @@ onBeforeUnmount(() => {
 .chart-empty { position: absolute; inset: 52px 0 0; display: grid; place-items: center; pointer-events: none; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .dim { color: var(--qn-text-3); font-size: 12px; }
+.handler-cell { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.note-link { cursor: help; text-decoration: underline dotted; }
 .table-note { margin-top: 10px; font-size: 11.5px; color: var(--qn-text-3); }
 .error-alert { margin-bottom: 14px; }
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: 1fr 1fr; } .grid-2 { grid-template-columns: 1fr; } }

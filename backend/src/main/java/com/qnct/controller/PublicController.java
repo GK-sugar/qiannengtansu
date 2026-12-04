@@ -5,6 +5,7 @@ import com.qnct.config.RateLimit;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
 import com.qnct.util.Sha256Util;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,8 +36,48 @@ public class PublicController {
 
     @RateLimit(requests = 20, seconds = 60, key = "public_verify")
     @GetMapping("/verify/{token}")
-    public Result<Map<String, Object>> verify(@PathVariable String token) {
-        return Result.ok(passportService.verify(token));
+    public Result<Map<String, Object>> verify(@PathVariable String token, HttpServletRequest request) {
+        Map<String, Object> out;
+        try {
+            out = passportService.verify(token);
+        } catch (RuntimeException e) {
+            logVerify(token, null, false, request);
+            throw e;
+        }
+        logVerify(token, passportNoOf(out), "VERIFIED".equals(String.valueOf(out.get("status"))), request);
+        return Result.ok(out);
+    }
+
+    /** 公开验真访问留痕：只记录结果与来源，不改变验真返回；日志失败不阻断验真。 */
+    private void logVerify(String token, String passportNo, boolean pass, HttpServletRequest request) {
+        try {
+            String t = token == null ? "" : (token.length() > 64 ? token.substring(0, 64) : token);
+            String ua = request.getHeader("User-Agent");
+            if (ua != null && ua.length() > 255) ua = ua.substring(0, 255);
+            String ip = clientIp(request);
+            if (ip.length() > 64) ip = ip.substring(0, 64);
+            jdbc.update("INSERT INTO sys_verify_log (passport_id, passport_no, verify_token, result, ip, user_agent) "
+                            + "VALUES (NULL, ?, ?, ?, ?, ?)",
+                    passportNo, t, pass ? "PASS" : "FAIL", ip, ua);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String passportNoOf(Map<String, Object> out) {
+        Object p = out == null ? null : out.get("passport");
+        if (p instanceof Map<?, ?> m && m.get("passportNo") != null) {
+            return String.valueOf(m.get("passportNo"));
+        }
+        return null;
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            int comma = forwarded.indexOf(',');
+            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
+        }
+        return request.getRemoteAddr() == null ? "" : request.getRemoteAddr();
     }
 
     /** CBAM 证书公开验真：编号 + 验真码复算 SHA-256，与签发时 verify_hash 比对 */

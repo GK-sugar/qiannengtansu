@@ -25,12 +25,16 @@ class AuthControllerTest {
     private UserDetailsServiceImpl users;
     @Mock
     private JwtUtil jwtUtil;
+    @Mock
+    private com.qnct.service.PermissionService permissions;
 
     private AuthController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new AuthController(users, jwtUtil);
+        controller = new AuthController(users, jwtUtil, permissions);
+        lenient().when(permissions.userPerms(any())).thenReturn(
+                new com.qnct.service.PermissionService.UserPerms(java.util.Set.of(), java.util.List.of()));
     }
 
     @Test

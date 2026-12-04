@@ -3,6 +3,7 @@ package com.qnct.controller.agency;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.LlmGateway;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,8 +51,11 @@ public class AgencyReviewController {
     }
 
     @PostMapping("/polish")
+    @RateLimit(requests = 6, seconds = 60, key = "agency:polish")
     public Result<Map<String, Object>> polish(@RequestBody Map<String, String> body) {
-        String opinion = llm.chat("润色复核意见（专业、简短）：" + body.getOrDefault("draft", ""), null, null);
+        String draft = body.getOrDefault("draft", "");
+        if (draft.length() > 2000) throw new BizException(400, "复核意见最多 2000 字");
+        String opinion = llm.chat("润色复核意见（专业、简短）：" + draft, null, null);
         return Result.ok(Map.of("opinion", opinion));
     }
 

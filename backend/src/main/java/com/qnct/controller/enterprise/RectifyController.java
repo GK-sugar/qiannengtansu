@@ -2,6 +2,7 @@ package com.qnct.controller.enterprise;
 
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.dto.RectifyGenerateRequest;
 import com.qnct.entity.EntRectifyIssue;
 import com.qnct.event.BizNotificationEvent;
@@ -64,6 +65,7 @@ public class RectifyController {
 
     /** AI 生成：LLM（【此处需填入API Key】）→ 降级模板引擎 */
     @PostMapping("/generate")
+    @RateLimit(requests = 5, seconds = 60, key = "ent:rectify")
     public Result<Map<String, Object>> generate(@Valid @RequestBody RectifyGenerateRequest req) {
         LlmGateway.PlanReply reply = llm.rectifyPlan(req.issueNo(), req.topic(), req.risk(), req.source());
         Map<String, Object> out = new LinkedHashMap<>();

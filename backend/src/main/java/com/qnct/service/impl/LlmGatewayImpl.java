@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -33,6 +34,9 @@ public class LlmGatewayImpl implements LlmGateway {
 
     @Value("${app.llm.model:qwen-plus}")
     private String model;
+
+    private static final Pattern FORMULA_CODE = Pattern.compile(
+            "(?<![A-Za-z0-9])F(1[0-3]|[1-9])(?![0-9])", Pattern.CASE_INSENSITIVE);
 
     private final ObjectMapper objectMapper;
     private final SysApiInvokeLogMapper invokeLogMapper;
@@ -69,14 +73,28 @@ public class LlmGatewayImpl implements LlmGateway {
         if (!live()) {
             return fallbackAnswer(question, context);
         }
+        String system = "你是「黔能碳溯」平台的 AI 碳管家，面向贵州重点产业提供碳核算/政策/合规咨询。"
+                + "回答必须优先引用下方企业上下文中的真实数据（排放量、活动数据、因子值、预警），"
+                + "结合问题给出有针对性的分析与建议，不要泛泛而谈。"
+                + (context == null || context.isBlank() ? "" : "\n企业上下文：\n" + context);
+        String answer = requestModel(system, question, history);
+        return answer == null ? fallbackAnswer(question, context) : answer;
+    }
+
+    @Override
+    public String chatWithSystem(String systemPrompt, String question, List<Map<String, String>> history) {
+        if (!live()) {
+            return null;
+        }
+        return requestModel(systemPrompt, question, history);
+    }
+
+    private String requestModel(String systemPrompt, String question, List<Map<String, String>> history) {
         try {
             List<Map<String, String>> messages = new ArrayList<>(history == null ? List.of() : history);
             Map<String, String> sys = new LinkedHashMap<>();
             sys.put("role", "system");
-            sys.put("content", "你是「黔能碳溯」平台的 AI 碳管家，面向贵州重点产业提供碳核算/政策/合规咨询。"
-                    + "回答必须优先引用下方企业上下文中的真实数据（排放量、活动数据、因子值、预警），"
-                    + "结合问题给出有针对性的分析与建议，不要泛泛而谈。"
-                    + (context == null || context.isBlank() ? "" : "\n企业上下文：\n" + context));
+            sys.put("content", systemPrompt == null ? "" : systemPrompt);
             messages.add(0, sys);
             Map<String, String> q = new LinkedHashMap<>();
             q.put("role", "user");
@@ -95,14 +113,17 @@ public class LlmGatewayImpl implements LlmGateway {
                     .body(body)
                     .retrieve().body(JsonNode.class);
 
-            String answer = resp == null ? fallbackAnswer(question, context)
-                    : resp.path("choices").path(0).path("message").path("content").asText(fallbackAnswer(question, context));
+            String answer = resp == null ? null
+                    : resp.path("choices").path(0).path("message").path("content").asText(null);
+            if (answer == null || answer.isBlank()) {
+                throw new IllegalStateException("empty completion");
+            }
             logInvoke(question, true, usageOf(resp));
             return answer;
         } catch (Exception e) {
             log.warn("LLM 调用失败，降级知识库：{}", e.getMessage());
             logInvoke(question, false, 0);
-            return fallbackAnswer(question, context);
+            return null;
         }
     }
 
@@ -129,29 +150,25 @@ public class LlmGatewayImpl implements LlmGateway {
         String q = question == null ? "" : question;
         String data = (context == null || context.isBlank()) ? ""
                 : "\n\n【企业数据实况（来自数据库）】\n" + context;
-        if (contains(q, "F1", "范围一", "化石燃料", "原煤", "柴油")) {
-            return "F1 范围一直接排放：E = AD × NCV × EF × OF。AD 为燃料消耗量，NCV 为低位发热量(GJ/t)，"
-                    + "EF 为热值排放因子(tCO2e/GJ)，OF 为氧化率(默认 1)。贵州煤矿以原煤、柴油为主源，"
-                    + "建议优先采用化验单实测低位发热量替代缺省值，可显著降低核算不确定度。" + data;
+        String explicitCode = formulaCode(q);
+        if (explicitCode != null) {
+            String answer = formulaAnswer(explicitCode);
+            if (answer != null) return answer + data;
         }
-        if (contains(q, "F2", "范围二", "购电", "电力")) {
-            return "F2 范围二间接排放：E = AD × EF_电网，AD 为外购电量(万kWh)，EF 为省级电网排放因子"
-                    + "(当前版本 0.5703 tCO2e/MWh)。降低范围二排放的可行路径：绿电交易/分布式光伏自发自用、"
-                    + "错峰用电与高效电机改造。请对照下方企业用电数据测算减排空间。" + data;
+        if (contains(q, "范围一", "化石燃料", "原煤", "柴油")) {
+            return formulaAnswer("F2") + data;
         }
-        if (contains(q, "F3", "范围三", "运输", "物流")) {
-            return "F3 范围三运输排放：E = Σ(货重 × 里程 × EF_运输)。公路重卡约 0.078 kgCO2e/t·km，"
-                    + "铁路约 0.036、水运约 0.012 kgCO2e/t·km。贵州企业可借助乌江航道与铁路专用线，"
-                    + "将大宗物料公路运输切换为铁水联运，单位运输排放可下降 50% 以上。" + data;
+        if (contains(q, "范围二", "购电", "电力")) {
+            return formulaAnswer("F3") + data;
         }
-        if (contains(q, "F6", "预警", "波动", "上升", "环比", "异常")) {
-            return "F6 波动预警：ρ = |本期 − 基期| / 基期，默认阈值 ±20%，超出即列入异常清单并自动生成整改事项。"
-                    + "归因时建议按「活动数据变化 × 因子变化」拆解：先核对消耗量环比，再核对因子版本是否切换。"
-                    + "请对照下方各期排放数据定位波动来源。" + data;
+        if (contains(q, "范围三", "运输", "物流")) {
+            return formulaAnswer("F4") + data;
         }
-        if (contains(q, "F10", "哈希", "存证", "篡改")) {
-            return "F10 哈希链存证：h(i) = SHA-256(salt ‖ h(i−1) ‖ SHA-256(data_i ‖ salt))。任一数据被篡改，"
-                    + "本块及后续所有块指纹校验必失败，公开验真页可扫码复算。" + data;
+        if (contains(q, "预警", "波动", "上升", "环比", "异常")) {
+            return formulaAnswer("F6") + data;
+        }
+        if (contains(q, "哈希", "存证", "篡改")) {
+            return formulaAnswer("F10") + data;
         }
         if (contains(q, "CBAM", "欧盟", "出海", "碳边境")) {
             return "CBAM（欧盟碳边境调节机制）要求填报：吨产品直接排放、间接排放、碳价与免费配额。"
@@ -171,6 +188,42 @@ public class LlmGatewayImpl implements LlmGateway {
         return "已基于企业近期活动数据与省级因子库为您分析。您可以进一步问我：碳核算公式(F1~F5)、"
                 + "排放波动归因(F6)、哈希链存证(F10)、CBAM 合规、CCER 与绿色金融，"
                 + "或针对下方某一期数据让我给出具体减排建议。" + data;
+    }
+
+    /** 精确提取 F1~F13 编号，避免 F1 误匹配 F10/F11/F12/F13 */
+    private String formulaCode(String q) {
+        Matcher m = FORMULA_CODE.matcher(q);
+        return m.find() ? "F" + m.group(1) : null;
+    }
+
+    /** 平台公式库 F1~F13 的统一离线口径（与前端 formulas.ts 保持一致） */
+    private String formulaAnswer(String code) {
+        return switch (code) {
+            case "F1" -> "F1 碳排放基本公式：E = AD × EF × GWP，即活动数据 × 排放因子 × 全球变暖潜势。";
+            case "F2" -> "F2 化石燃料燃烧（范围一直接排放）：E = FC × NCV × CC × OF × 44/12。"
+                    + "FC 为燃料消耗量，NCV 为低位发热量(GJ/t)，CC 为单位热值含碳量，OF 为氧化率(默认 1)。"
+                    + "贵州煤矿以原煤、柴油为主源，建议优先采用化验单实测低位发热量替代缺省值，可显著降低核算不确定度。";
+            case "F3" -> "F3 外购电力隐含排放（范围二）：E = 用电量 × 电网因子 ÷ 1000，"
+                    + "EF 为省级电网排放因子(当前版本 0.5703 tCO2e/MWh)。降低范围二排放的可行路径："
+                    + "绿电交易/分布式光伏自发自用、错峰用电与高效电机改造。";
+            case "F4" -> "F4 运输环节排放（范围三）：E = Σ(载重 × 里程) × 运输因子。公路重卡约 0.078 kgCO2e/t·km，"
+                    + "铁路约 0.036、水运约 0.012 kgCO2e/t·km。贵州企业可借助乌江航道与铁路专用线，"
+                    + "将大宗物料公路运输切换为铁水联运，单位运输排放可下降 50% 以上。";
+            case "F5" -> "F5 总量与碳强度：E总 = Σ范围1+2+3；I = E总 ÷ 产品产量（功能单位 1t/1kWh/1kg）。";
+            case "F6" -> "F6 智能初审异常波动：r = |X本期 − X基准| ÷ max(X基准, ε)，默认阈值 ±20%，"
+                    + "超出即列入异常清单并自动生成整改事项。归因时建议按「活动数据变化 × 因子变化」拆解："
+                    + "先核对消耗量环比，再核对因子版本是否切换。";
+            case "F7" -> "F7 绿色金融信誉分：S = 40×完整度 + 25×及时性 + 20×稳定性 + 15×历史合规（0~100）。";
+            case "F8" -> "F8 预授信额度：Q = Q基准 × k等级；S≥90→1.0、80~89→0.85、70~79→0.7、<70→0.5。";
+            case "F9" -> "F9 打卡离场判定：Haversine 球面距离 d = 2R·arcsin(√(sin²(Δφ/2) + cosφ1·cosφ2·sin²(Δλ/2)))，"
+                    + "d ≤ radius_m 判有效打卡，否则标记离场。";
+            case "F10" -> "F10 哈希链防篡改：h(i) = SHA-256(salt ‖ h(i−1) ‖ SHA-256(data_i ‖ salt))。"
+                    + "任一数据被篡改，本块及后续所有块指纹校验必失败，公开验真页可扫码复算。";
+            case "F11" -> "F11 护照验真签名：token = SHA-256(passport_no + \":\" + site_salt) 取前 16 位，二维码公开验真。";
+            case "F12" -> "F12 大屏热力分级：市州排放 ÷ 全省总量映射五级分色（ECharts GeoJSON + visualMap）。";
+            case "F13" -> "F13 CBAM 关税影响测算：影响额 ≈ Q出口 × I产品 × (1 − 免费配额比例) × EUA 参考价（约 87.27 €/tCO2e）。";
+            default -> null;
+        };
     }
 
     private boolean contains(String src, String... keys) {

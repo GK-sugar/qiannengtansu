@@ -9,7 +9,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,9 +74,12 @@ public class OpenApiKeyServiceImpl implements OpenApiKeyService {
     @Override
     public void invoke(Long keyId, String path) {
         try {
-            jdbc.update("UPDATE sys_api_invoke_log SET call_count = call_count + 1 WHERE api_key_id = ?", keyId);
+            String summary = path == null ? "" : (path.length() > 500 ? path.substring(0, 500) : path);
+            jdbc.update("INSERT INTO sys_api_invoke_log (api_type, biz_type, org_id, request_summary, success, create_time) "
+                            + "SELECT 'OPEN_API', 'OPEN_CALL', k.org_id, ?, 1, NOW() FROM sys_api_key k WHERE k.id = ?",
+                    summary, keyId);
         } catch (Exception ignore) {
-            // 无调用统计表就跳过
+            // 审计日志写入失败不阻断开放 API 调用
         }
     }
 
@@ -91,7 +93,8 @@ public class OpenApiKeyServiceImpl implements OpenApiKeyService {
 
     @Override
     public void revoke(Long id, String reason) {
-        jdbc.update("UPDATE sys_api_key SET status='DISABLED', remark=CONCAT(IFNULL(remark,''),' | REVOKED(',?,') at ',?, update_time = NOW() WHERE id=?",
-                reason, LocalDateTime.now().toString(), id);
+        jdbc.update("UPDATE sys_api_key SET status='DISABLED', "
+                        + "remark=CONCAT(IFNULL(remark,''), ' | REVOKED(', ?, ')'), update_time=NOW() WHERE id=?",
+                reason, id);
     }
 }

@@ -136,7 +136,7 @@ public class EsgController {
         }
         try {
             Long passports = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM carbon_passport WHERE org_id=? AND deleted=0", Long.class, orgId);
+                    "SELECT COUNT(*) FROM carbon_passport WHERE org_id=?", Long.class, orgId);
             g.put("passportCount", passports == null ? 0 : passports);
             Long reports = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM carbon_report WHERE org_id=? AND deleted=0", Long.class, orgId);

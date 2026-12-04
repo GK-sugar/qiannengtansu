@@ -14,6 +14,9 @@ public interface LlmGateway {
     /** 问答：优先走模型；无 Key 走知识库降级 */
     String chat(String question, List<Map<String, String>> history, String context);
 
+    /** 使用调用方给定的系统提示词问答；无 Key 或调用失败返回 null（由调用方决定降级话术） */
+    String chatWithSystem(String systemPrompt, String question, List<Map<String, String>> history);
+
     /** 整改计划生成：返回措施清单 + 预算行（无 Key 走模板引擎） */
     PlanReply rectifyPlan(String issueNo, String topic, String risk, String source);
 

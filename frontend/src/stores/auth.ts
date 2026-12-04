@@ -28,7 +28,9 @@ function readStoredUser(): AuthUser | null {
       orgId: raw.orgId,
       orgName: raw.orgName || '',
       dataScope: raw.dataScope,
-      homePath: raw.homePath || '/'
+      homePath: raw.homePath || '/',
+      permissions: Array.isArray(raw.permissions) ? raw.permissions : undefined,
+      menuPaths: Array.isArray(raw.menuPaths) ? raw.menuPaths : undefined
     }
   } catch {
     return null
@@ -66,7 +68,9 @@ export const useAuthStore = defineStore('auth', {
         orgId: raw.orgId,
         orgName: raw.orgName || '',
         dataScope: raw.dataScope,
-        homePath: raw.homePath || '/'
+        homePath: raw.homePath || '/',
+        permissions: Array.isArray(raw.permissions) ? raw.permissions : undefined,
+        menuPaths: Array.isArray(raw.menuPaths) ? raw.menuPaths : undefined
       }
       this.setSession(result.token, user)
       void loadDictsFromBackend()

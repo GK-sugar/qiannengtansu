@@ -18,15 +18,25 @@
       <el-scrollbar class="aside-menu">
         <template v-for="m in menus" :key="m.path || m.title">
           <template v-if="m.children && m.children.length">
-            <div v-show="!asideCollapsed" class="menu-group">{{ menuTitle(m) }}</div>
-            <div v-for="c in m.children" :key="c.path"
-                 class="menu-item sub"
-                 :class="{ active: isActive(c.path) }"
-                 @click="onClickMenu(c)">
-              <el-icon :size="17"><component :is="c.icon" /></el-icon>
-              <span v-show="!asideCollapsed" class="menu-label">{{ menuTitle(c) }}</span>
-              <span v-show="!asideCollapsed && c.badge" class="menu-badge">{{ c.badge }}</span>
+            <div v-show="!asideCollapsed" class="menu-group"
+                 :class="{ collapsed: isGroupCollapsed(m) }"
+                 role="button" tabindex="0" :title="menuTitle(m)" :aria-expanded="!isGroupCollapsed(m)"
+                 @click="toggleGroup(m)" @keydown.enter.prevent="toggleGroup(m)" @keydown.space.prevent="toggleGroup(m)">
+              <span class="group-name">{{ menuTitle(m) }}</span>
+              <el-icon class="group-arrow"><ArrowDown /></el-icon>
             </div>
+            <el-collapse-transition>
+              <div v-show="asideCollapsed || !isGroupCollapsed(m)" class="menu-group-items">
+                <div v-for="c in m.children" :key="c.path"
+                     class="menu-item sub"
+                     :class="{ active: isActive(c.path) }"
+                     @click="onClickMenu(c)">
+                  <el-icon :size="17"><component :is="c.icon" /></el-icon>
+                  <span v-show="!asideCollapsed" class="menu-label">{{ menuTitle(c) }}</span>
+                  <span v-show="!asideCollapsed && c.badge" class="menu-badge">{{ c.badge }}</span>
+                </div>
+              </div>
+            </el-collapse-transition>
           </template>
           <div v-else class="menu-item"
                :class="{ active: isActive(m.path) }"
@@ -117,11 +127,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell } from '@element-plus/icons-vue'
+import { ArrowDown, Bell } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
-import { ROLE_MENUS, findMenuTitle, menuTitle } from '@/config/menus'
+import { ROLE_MENUS, findMenuTitle, menuTitle, type MenuItem } from '@/config/menus'
 import FormulaHelp from '@/components/FormulaHelp.vue'
 import request from '@/utils/request'
 import { locale, toggleLocale, UI } from '@/utils/i18n'
@@ -136,10 +146,60 @@ const roleLabel = computed(() => {
   locale.value // 依赖 locale 触发重新计算
   return (UI.roleLabel as any)[auth.roleKey]?.() || UI.roleLabel.default()
 })
+function filterByPermission(items: MenuItem[], allowed: Set<string>): MenuItem[] {
+  const result: MenuItem[] = []
+  for (const item of items) {
+    if (item.children?.length) {
+      const children = item.children.filter((child) => allowed.has(child.path))
+      if (children.length) result.push({ ...item, children })
+    } else if (allowed.has(item.path)) {
+      result.push(item)
+    }
+  }
+  return result
+}
+
 const menus = computed(() => {
   locale.value // 依赖 locale，切换语言时重新渲染菜单
-  return ROLE_MENUS[auth.roleKey as keyof typeof ROLE_MENUS] ?? []
+  const all = ROLE_MENUS[auth.roleKey as keyof typeof ROLE_MENUS] ?? []
+  const paths = auth.user?.menuPaths
+  if (!Array.isArray(paths)) return all
+  return filterByPermission(all, new Set(paths))
 })
+
+/* ---------- 侧边栏功能分区折叠 ---------- */
+const GROUPS_KEY = 'qnct_menu_groups_collapsed'
+function loadCollapsedGroups(): Record<string, boolean> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GROUPS_KEY) || '{}')
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  } catch {
+    return {}
+  }
+}
+const collapsedGroups = ref<Record<string, boolean>>(loadCollapsedGroups())
+function isGroupCollapsed(m: MenuItem) {
+  return !!collapsedGroups.value[m.path]
+}
+function persistGroupState() {
+  try {
+    localStorage.setItem(GROUPS_KEY, JSON.stringify(collapsedGroups.value))
+  } catch {
+    /* 隐私模式下忽略存储失败 */
+  }
+}
+function toggleGroup(m: MenuItem) {
+  collapsedGroups.value[m.path] = !collapsedGroups.value[m.path]
+  persistGroupState()
+}
+// 进入某分组内页面时自动展开该分组，避免当前页面被折叠隐藏
+watch(() => route.path, (path) => {
+  const group = menus.value.find((m) => m.children?.some((c) => path === c.path || path.startsWith(c.path + '/')))
+  if (group && collapsedGroups.value[group.path]) {
+    collapsedGroups.value[group.path] = false
+    persistGroupState()
+  }
+}, { immediate: true })
 const currentTitle = computed(() => findMenuTitle(user.value?.key, route.path) || (route.meta.title as string) || '')
 const liveTime = ref('')
 const liveDate = ref('')
@@ -296,6 +356,10 @@ onBeforeUnmount(() => {
 }
 .aside-menu { flex: 1; padding: 0 10px; }
 .menu-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 16px 12px 4px;
   font-size: 11px;
   font-weight: 600;
@@ -303,6 +367,13 @@ onBeforeUnmount(() => {
   color: rgba(141, 160, 186, 0.72);
   white-space: nowrap;
   user-select: none;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: color 0.2s ease;
+  &:hover { color: #c9e8de; }
+  .group-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .group-arrow { flex: none; font-size: 12px; transition: transform 0.2s ease; }
+  &.collapsed .group-arrow { transform: rotate(-90deg); }
 }
 .menu-item.sub {
   height: 40px;

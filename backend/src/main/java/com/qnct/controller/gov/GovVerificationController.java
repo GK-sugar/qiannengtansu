@@ -93,12 +93,26 @@ public class GovVerificationController {
         }
     }
 
-    /** 新增抽样计划 / 核查发现 / 整改要求 / 核查声明 */
+    /** 新增抽样计划 / 核查发现 / 整改要求 / 核查声明（市州账号只能给自己市的 task 加发现项） */
     @PostMapping("/findings")
     public Result<Map<String, Object>> addFinding(@RequestBody Map<String, Object> body) {
         String content = body.get("content") == null ? "" : body.get("content").toString().trim();
         if (content.isBlank()) {
             return Result.fail(400, "内容 content 不能为空");
+        }
+        Long taskId = body.get("taskId") != null ? ((Number) body.get("taskId")).longValue() : null;
+        // 市州隔离：先查 task 属于哪个 org → org 属于哪个 city
+        String city = DataScopeContext.regionCity();
+        if (city != null && taskId != null) {
+            List<Map<String, Object>> owner = jdbc.queryForList(
+                    "SELECT o.city FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                            + "WHERE t.id=? AND t.deleted=0", taskId);
+            if (owner.isEmpty() || owner.get(0).get("city") == null) {
+                return Result.fail(404, "核查任务不存在");
+            }
+            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
+                return Result.fail(403, "无权跨市州操作");
+            }
         }
         String category = body.get("category") == null ? "FINDING" : body.get("category").toString();
         String risk = body.get("risk") == null ? "中" : body.get("risk").toString();
@@ -112,9 +126,21 @@ public class GovVerificationController {
         return Result.ok(Map.of("saved", true, "category", category));
     }
 
-    /** 整改闭环：关闭发现项 */
+    /** 整改闭环：关闭发现项（市州隔离） */
     @PostMapping("/findings/{id}/close")
     public Result<Map<String, Object>> close(@PathVariable Long id) {
+        String city = DataScopeContext.regionCity();
+        if (city != null) {
+            List<Map<String, Object>> owner = jdbc.queryForList(
+                    "SELECT o.city FROM gov_verification_finding f "
+                            + "JOIN gov_inspection_task t ON t.id=f.task_id AND t.deleted=0 "
+                            + "JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                            + "WHERE f.id=? AND f.deleted=0", id);
+            if (owner.isEmpty()) return Result.fail(404, "发现项不存在");
+            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
+                return Result.fail(403, "无权跨市州操作");
+            }
+        }
         try {
             int n = jdbc.update("UPDATE gov_verification_finding SET status='CLOSED' WHERE id=? AND deleted=0", id);
             if (n == 0) {
@@ -158,12 +184,22 @@ public class GovVerificationController {
         }
     }
 
-    /** EPD 审核通过 → VERIFIED，可进入签发环节 */
+    /** EPD 审核通过 → VERIFIED，可进入签发环节（市州隔离） */
     @PostMapping("/epd-approve")
     public Result<Map<String, Object>> epdApprove(@RequestBody Map<String, Object> body) {
         Object id = body.get("id");
         if (id == null) return Result.fail(400, "id 不能为空");
         String comment = body.get("comment") == null ? null : body.get("comment").toString();
+        String city = DataScopeContext.regionCity();
+        if (city != null) {
+            List<Map<String, Object>> owner = jdbc.queryForList(
+                    "SELECT o.city FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
+                            + "WHERE f.id=? AND f.deleted=0", ((Number) id).longValue());
+            if (owner.isEmpty()) return Result.fail(404, "EPD 声明不存在");
+            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
+                return Result.fail(403, "无权跨市州操作");
+            }
+        }
         try {
             int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='VERIFIED' WHERE id=? AND deleted=0",
                     ((Number) id).longValue());
@@ -183,12 +219,22 @@ public class GovVerificationController {
         return Result.ok(Map.of("approved", true, "id", id, "status", "VERIFIED"));
     }
 
-    /** EPD 审核驳回 → REJECTED，可触发整改 */
+    /** EPD 审核驳回 → REJECTED，可触发整改（市州隔离） */
     @PostMapping("/epd-reject")
     public Result<Map<String, Object>> epdReject(@RequestBody Map<String, Object> body) {
         Object id = body.get("id");
         if (id == null) return Result.fail(400, "id 不能为空");
         String reason = body.get("reason") == null ? "省厅核查不通过" : body.get("reason").toString();
+        String city = DataScopeContext.regionCity();
+        if (city != null) {
+            List<Map<String, Object>> owner = jdbc.queryForList(
+                    "SELECT o.city FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
+                            + "WHERE f.id=? AND f.deleted=0", ((Number) id).longValue());
+            if (owner.isEmpty()) return Result.fail(404, "EPD 声明不存在");
+            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
+                return Result.fail(403, "无权跨市州操作");
+            }
+        }
         try {
             int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='REJECTED' WHERE id=? AND deleted=0",
                     ((Number) id).longValue());

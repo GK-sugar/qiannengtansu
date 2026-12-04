@@ -91,6 +91,7 @@
               <div><span>{{ t('当前页绑定用户', 'Bound Users (This Page)') }}</span><b>{{ usersOfRole(role.id).length }} {{ t('人', ' users') }}</b></div>
             </div>
             <div class="role-remark">{{ role.remark || t('暂无角色说明', 'No role description') }}</div>
+            <el-button link type="primary" size="small" @click="openRolePermissions(role)">{{ t('配置菜单/接口权限', 'Configure Permissions') }}</el-button>
             <el-button link type="primary" size="small" @click="openRoleDetail(role)">{{ t('查看当前页绑定用户', 'View Bound Users on This Page') }}</el-button>
           </div>
         </div>
@@ -98,25 +99,37 @@
       </div>
 
       <!-- 菜单 -->
+      <!-- 菜单 / 接口权限 -->
       <div v-if="tab === 'menus'" class="pane">
-        <div class="menu-tree-row">
-          <div class="page-card menu-card">
-            <div class="page-card-title"><h3>{{ t('后端菜单清单', 'Backend Menu List') }}</h3><el-tag size="small" round type="info">{{ t('只读', 'Read-only') }}</el-tag></div>
-            <el-table :data="menus" size="small" :empty-text="t('暂无菜单数据', 'No menu data')">
-              <el-table-column prop="label" :label="t('菜单名称', 'Menu Name')" min-width="220" />
-              <el-table-column prop="id" :label="t('菜单标识', 'Menu ID')" min-width="220"><template #default="{ row }"><span class="mono">{{ row.id }}</span></template></el-table-column>
-            </el-table>
-          </div>
-          <div class="page-card menu-card">
-            <div class="page-card-title"><h3>{{ t('接口能力说明', 'API Capability Notes') }}</h3></div>
-            <ul class="explain">
-              <li>{{ t('用户列表、状态变更、密码重置、角色绑定与新增角色均调用', 'User list, status change, password reset, role binding and role creation all call') }} <span class="mono">/api/v1/admin/rbac</span>。</li>
-              <li>{{ t('菜单清单来自', 'Menu list comes from') }} <span class="mono">GET /api/v1/admin/rbac/menus</span>。</li>
-              <li>{{ t('后端暂未提供角色-菜单绑定写入接口，因此不在浏览器本地保存授权树。', 'Backend does not provide role-menu binding write API, so no local permission tree saved in browser.') }}</li>
-              <li>{{ t('后端暂未提供用户新增和基本资料编辑接口，因此不在浏览器本地构造用户。', 'Backend does not provide user creation and basic profile edit API, so no local user creation.') }}</li>
-            </ul>
-          </div>
+        <div class="pane-toolbar">
+          <span class="dim">{{ t('选择角色', 'Select Role') }}</span>
+          <el-select v-model="permRoleId" style="width: 280px" @change="loadRolePermissions">
+            <el-option v-for="role in roles" :key="role.id" :label="role.roleName + '（' + role.roleCode + '）'" :value="role.id" />
+          </el-select>
+          <el-button type="primary" :loading="permSaving" :disabled="!permRoleId" @click="saveRolePermissions">{{ t('保存权限', 'Save Permissions') }}</el-button>
+          <span class="dim">{{ t('勾选菜单/按钮/接口权限，保存后立即生效（当前用户下次请求重新加载）。', 'Check menu/button/API permissions. Changes take effect immediately on the next request.') }}</span>
         </div>
+        <el-alert v-if="menusError" class="error-alert" :title="t('权限树加载失败', 'Failed to load permission tree')" type="error" show-icon :closable="false" />
+        <el-tree
+          ref="permTreeRef"
+          v-loading="permLoading"
+          :data="permTree"
+          node-key="id"
+          show-checkbox
+          default-expand-all
+          :props="{ label: 'permName', children: 'children' }"
+          class="perm-tree"
+        >
+          <template #default="{ data }">
+            <span class="perm-node">
+              <el-tag size="small" round :type="permTypeTag(data.permType)">{{ data.permType }}</el-tag>
+              <span class="perm-name">{{ data.permName }}</span>
+              <span class="mono dim">{{ data.permCode }}</span>
+              <span v-if="data.routePath" class="mono dim perm-path">{{ data.routePath }}</span>
+            </span>
+          </template>
+        </el-tree>
+        <div class="info-note">{{ t('说明：菜单权限控制侧边栏/路由可见性；接口权限由后端 PermissionInterceptor 校验；共享接口权限（认证、文件、通知、标准库、能效、AI）已默认授予所有角色。', 'Menu permissions control sidebar/route visibility; API permissions are enforced by backend PermissionInterceptor; shared API permissions (auth, files, notify, standards, energy, AI) are granted to all roles by default.') }}</div>
       </div>
     </div>
 
@@ -212,7 +225,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Lock, Plus, Search } from '@element-plus/icons-vue'
 import request, { unwrapData } from '@/utils/request'
@@ -244,9 +257,14 @@ interface Role {
   status: string
 }
 
-interface MenuItem {
-  id: string
-  label: string
+interface PermRow {
+  id: number
+  parentId: number
+  permType: string
+  permCode: string
+  permName: string
+  routePath?: string
+  status?: string
 }
 
 interface UserPage {
@@ -257,7 +275,11 @@ interface UserPage {
 const tab = ref('users')
 const users = ref<UserRow[]>([])
 const roles = ref<Role[]>([])
-const menus = ref<MenuItem[]>([])
+const permRows = ref<PermRow[]>([])
+const permRoleId = ref<number | null>(null)
+const permTreeRef = ref<any>()
+const permLoading = ref(false)
+const permSaving = ref(false)
 const usersTotal = ref(0)
 const page = ref(1)
 const size = ref(10)
@@ -352,21 +374,105 @@ async function loadRoles() {
     const data = unwrapData<Role[]>(await request.get('/v1/admin/rbac/roles'))
     if (!Array.isArray(data)) throw new Error(t('角色响应格式不正确', 'Role response format is incorrect'))
     roles.value = data.map((role) => ({ ...role, id: Number(role.id), status: role.status || '' }))
+    if (!permRoleId.value && roles.value.length) {
+      permRoleId.value = roles.value[0].id
+      if (permRows.value.length) void loadRolePermissions()
+    }
   } catch {
     roles.value = []
     rolesError.value = true
   }
 }
 
-async function loadMenus() {
+function buildPermTree(rows: PermRow[]) {
+  const map = new Map<number, any>()
+  rows.forEach((row) => map.set(row.id, { ...row, children: [] }))
+  const roots: any[] = []
+  rows.forEach((row) => {
+    const node = map.get(row.id)
+    if (row.parentId && map.has(row.parentId)) map.get(row.parentId).children.push(node)
+    else roots.push(node)
+  })
+  return roots
+}
+const permTree = computed(() => buildPermTree(permRows.value))
+
+function permTypeTag(type: string) {
+  if (type === 'MENU') return 'success'
+  if (type === 'API') return 'warning'
+  return 'info'
+}
+
+function leafOnly(ids: number[]) {
+  const parentIds = new Set(permRows.value
+    .filter((row) => permRows.value.some((child) => child.parentId === row.id))
+    .map((row) => row.id))
+  return ids.filter((id) => !parentIds.has(id))
+}
+
+async function loadPermissions() {
   menusError.value = false
+  permLoading.value = true
   try {
-    const data = unwrapData<MenuItem[]>(await request.get('/v1/admin/rbac/menus'))
-    if (!Array.isArray(data)) throw new Error(t('菜单响应格式不正确', 'Menu response format is incorrect'))
-    menus.value = data
+    const data = unwrapData<PermRow[]>(await request.get('/v1/admin/rbac/permissions'))
+    if (!Array.isArray(data)) throw new Error(t('权限响应格式不正确', 'Permission response format is incorrect'))
+    permRows.value = data.map((row) => ({
+      id: Number(row.id),
+      parentId: Number(row.parentId) || 0,
+      permType: row.permType || '',
+      permCode: row.permCode || '',
+      permName: row.permName || '',
+      routePath: row.routePath,
+      status: row.status
+    }))
+    await nextTick()
+    if (permRoleId.value) await loadRolePermissions()
   } catch {
-    menus.value = []
+    permRows.value = []
     menusError.value = true
+  } finally {
+    permLoading.value = false
+  }
+}
+
+async function loadRolePermissions() {
+  if (!permRoleId.value) return
+  permLoading.value = true
+  try {
+    const ids = unwrapData<number[]>(await request.get(`/v1/admin/rbac/roles/${permRoleId.value}/permissions`))
+    await nextTick()
+    permTreeRef.value?.setCheckedKeys(leafOnly(Array.isArray(ids) ? ids.map(Number) : []))
+  } catch {
+    permTreeRef.value?.setCheckedKeys([])
+  } finally {
+    permLoading.value = false
+  }
+}
+
+function openRolePermissions(role: Role) {
+  tab.value = 'menus'
+  permRoleId.value = role.id
+  nextTick(() => loadRolePermissions())
+}
+
+watch(tab, (value) => {
+  if (value === 'menus' && permRoleId.value) nextTick(() => loadRolePermissions())
+})
+
+async function saveRolePermissions() {
+  if (!permRoleId.value || permSaving.value) return
+  const checked = permTreeRef.value?.getCheckedKeys(false) ?? []
+  const half = permTreeRef.value?.getHalfCheckedKeys() ?? []
+  const ids = [...new Set([...checked, ...half].map(Number))]
+  permSaving.value = true
+  try {
+    await request.post(`/v1/admin/rbac/roles/${permRoleId.value}/permissions`, ids)
+    ElMessage.success(t('角色权限已保存', 'Role permissions saved'))
+    await loadRolePermissions()
+  } catch (error: any) {
+    ElMessage.error(error instanceof Error ? error.message : t('权限保存失败', 'Failed to save permissions'))
+  } finally {
+    permSaving.value = false
   }
 }
 
@@ -514,7 +620,7 @@ async function doReset() {
 onMounted(() => {
   loadUsers()
   loadRoles()
-  loadMenus()
+  loadPermissions()
 })
 </script>
 
@@ -537,6 +643,10 @@ onMounted(() => {
 .role-remark { min-height: 36px; font-size: 12px; color: var(--qn-text-2); line-height: 1.6; margin-bottom: 6px; }
 .menu-tree-row { display: flex; gap: 16px; }
 .menu-card { flex: 1; }
+.perm-tree { border: 1px solid var(--qn-border); border-radius: 10px; padding: 10px 12px; max-height: 560px; overflow: auto; background: #fbfcfe; }
+.perm-node { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
+.perm-name { font-size: 13px; color: var(--qn-text); }
+.perm-path { color: var(--qn-text-3); }
 .explain { padding-left: 18px; font-size: 13px; color: var(--qn-text-2); line-height: 2.1; }
 .info-note { margin-top: 12px; font-size: 12px; color: var(--qn-text-3); line-height: 1.6; }
 .reset-alert { margin-bottom: 4px; }

@@ -1,17 +1,22 @@
 package com.qnct.security;
 
+import com.qnct.service.PermissionService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * JWT 认证过滤器：Authorization: Bearer <token>
@@ -20,9 +25,11 @@ import java.io.IOException;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
+    private final PermissionService permissions;
 
-    public JwtAuthFilter(JwtUtil jwtUtil) {
+    public JwtAuthFilter(JwtUtil jwtUtil, PermissionService permissions) {
         this.jwtUtil = jwtUtil;
+        this.permissions = permissions;
     }
 
     @Override
@@ -42,8 +49,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         c.get("orgName", String.class),
                         c.get("authority", String.class),
                         c.get("dataScope", String.class));
+                List<GrantedAuthority> authorities = new ArrayList<>(user.getAuthorities());
+                for (String code : permissions.userPerms(user.getId()).codes()) {
+                    authorities.add(new SimpleGrantedAuthority("PERM_" + code));
+                }
                 UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+                        new UsernamePasswordAuthenticationToken(user, null, authorities);
                 auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(req));
                 SecurityContextHolder.getContext().setAuthentication(auth);
             }

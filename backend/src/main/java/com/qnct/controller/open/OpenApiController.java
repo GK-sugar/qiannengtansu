@@ -1,11 +1,11 @@
 package com.qnct.controller.open;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
-import com.qnct.entity.CarbonPassport;
-import com.qnct.mapper.CarbonPassportMapper;
-import com.qnct.mapper.CarbonReportMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
@@ -13,12 +13,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 开放 API（仅作演示框架，scope=open:read 的 API Key 可访问）
- *   - 将来真正对外开放时：
- *     1) 每个 endpoint 增加 scope 白名单检查
- *     2) API Key 与客户系统签订 SLA
- *     3) 配额、审计日志上移到 Grafana 面板
- *   当前 v1 版本先提供：组织护照摘要 / 最新核算报告概要 / 因子查询。
+ * 开放 API（scope=open:read 的 API Key 可访问）
+ * 按 API Key 所属 org 强制隔离：每个 Key 只能读自己机构的护照和报告。
+ * admin 角色的 Key 不受机构限制（可按 path 里的 orgId 读任意机构）。
  */
 @RestController
 @RequestMapping("/api/v1/open")
@@ -26,30 +23,58 @@ public class OpenApiController {
 
     @Qualifier("jdbcTemplate")
     private final JdbcTemplate jdbc;
-    private final CarbonReportMapper reportMapper;
 
-    public OpenApiController(JdbcTemplate jdbc, CarbonReportMapper reportMapper) {
+    public OpenApiController(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.reportMapper = reportMapper;
     }
 
-    /** 按 orgId 查最新 3 份碳足迹护照摘要 */
+    private record KeyPrincipal(boolean admin, Long orgId) {}
+
+    /** 从 SecurityContext 解析 API Key 身份；未绑定机构的普通 Key 直接拒绝（失败关闭） */
+    private KeyPrincipal keyPrincipal() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new BizException(401, "API Key 未认证");
+        }
+        boolean isAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority())
+                        || "ROLE_SUPER_ADMIN".equalsIgnoreCase(a.getAuthority()));
+        if (isAdmin) return new KeyPrincipal(true, null);
+        Object principal = auth.getPrincipal();
+        if (principal instanceof Number n && n.longValue() > 0) {
+            return new KeyPrincipal(false, n.longValue());
+        }
+        throw new BizException(403, "API Key 未绑定机构，禁止访问机构数据");
+    }
+
+    /** 按 orgId 查最新 3 份碳足迹护照摘要（非 admin Key 强制用 key 自己的 orgId） */
     @GetMapping("/passports/{orgId}")
     public Result<List<Map<String, Object>>> latestPassports(@PathVariable Long orgId) {
+        KeyPrincipal key = keyPrincipal();
+        if (!key.admin() && !key.orgId().equals(orgId)) {
+            throw new BizException(403, "API Key 无权访问其他机构的数据");
+        }
+        Long target = key.admin() ? orgId : key.orgId();
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, passport_no, period_year, org_id, status, total_co2e, verify_hash, "
+                "SELECT id, passport_no, YEAR(issue_time) AS period_year, org_id, status, total_co2e, "
+                        + "hash_value AS verify_hash, product_name, standard, "
                         + "LEFT(create_time, 10) AS create_time "
-                        + "FROM carbon_passport WHERE org_id = ? AND deleted = 0 ORDER BY period_year DESC, id DESC LIMIT 3", orgId);
+                        + "FROM carbon_passport WHERE org_id = ? ORDER BY issue_time DESC, id DESC LIMIT 3", target);
         return Result.ok(rows);
     }
 
-    /** 按护照号查最新核算报告概要 */
+    /** 按护照号查最新核算报告概要（非 admin Key 强制用 key 自己的 orgId） */
     @GetMapping("/reports/{orgId}")
     public Result<List<Map<String, Object>>> latestReports(@PathVariable Long orgId) {
+        KeyPrincipal key = keyPrincipal();
+        if (!key.admin() && !key.orgId().equals(orgId)) {
+            throw new BizException(403, "API Key 无权访问其他机构的数据");
+        }
+        Long target = key.admin() ? orgId : key.orgId();
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, period, org_id, status, total_co2e, audit_status, "
-                        + "LEFT(update_time, 10) AS update_time "
-                        + "FROM carbon_report WHERE org_id = ? AND deleted = 0 ORDER BY period DESC LIMIT 5", orgId);
+                "SELECT id, report_no, period, org_id, status, total_co2e, status AS audit_status, "
+                        + "hash_value, LEFT(update_time, 10) AS update_time "
+                        + "FROM carbon_report WHERE org_id = ? AND deleted = 0 ORDER BY period DESC, id DESC LIMIT 5", target);
         return Result.ok(rows);
     }
 
@@ -76,21 +101,13 @@ public class OpenApiController {
     public Result<List<Map<String, Object>>> cnProducts(
             @RequestParam(required = false) String cnCode,
             @RequestParam(required = false) String industry) {
-        StringBuilder sql = new StringBuilder("SELECT * FROM ref_cn_product WHERE enabled=1");
+        StringBuilder sql = new StringBuilder(
+                "SELECT cn_code, product_name, industry, category, unit, cbam_phase1, "
+                        + "benchmark_co2e, factor_year, source FROM ref_cn_product WHERE enabled=1");
         java.util.List<Object> args = new java.util.ArrayList<>();
         if (cnCode != null && !cnCode.isBlank()) { sql.append(" AND cn_code LIKE ?"); args.add("%" + cnCode + "%"); }
-        if (industry != null && !industry.isBlank()) { sql.append(" AND industry=?"); args.add(industry); }
-        sql.append(" ORDER BY cn_code LIMIT 500");
+        if (industry != null && !industry.isBlank()) { sql.append(" AND industry LIKE ?"); args.add("%" + industry + "%"); }
+        sql.append(" ORDER BY industry, cn_code LIMIT 200");
         return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
-    }
-
-    /** API Key 自检：当前调用信息 */
-    @GetMapping("/me")
-    public Result<Map<String, Object>> me() {
-        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("principal", auth != null ? auth.getPrincipal() : null);
-        resp.put("authorities", auth != null ? auth.getAuthorities() : null);
-        return Result.ok(resp);
     }
 }

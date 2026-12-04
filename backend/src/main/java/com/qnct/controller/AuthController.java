@@ -9,12 +9,14 @@ import com.qnct.dto.UserInfoDto;
 import com.qnct.security.JwtUtil;
 import com.qnct.security.LoginUser;
 import com.qnct.security.UserDetailsServiceImpl;
+import com.qnct.service.PermissionService;
 import jakarta.validation.Valid;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** 认证：登录/登出/当前用户。 */
@@ -24,10 +26,12 @@ public class AuthController {
 
     private final UserDetailsServiceImpl users;
     private final JwtUtil jwtUtil;
+    private final PermissionService permissions;
 
-    public AuthController(UserDetailsServiceImpl users, JwtUtil jwtUtil) {
+    public AuthController(UserDetailsServiceImpl users, JwtUtil jwtUtil, PermissionService permissions) {
         this.users = users;
         this.jwtUtil = jwtUtil;
+        this.permissions = permissions;
     }
 
     @RateLimit(requests = 10, seconds = 60, key = "login")
@@ -48,9 +52,10 @@ public class AuthController {
         claims.put("authority", user.getAuthority());
         claims.put("dataScope", user.getDataScope());
         String token = jwtUtil.issue(user.getId(), user.getUsername(), claims);
+        PermissionService.UserPerms perms = permissions.userPerms(user.getId());
         UserInfoDto info = new UserInfoDto(user.getId(), user.getUsername(), user.getRealName(),
                 user.getRoleKey(), user.getOrgId(), user.getOrgName(), user.getDataScope(),
-                homePath(user.getRoleKey()));
+                homePath(user.getRoleKey()), List.copyOf(perms.codes()), perms.menuPaths());
         return Result.ok(new LoginResponse(token, info));
     }
 
@@ -65,8 +70,10 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public Result<Void> logout() {
-        // 无状态 JWT：删除本地 Token 即登出；生产可加 Redis 黑名单。
+    public Result<Void> logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            jwtUtil.revoke(authorization.substring(7));
+        }
         return Result.ok();
     }
 }

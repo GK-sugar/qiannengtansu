@@ -23,6 +23,13 @@ public class NatMutualScan {
     private String ip;
     /** 查验结果：VERIFIED / DISCREPANCY */
     private String verifyResult;
+    /** 处置状态：PENDING / PROCESSING / RESOLVED / REJECTED / N/A */
+    private String dispositionStatus;
+    private Long handlerId;
+    private String handlerName;
+    private String dispositionNote;
+    private LocalDateTime dispositionTime;
+    private LocalDateTime updateTime;
     private LocalDateTime scanTime;
     @TableLogic
     private Integer deleted;

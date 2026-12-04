@@ -27,16 +27,24 @@
       <div class="chat-main">
         <div ref="msgBox" class="msg-list">
           <div class="msg welcome">
-            <img src="@/assets/logo/logo-mark.svg" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
+            <img src="@/assets/ai/mascot.png" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
             <div class="welcome-text">{{ t('您好，我是您的 AI 碳管家。可以询问核算方法、法规政策，或请后端结合企业数据解释排放波动。', 'Hi, I am your AI Carbon Assistant. Ask about accounting methods, regulations, or let the backend explain emission fluctuations with your data.') }}</div>
           </div>
           <el-alert v-if="chatError" class="chat-error" type="error" :closable="false" show-icon :title="chatError" />
           <div v-for="(m, i) in messages" :key="i" class="msg" :class="m.role">
-            <img v-if="m.role === 'ai'" src="@/assets/logo/logo-mark.svg" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
-            <div class="bubble">{{ m.content }}</div>
+            <img v-if="m.role === 'ai'" src="@/assets/ai/mascot.png" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
+            <div v-if="m.role === 'ai'" class="msg-body">
+              <div v-if="m.content" class="bubble">{{ m.content }}</div>
+              <div v-if="m.nav?.length" class="ai-navs">
+                <button v-for="n in m.nav" :key="n.path" class="ai-nav" @click="go(n)">
+                  <span>{{ navLabel(n) }}</span><span class="ai-nav-arrow">→</span>
+                </button>
+              </div>
+            </div>
+            <div v-else class="bubble">{{ m.content }}</div>
           </div>
           <div v-if="typing && !hasStreamingContent" class="msg ai">
-            <img src="@/assets/logo/logo-mark.svg" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
+            <img src="@/assets/ai/mascot.png" class="bot-avatar" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
             <div class="bubble typing"><span></span><span></span><span></span></div>
           </div>
         </div>
@@ -54,21 +62,51 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { MagicStick, InfoFilled, Promotion } from '@element-plus/icons-vue'
 import { locale, t } from '@/utils/i18n'
+import { fetchAssistantHistory, type AssistantNav } from '@/utils/aiChat'
 
-interface Msg { role: 'user' | 'ai'; content: string }
+interface Msg { role: 'user' | 'ai'; content: string; nav?: AssistantNav[] }
 
+const router = useRouter()
+
+const SESSION_KEY = 'qnct_ai_page_session_id'
+function newSessionId() {
+  try {
+    return crypto.randomUUID()
+  } catch {
+    return 'ai-page-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10)
+  }
+}
+function readSessionId() {
+  try {
+    let sid = sessionStorage.getItem(SESSION_KEY) || ''
+    if (!sid) {
+      sid = newSessionId()
+      sessionStorage.setItem(SESSION_KEY, sid)
+    }
+    return sid
+  } catch {
+    return newSessionId()
+  }
+}
+const sessionId = readSessionId()
 const messages = ref<Msg[]>([])
 const draft = ref('')
 const typing = ref(false)
 const chatError = ref('')
 const msgBox = ref<HTMLElement>()
-const modeText = ref(t('回答由后端 AI 服务生成', 'Answers from backend AI service'))
+/** 初始文案：跟随 locale；SSE done 事件可通过 setter 动态切换 */
+const _modeLocal = ref<string | null>(null)
+const modeText = computed({
+  get: () => _modeLocal.value ?? (locale.value === 'zh' ? '回答由后端 AI 服务生成' : 'Answers from backend AI service'),
+  set: (v: string) => { _modeLocal.value = v }
+})
 const hasStreamingContent = computed(() => {
   const last = messages.value[messages.value.length - 1]
-  return !!last && last.role === 'ai' && !!last.content
+  return !!last && last.role === 'ai' && (!!last.content || !!last.nav?.length)
 })
 const quickQs = [
   { zh: '本期排放环比变化的原因是什么？', en: 'What caused the emission change this period?' },
@@ -76,6 +114,14 @@ const quickQs = [
   { zh: '化验单低位发热量如何影响范围一核算？', en: 'How does NCV affect Scope 1 accounting?' },
   { zh: '如何降低外购电力的范围二排放？', en: 'How to reduce Scope 2 emissions from purchased electricity?' }
 ]
+
+function navLabel(n: AssistantNav) {
+  return locale.value === 'zh' ? n.title : (n.titleEn || n.title)
+}
+
+function go(n: AssistantNav) {
+  void router.push(n.path)
+}
 
 async function scrollBottom() {
   await nextTick()
@@ -90,10 +136,10 @@ async function backendReply(text: string) {
     const history = messages.value.slice(-7, -1).map((m) => ({
       role: m.role === 'ai' ? 'assistant' : 'user', content: m.content
     }))
-    const resp = await fetch('/api/v1/enterprise/ai/chat', {
+    const resp = await fetch('/api/v1/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ message: text, history }),
+      body: JSON.stringify({ message: text, history, page: '/enterprise/ai', locale: locale.value, sessionId }),
       signal: ctrl.signal
     })
     if (!resp.ok || !resp.body) {
@@ -107,6 +153,7 @@ async function backendReply(text: string) {
     let buffer = ''
     let answer = ''
     let streamError = ''
+    let sawNav = false
     let liveMsg: Msg | null = null
 
     const consume = (line: string) => {
@@ -126,6 +173,15 @@ async function backendReply(text: string) {
           }
           answer += String(obj.delta)
           liveMsg.content = answer
+          void scrollBottom()
+        }
+        if (Array.isArray(obj.nav) && obj.nav.length) {
+          if (!liveMsg) {
+            messages.value.push({ role: 'ai', content: '' })
+            liveMsg = messages.value[messages.value.length - 1]
+          }
+          liveMsg.nav = obj.nav
+          sawNav = true
           void scrollBottom()
         }
         if (obj.done && typeof obj.live === 'boolean') {
@@ -148,10 +204,10 @@ async function backendReply(text: string) {
     if (buffer.trim()) consume(buffer.trim())
 
     if (streamError) throw new Error(streamError)
-    if (!answer.trim()) throw new Error(t('AI 服务未返回有效回答', 'AI service returned no content'))
+    if (!answer.trim() && !sawNav) throw new Error(t('AI 服务未返回有效回答', 'AI service returned no content'))
   } catch (e: any) {
     const last = messages.value[messages.value.length - 1]
-    if (last?.role === 'ai' && !last.content) messages.value.pop()
+    if (last?.role === 'ai' && !last.content && !last.nav?.length) messages.value.pop()
     const message = e?.name === 'AbortError' ? t('AI 服务请求超时，请稍后重试', 'AI service timeout, please try again') : (e?.message || t('AI 服务请求失败，请稍后重试', 'AI service failed, please try again'))
     chatError.value = message
     throw e
@@ -159,6 +215,21 @@ async function backendReply(text: string) {
     clearTimeout(timer)
   }
 }
+
+onMounted(async () => {
+  try {
+    const rows = await fetchAssistantHistory(sessionId)
+    if (rows.length && !messages.value.length) {
+      messages.value = rows.map((r) => ({
+        role: r.role === 'assistant' ? 'ai' as const : 'user' as const,
+        content: r.content
+      }))
+      await scrollBottom()
+    }
+  } catch {
+    /* 历史加载失败不阻断新对话 */
+  }
+})
 
 async function ask(q: string) {
   draft.value = q
@@ -235,6 +306,17 @@ async function send() {
     .bubble { background: linear-gradient(120deg, #00b581, #00c9a7); color: #fff; border-radius: 14px 4px 14px 14px; } }
   &.ai .bubble { background: #f2f6fa; color: var(--qn-text); border-radius: 4px 14px 14px 14px; } }
 .bot-avatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 2px rgba(0,181,129,.2); }
+.msg-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+.ai-navs { display: flex; flex-direction: column; gap: 6px; }
+.ai-nav {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 11px; border-radius: 9px; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; text-align: left;
+  color: #006b52; background: #ecfbf4; border: 1px solid #b9ead7;
+  transition: all .18s;
+  &:hover { background: #ddf7ec; border-color: #7fd6b8; transform: translateX(2px); }
+  .ai-nav-arrow { color: #00a67a; }
+}
 .bubble { padding: 11px 15px; font-size: 13.5px; line-height: 1.75; white-space: pre-wrap; }
 .welcome-text { background: #f2f6fa; padding: 11px 15px; border-radius: 4px 14px 14px 14px; font-size: 13.5px; color: var(--qn-text); line-height: 1.8; }
 .typing { display: inline-flex; gap: 4px; padding: 14px 16px;
