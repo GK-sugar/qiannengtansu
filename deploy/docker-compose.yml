@@ -26,8 +26,6 @@ services:
       - --local-infile=0
     volumes:
       - mysql-data:/var/lib/mysql
-      - ../sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ../sql/base-data.sql:/docker-entrypoint-initdb.d/02-base-data.sql:ro
     ports:
       - "127.0.0.1:3306:3306"
     healthcheck:

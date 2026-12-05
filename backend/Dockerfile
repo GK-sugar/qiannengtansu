@@ -10,7 +10,6 @@ COPY backend/pom.xml ./backend/pom.xml
 RUN mvn -q -B -f backend/pom.xml dependency:go-offline || true
 RUN printf '<toolchains><toolchain><type>jdk</type><provides><version>17</version><vendor>eclipse-temurin</vendor></provides><configuration><jdkHome>%s</jdkHome></configuration></toolchain></toolchains>\n' "$JAVA_HOME" > /root/.m2/toolchains.xml
 COPY backend/src ./backend/src
-COPY sql ./sql
 RUN mvn -q -B -f backend/pom.xml -DskipTests package
 
 FROM eclipse-temurin:17-jre
