@@ -1,4 +1,4 @@
--- V27：终审签发护照持久化回填
+-- V28：终审签发护照持久化回填
 -- 背景：
 --   1) PassportService.issue() 历史上只把护照放在内存中，未写 carbon_passport；
 --   2) 哈希链区块 biz_id 固定为 1000000041，公开验真按 carbon_passport.id 查链必然失败。
