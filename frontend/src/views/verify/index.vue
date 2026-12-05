@@ -35,7 +35,7 @@
                   <div class="pp-row"><label>{{ t('持证企业', 'Holder Enterprise') }}</label><b>{{ company || '—' }}</b></div>
                   <div class="pp-row"><label>{{ t('产品', 'Product') }}</label><b>{{ product || '—' }}</b></div>
                   <div class="pp-row"><label>{{ t('核算期', 'Accounting Period') }}</label><b>{{ period || '—' }}</b></div>
-                  <div class="pp-row"><label>{{ t('碳足迹', 'Carbon Footprint') }}</label><b class="pp-carbon">{{ carbon || '—' }}</b></div>
+                  <div class="pp-row"><label>{{ t('碳足迹', 'Carbon Footprint') }}</label><b class="pp-carbon">{{ carbon || '—' }}<small v-if="carbon"> kgCO₂e/{{ t('单位', 'unit') }}</small></b></div>
                   <div class="pp-row"><label>{{ t('有效期', 'Valid Period') }}</label><b>{{ validPeriod }}</b></div>
                   <div class="pp-row"><label>{{ t('核查标准', 'Verification Standard') }}</label><b>{{ standard || '—' }}</b></div>
                 </div>
@@ -82,7 +82,7 @@
             <div v-else class="card-empty">{{ t('后端未返回分范围核算明细', 'Backend did not return scope details') }}</div>
             <div class="total-row">
               <span>{{ t('产品碳足迹合计', 'Total Product Carbon Footprint') }}</span>
-              <b>{{ total || '—' }}</b>
+              <b>{{ total || '—' }}<small v-if="total"> kgCO₂e</small><small v-if="totalT" class="total-t"> ≈ {{ totalT }} tCO₂e</small></b>
             </div>
           </div>
 
@@ -140,6 +140,10 @@ const product = computed(() => passport.value?.productName || passport.value?.pr
 const period = computed(() => passport.value?.period || '')
 const carbon = computed(() => passport.value?.intensity || '')
 const total = computed(() => passport.value?.totalCo2e || '')
+const totalT = computed(() => {
+  const n = Number(total.value)
+  return Number.isFinite(n) && n > 0 ? (n / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 }) : ''
+})
 const standard = computed(() => passport.value?.standard || '')
 const signer = computed(() => passport.value?.signer || passport.value?.signerName || '')
 const validPeriod = computed(() => {
@@ -289,4 +293,6 @@ watch(() => route.params.token, loadVerify)
   .vp-card { padding: 16px; }
   .vp-stamp { flex-direction: column; align-items: flex-start; }
 }
+.total-row b small { font-size: 11px; font-weight: 500; color: #64748b; margin-left: 4px; }
+.total-row b .total-t { color: #009c6d; }
 </style>
