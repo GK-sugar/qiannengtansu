@@ -4,6 +4,7 @@
 --   2) 哈希链区块 biz_id 固定为 1000000041，公开验真按 carbon_passport.id 查链必然失败。
 -- 本迁移只回填「申请单可确定、且已有真实链块」的历史 APPROVED 记录，不伪造链上存证。
 -- 没有真实链块的记录只补护照行，公开验真会如实返回 DISCREPANCY，而不是 404。
+-- 单位：nat_final_issue 存 tCO2e，carbon_passport 存 kgCO2e，回填时必须 ×1000。
 
 -- 1) 补建缺失的 carbon_passport 行（仅当 passport_no 尚不存在）
 INSERT INTO carbon_passport (
@@ -17,8 +18,8 @@ SELECT
   COALESCE(n.org_id, a.org_id),
   n.product_name,
   'ISO 14067 / CBAM',
-  n.total_co2e,
-  n.intensity,
+  n.total_co2e * 1000,
+  n.intensity * 1000,
   DATE(COALESCE(n.issue_time, n.create_time)),
   DATE_ADD(DATE(COALESCE(n.issue_time, n.create_time)), INTERVAL 1 YEAR),
   n.verify_token,
