@@ -11,6 +11,7 @@ import com.qnct.util.IdGen;
 import com.qnct.util.Sha256Util;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -37,25 +38,35 @@ public class PassportService {
         this.salt = salt;
     }
 
-    public Map<String, Object> issue(Long orgId, String productName, String standard,
-                                     BigDecimal totalCo2e, BigDecimal intensity, String signer) {
+    /**
+     * 签发护照：先落库拿到真实主键，再以该主键作为哈希链 bizId 上链，
+     * 最后把链上 data_hash 回写为护照锚点。链写入失败时整单回滚，避免“有令牌、无存证”的护照。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> issue(Long orgId, Long applicationId, String productName, String standard,
+                                     BigDecimal totalCo2e, BigDecimal intensity, String signer, Long operatorId) {
+        if (applicationId == null) {
+            throw new BizException(400, "护照签发缺少关联申请单");
+        }
         String no = IdGen.passportNo();
-        String salt = "QNCT-PASSPORT-SALT-2026";
-        String token = Sha256Util.hex(no + ThreadLocalRandom.current().nextLong() + salt).substring(0, 48);
+        String tokenSalt = "QNCT-PASSPORT-SALT-2026";
+        String token = Sha256Util.hex(no + ThreadLocalRandom.current().nextLong() + tokenSalt).substring(0, 48);
+        LocalDateTime now = LocalDateTime.now();
         CarbonPassport p = new CarbonPassport();
         p.setPassportNo(no);
+        p.setApplicationId(applicationId);
         p.setOrgId(orgId);
         p.setProductName(productName);
         p.setStandard(standard);
         p.setTotalCo2e(totalCo2e);
         p.setIntensity(intensity);
-        p.setValidFrom(LocalDate.now());
-        p.setValidTo(LocalDate.now().plusYears(1));
+        p.setValidFrom(now.toLocalDate());
+        p.setValidTo(now.toLocalDate().plusYears(1));
         p.setVerifyToken(token);
         p.setSignerName(signer);
         p.setStatus("VALID");
-        p.setIssueTime(LocalDateTime.now());
-        p.setHashValue(Sha256Util.hex(no + totalCo2e + salt));
+        p.setIssueTime(now);
+        p.setCreateTime(now);
 
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("passportNo", no);
@@ -64,31 +75,38 @@ public class PassportService {
         snap.put("totalCo2e", totalCo2e);
         snap.put("intensity", intensity);
         snap.put("status", "VALID");
-        Long blockSeq = null;
-        String chainHash = p.getHashValue();
-        try {
-            var block = hashChain.append("PASSPORT", 1000000041L, no, snap, 3L);
-            if (block != null) {
-                blockSeq = block.getBlockSeq();
-                if (block.getDataHash() != null) {
-                    chainHash = block.getDataHash();
-                    // F10 锚点：hash_value 即链上区块 data_hash，公开验真按此对账
-                    p.setHashValue(block.getDataHash());
-                }
-            }
-        } catch (Exception ignored) {
-            // 链不可用时不影响发证，blockSeq 留空由调用方处理
-        }
+
+        // 先落库生成真实护照主键；公开验真按 carbon_passport.id 对账链块，bizId 不能再用固定值
+        passportMapper.insert(p);
+
+        var block = appendPassportBlock(p, no, snap, operatorId);
+        // F10 锚点：hash_value 即链上区块 data_hash，公开验真按此对账
+        p.setHashValue(block.getDataHash());
+        passportMapper.updateById(p);
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("passportNo", no);
         m.put("verifyToken", token);
         m.put("hashValue", p.getHashValue());
-        m.put("hashChainSeq", blockSeq);
-        m.put("chainHash", chainHash);
+        m.put("hashChainSeq", block.getBlockSeq());
+        m.put("chainHash", block.getDataHash());
         m.put("validFrom", p.getValidFrom());
         m.put("validTo", p.getValidTo());
         return m;
+    }
+
+    private SysHashChain appendPassportBlock(CarbonPassport p, String no,
+                                             Map<String, Object> snap, Long operatorId) {
+        SysHashChain block;
+        try {
+            block = hashChain.append("PASSPORT", p.getId(), no, snap, operatorId);
+        } catch (RuntimeException e) {
+            throw new BizException(500, "护照哈希链存证失败，签发已回滚：" + e.getMessage());
+        }
+        if (block == null || block.getDataHash() == null) {
+            throw new BizException(500, "护照哈希链存证失败，签发已回滚");
+        }
+        return block;
     }
 
     public Map<String, Object> verify(String token) {

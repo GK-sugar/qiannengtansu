@@ -5,10 +5,12 @@ import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.NatFinalIssue;
 import com.qnct.mapper.NatFinalIssueMapper;
+import com.qnct.security.SecurityUtils;
 import com.qnct.service.PassportService;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,10 +29,13 @@ public class NationalFinalIssueController {
 
     private final NatFinalIssueMapper finalIssueMapper;
     private final PassportService passportService;
+    private final JdbcTemplate jdbc;
 
-    public NationalFinalIssueController(NatFinalIssueMapper finalIssueMapper, PassportService passportService) {
+    public NationalFinalIssueController(NatFinalIssueMapper finalIssueMapper, PassportService passportService,
+                                        JdbcTemplate jdbc) {
         this.finalIssueMapper = finalIssueMapper;
         this.passportService = passportService;
+        this.jdbc = jdbc;
     }
 
     /** 待终审清单：仅返回 nat_final_issue 中真实待终审记录。 */
@@ -53,6 +58,7 @@ public class NationalFinalIssueController {
 
     /** 终审决定：approval=true 签发护照（F10+F11），false 驳回退回 */
     @PostMapping("/decide")
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> decide(@RequestBody Map<String, String> body) {
         String no = body.getOrDefault("applicationNo", "").trim();
         if (no.isEmpty()) {
@@ -62,22 +68,23 @@ public class NationalFinalIssueController {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("applicationNo", no);
 
-        NatFinalIssue rec = new NatFinalIssue();
-        rec.setApplicationNo(no);
-        rec.setEntName(body.getOrDefault("entName", "贵州黔能矿业有限责任公司"));
-        rec.setOrgId(parseLong(body.getOrDefault("orgId", "1001"), 1001L));
-        rec.setPeriod(body.getOrDefault("period", "2026-Q3"));
-        rec.setProductName(body.getOrDefault("productName", "精煤（洗选产品）"));
-        rec.setAgencyConclusion("REJECTED".equals(body.getOrDefault("agencyConclusion", "")) ? "REJECTED" : "PASSED");
-        rec.setTotalCo2e(parseDecimal(body.getOrDefault("totalCo2e", "3842.75"), new BigDecimal("3842.75")));
-        rec.setIntensity(parseDecimal(body.getOrDefault("intensity", "0.1842"), new BigDecimal("0.1842")));
-        rec.setCreateTime(LocalDateTime.now());
-        rec.setUpdateTime(LocalDateTime.now());
+        NatFinalIssue rec = finalIssueMapper.selectOne(new QueryWrapper<NatFinalIssue>()
+                .eq("application_no", no).last("limit 1"));
+        if (rec == null) {
+            return Result.fail(404, "该申请不在国家级终审队列");
+        }
+        if ("APPROVED".equals(rec.getStatus())) {
+            return Result.fail(409, "该申请已终审签发，请勿重复操作");
+        }
+        if (!"PENDING".equals(rec.getStatus())) {
+            return Result.fail(409, "该申请当前状态不可终审：" + rec.getStatus());
+        }
 
         if (!approval) {
             rec.setStatus("REJECTED");
+            rec.setUpdateTime(LocalDateTime.now());
             try {
-                finalIssueMapper.insert(rec);
+                finalIssueMapper.updateById(rec);
             } catch (Exception e) {
                 throw new BizException(500, "驳回结果保存失败：" + e.getMessage());
             }
@@ -88,10 +95,19 @@ public class NationalFinalIssueController {
             return Result.ok(result);
         }
 
+        // 申请单必须存在，carbon_passport.application_id 为 NOT NULL，不能用占位值
+        Map<String, Object> application = requireApplication(no);
+        Long applicationId = asLong(application.get("id"));
+        Long orgId = rec.getOrgId() != null ? rec.getOrgId() : asLong(application.get("org_id"));
+        if (applicationId == null || orgId == null) {
+            return Result.fail(400, "申请单缺少企业或主键信息，无法签发");
+        }
+
         // 终审通过：签发防伪护照 → 写入哈希链存证（F10）→ 生成防伪令牌（F11）
         Map<String, Object> issued = passportService.issue(
-                rec.getOrgId(), rec.getProductName(), "ISO 14067 / CBAM",
-                rec.getTotalCo2e(), rec.getIntensity(), "国家应对气候变化战略中心 · 周司长");
+                orgId, applicationId, rec.getProductName(), "ISO 14067 / CBAM",
+                rec.getTotalCo2e(), rec.getIntensity(), "国家应对气候变化战略中心 · 周司长",
+                SecurityUtils.userId());
 
         rec.setStatus("APPROVED");
         rec.setPassportNo((String) issued.get("passportNo"));
@@ -101,8 +117,12 @@ public class NationalFinalIssueController {
         rec.setHashChainSeq(seq instanceof Number n ? n.longValue() : null);
         rec.setSignerName("国家应对气候变化战略中心 · 周司长");
         rec.setIssueTime(LocalDateTime.now());
+        rec.setUpdateTime(LocalDateTime.now());
         try {
-            finalIssueMapper.insert(rec);
+            finalIssueMapper.updateById(rec);
+            jdbc.update("UPDATE passport_application SET status='ISSUED', issued_time=?, update_time=NOW() "
+                            + "WHERE application_no=? AND deleted=0",
+                    rec.getIssueTime(), no);
         } catch (Exception e) {
             throw new BizException(500, "发证记录保存失败：" + e.getMessage());
         }
@@ -158,19 +178,18 @@ public class NationalFinalIssueController {
         return m;
     }
 
-    private long parseLong(String s, long def) {
-        try {
-            return Long.parseLong(s);
-        } catch (Exception e) {
-            return def;
+    /** 按申请单号取申请主键与企业，用于 carbon_passport.application_id / org_id 必填字段。 */
+    private Map<String, Object> requireApplication(String applicationNo) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, org_id FROM passport_application WHERE application_no = ? AND deleted = 0 LIMIT 1",
+                applicationNo);
+        if (rows.isEmpty()) {
+            throw new BizException(400, "申请单不存在，无法终审签发");
         }
+        return rows.get(0);
     }
 
-    private BigDecimal parseDecimal(String s, BigDecimal def) {
-        try {
-            return new BigDecimal(s);
-        } catch (Exception e) {
-            return def;
-        }
+    private Long asLong(Object value) {
+        return value instanceof Number n ? n.longValue() : null;
     }
 }
