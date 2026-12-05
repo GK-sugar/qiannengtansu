@@ -1,6 +1,7 @@
 package com.qnct.config;
 
 import com.qnct.common.RateLimitExceededException;
+import com.qnct.security.ClientIpUtils;
 import com.qnct.security.LoginUser;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
@@ -132,20 +133,9 @@ public class RateLimitAspect {
         return uri == null || uri.isBlank() ? "default" : uri;
     }
 
-    /** 从代理转发头链中解析真实 IP，多值时取首个；最后回落到 {@code getRemoteAddr}。 */
+    /** 客户端 IP：仅受控代理（本机/内网）的转发头可信，否则用 TCP 对端地址，防 XFF 伪造绕过限流。 */
     private String resolveIp(HttpServletRequest request) {
-        String[] headers = {"X-Forwarded-For", "X-Real-IP", "X-Forwarded"};
-        for (String h : headers) {
-            String v = request.getHeader(h);
-            if (v != null && !v.isBlank()) {
-                String first = v.split(",")[0].trim();
-                if (!first.isBlank()) {
-                    return first;
-                }
-            }
-        }
-        String remote = request.getRemoteAddr();
-        return remote == null ? "unknown" : remote;
+        return ClientIpUtils.resolve(request);
     }
 
     /**

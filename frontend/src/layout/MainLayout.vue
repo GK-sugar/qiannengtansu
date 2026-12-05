@@ -140,7 +140,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const asideCollapsed = ref(false)
+const asideCollapsed = ref(typeof window !== 'undefined' && window.innerWidth <= 768)
 const user = computed(() => auth.user)
 const roleLabel = computed(() => {
   locale.value // 依赖 locale 触发重新计算
@@ -523,14 +523,28 @@ onBeforeUnmount(() => {
   .crumb-label { display: none; }
 }
 @media (max-width: 768px) {
-  .qn-aside { position: fixed; transform: translateX(-100%); &.collapsed { transform: none; width: 68px; } }
+  /* 窄屏：侧栏收起为抽屉（默认隐藏，点折叠按钮滑出），内容占满屏宽并允许内部横向滚动 */
+  .qn-layout { overflow-x: hidden; }
+  .qn-aside {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: 1200;
+    width: 232px;
+    height: 100vh;
+    transform: translateX(0);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    &.collapsed { transform: translateX(-100%); width: 232px; }
+  }
+  .qn-main { width: 100%; }
+  .qn-content { padding: 14px 12px 26px; overflow-x: auto; }
 }
 @media (max-width: 700px) {
   .env-pill { display: none; }
   .qn-content { padding: 16px 14px 26px; }
 }
 @media (max-width: 560px) {
-  .header-clock .hc-label { display: none; }
+  .header-clock { display: none; }
   .header-right { gap: 8px; }
   :deep(.fh-trigger.el-button) { height: 30px; padding: 0 8px; font-size: 12px; }
   .crumb-label { display: none; }

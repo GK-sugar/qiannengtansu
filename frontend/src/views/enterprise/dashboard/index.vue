@@ -80,7 +80,7 @@ import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface ActivityRow {
   id?: number
@@ -301,6 +301,9 @@ watch([trendData, pieData], async () => {
 }, { deep: true })
 
 const resize = () => { trendChart?.resize(); pieChart?.resize() }
+// 语言切换后重绘已渲染图表
+watch(locale, () => { renderCharts() })
+
 onMounted(() => {
   window.addEventListener('resize', resize)
   void loadDashboard()

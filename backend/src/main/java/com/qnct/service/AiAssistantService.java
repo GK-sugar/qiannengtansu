@@ -454,7 +454,9 @@ public class AiAssistantService {
             }
         }
         String f = formulaOf(q);
-        if (f != null) return f + dataTail(db, en);
+        if (f != null && !en) {
+            return f + dataTail(db, false);
+        }
         if (containsAny(q, "项目", "平台", "介绍", "是什么", "做什么", "about", "project", "platform")) {
             return en
                     ? "Qian-Neng Carbon Trace is Guizhou's energy carbon-footprint traceability and trusted-evidence platform. It covers enterprise data entry → lab OCR → accounting & reports → provincial review → on-site inspection → international verification → national final approval & passport issuance → public verification, plus CBAM, Scope 3, green finance, ESG and macro supervision. Five portals serve enterprises, the provincial regulator, verifiers, national approvers and super admins. Ask \u201cWhat can you do?\u201d or ask me to open a page." + dataTail(db, true)
@@ -511,7 +513,11 @@ public class AiAssistantService {
     }
 
     private String dataTail(String db, boolean en) {
-        return db == null || db.isBlank() ? "" : (en ? "\n\n[Live database] " : "\n\n【数据库实况】") + db;
+        // 数据库实况快照由中文业务字段拼成，英文模式不再拼接，避免中英混排
+        if (en) {
+            return "";
+        }
+        return db == null || db.isBlank() ? "" : "\n\n【数据库实况】" + db;
     }
 
     private String pickTitle(PageInfo page, boolean en) {

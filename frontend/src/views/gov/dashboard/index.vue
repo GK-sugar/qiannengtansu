@@ -98,7 +98,7 @@ import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface ScreenSummary {
   enterprises: number
@@ -253,6 +253,8 @@ watch(distData, async () => {
   else { bar?.dispose(); bar = null }
 })
 const resize = () => { bar?.resize(); zoom?.resize() }
+watch(locale, () => { renderBar(); renderZoom() })
+
 onMounted(async () => {
   window.addEventListener('resize', resize)
   await loadDashboard()

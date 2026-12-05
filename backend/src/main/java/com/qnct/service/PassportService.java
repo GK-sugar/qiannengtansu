@@ -7,10 +7,12 @@ import com.qnct.entity.SysHashChain;
 import com.qnct.entity.SysOrg;
 import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.mapper.SysOrgMapper;
+import com.qnct.security.SecurityUtils;
 import com.qnct.util.IdGen;
 import com.qnct.util.Sha256Util;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -37,13 +39,18 @@ public class PassportService {
         this.salt = salt;
     }
 
-    public Map<String, Object> issue(Long orgId, String productName, String standard,
+    @Transactional
+    public Map<String, Object> issue(Long orgId, Long applicationId, String productName, String standard,
                                      BigDecimal totalCo2e, BigDecimal intensity, String signer) {
+        if (applicationId == null) {
+            throw new BizException(400, "签发缺少关联申请单 applicationId");
+        }
         String no = IdGen.passportNo();
         String salt = "QNCT-PASSPORT-SALT-2026";
         String token = Sha256Util.hex(no + ThreadLocalRandom.current().nextLong() + salt).substring(0, 48);
         CarbonPassport p = new CarbonPassport();
         p.setPassportNo(no);
+        p.setApplicationId(applicationId);
         p.setOrgId(orgId);
         p.setProductName(productName);
         p.setStandard(standard);
@@ -56,6 +63,8 @@ public class PassportService {
         p.setStatus("VALID");
         p.setIssueTime(LocalDateTime.now());
         p.setHashValue(Sha256Util.hex(no + totalCo2e + salt));
+        // 先落库拿到自增 id，哈希链 bizId 用它，公开验真才能按护照查到链块
+        passportMapper.insert(p);
 
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("passportNo", no);
@@ -64,23 +73,21 @@ public class PassportService {
         snap.put("totalCo2e", totalCo2e);
         snap.put("intensity", intensity);
         snap.put("status", "VALID");
-        Long blockSeq = null;
-        String chainHash = p.getHashValue();
-        try {
-            var block = hashChain.append("PASSPORT", 1000000041L, no, snap, 3L);
-            if (block != null) {
-                blockSeq = block.getBlockSeq();
-                if (block.getDataHash() != null) {
-                    chainHash = block.getDataHash();
-                    // F10 锚点：hash_value 即链上区块 data_hash，公开验真按此对账
-                    p.setHashValue(block.getDataHash());
-                }
-            }
-        } catch (Exception ignored) {
-            // 链不可用时不影响发证，blockSeq 留空由调用方处理
+        Long blockSeq;
+        String chainHash;
+        var block = hashChain.append("PASSPORT", p.getId(), no, snap, SecurityUtils.userId());
+        if (block == null || block.getDataHash() == null) {
+            // 与发证同事务：上链失败必须整体回滚，不允许产生无法验真的护照
+            throw new BizException(500, "护照哈希链存证失败，请稍后重试");
         }
+        blockSeq = block.getBlockSeq();
+        chainHash = block.getDataHash();
+        // F10 锚点：hash_value 即链上区块 data_hash，公开验真按此对账
+        p.setHashValue(chainHash);
+        passportMapper.updateById(p);
 
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("passportId", p.getId());
         m.put("passportNo", no);
         m.put("verifyToken", token);
         m.put("hashValue", p.getHashValue());

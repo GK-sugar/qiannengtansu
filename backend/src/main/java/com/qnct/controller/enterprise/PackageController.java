@@ -178,12 +178,18 @@ public class PackageController {
         return sb.toString();
     }
 
-    private static String escCsv(Object v) {
+    static String escCsv(Object v) {
         if (v == null) {
             return "";
         }
         String s = String.valueOf(v);
-        return s.contains(",") || s.contains("\"") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
+        // 防 CSV 公式注入：= + - @ 或制表/回车开头的单元格前置单引号（OWASP CSV Injection）
+        if (!s.isEmpty() && (s.charAt(0) == '=' || s.charAt(0) == '+' || s.charAt(0) == '-'
+                || s.charAt(0) == '@' || s.charAt(0) == '\t' || s.charAt(0) == '\r')) {
+            s = "'" + s;
+        }
+        boolean needQuote = s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r");
+        return needQuote ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
     }
 
     private static String nvl(String s) {

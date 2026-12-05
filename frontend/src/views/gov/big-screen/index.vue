@@ -133,7 +133,7 @@ import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface ScreenSummary {
   enterprises?: number | string
@@ -450,6 +450,8 @@ function tickClock() {
   timeText.value = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 const resize = () => { mapChart?.resize(); pieChart?.resize(); spotChart?.resize() }
+
+watch(locale, () => { void renderMap(); renderPie() })
 
 onMounted(async () => {
   tickClock()
