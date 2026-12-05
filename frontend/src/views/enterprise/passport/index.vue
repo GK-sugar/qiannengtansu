@@ -17,7 +17,7 @@
             <div class="ic-row"><label>{{ t('护照编号', 'Passport No.') }}</label><b class="mono">{{ issued.no }}</b></div>
             <div class="ic-row"><label>{{ t('产品', 'Product') }}</label><b>{{ issued.product }}</b></div>
             <div class="ic-row"><label>{{ t('核算期', 'Period') }}</label><b>{{ issued.period || '—' }}</b></div>
-            <div class="ic-row"><label>{{ t('碳足迹', 'Carbon Footprint') }}</label><b class="carbon">{{ issued.carbon || '—' }}</b></div>
+            <div class="ic-row"><label>{{ t('碳足迹', 'Carbon Footprint') }}</label><b class="carbon">{{ issued.carbon || '—' }}<small v-if="issued.carbon"> kgCO₂e/{{ t('单位', 'unit') }}</small></b></div>
             <div class="ic-row"><label>{{ t('签发日期', 'Issued') }}</label><b>{{ issued.time || '—' }}</b></div>
             <el-button v-if="issued.token" class="ic-btn" @click="goVerify(issued)">{{ t('打开公开验真页', 'Open Public Verify Page') }}</el-button>
           </div>
@@ -115,7 +115,16 @@
 
     <el-dialog v-model="applyVisible" :title="t('发起护照申请', 'New Passport Application')" width="560px">
       <el-form label-width="110px">
-        <el-form-item :label="t('产品名称', 'Product Name')"><el-input v-model="newApp.product" :placeholder="t('请输入申请护照的产品名称', 'Enter product name')" /></el-form-item>
+        <el-form-item :label="t('产品名称', 'Product Name')">
+          <el-select v-model="newApp.product" filterable style="width: 100%" :placeholder="t('请选择企业已有产品', 'Select an enterprise product')">
+            <el-option
+              v-for="p in products"
+              :key="p.id"
+              :label="p.function_unit ? `${p.product_name} · ${p.function_unit}` : p.product_name"
+              :value="p.product_name"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="t('适用标准', 'Standard')">
           <el-select v-model="newApp.standard" style="width: 100%">
             <el-option label="ISO 14067" value="ISO 14067" />
@@ -185,6 +194,7 @@ interface AppRow {
 
 const router = useRouter()
 const apps = ref<AppRow[]>([])
+const products = ref<Array<{ id: number; product_name: string; function_unit?: string }>>([])
 const loading = ref(false)
 const loadError = ref('')
 const applyVisible = ref(false)
@@ -246,6 +256,15 @@ async function loadApps() {
     loadError.value = t('护照申请加载失败：', 'Failed to load passport apps: ') + (e?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
+  }
+}
+
+async function loadProducts() {
+  try {
+    const res: any = await request.get('/v1/enterprise/passport/products')
+    products.value = Array.isArray(res?.data) ? res.data : []
+  } catch {
+    products.value = []
   }
 }
 
@@ -319,7 +338,7 @@ function onDetail(row: AppRow) {
 
 onMounted(async () => {
   publicBase.value = await publicOrigin()
-  await loadApps()
+  await Promise.all([loadApps(), loadProducts()])
 })
 </script>
 

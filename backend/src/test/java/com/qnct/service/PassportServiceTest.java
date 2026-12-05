@@ -7,16 +7,26 @@ import com.qnct.entity.SysOrg;
 import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.mapper.SysOrgMapper;
 import com.qnct.util.Sha256Util;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PassportServiceTest {
@@ -95,6 +105,104 @@ class PassportServiceTest {
         assertEquals("VALID", result.get("passportStatus"));
         assertEquals("DISCREPANCY", result.get("chainStatus"));
         assertEquals("FAILED", result.get("status"));
+    }
+
+    @Test
+    void issuePersistsPassportAndUsesRealIdAsChainBizId() {
+        when(passportMapper.insert(any(CarbonPassport.class))).thenAnswer(invocation -> {
+            CarbonPassport p = invocation.getArgument(0);
+            p.setId(9001L);
+            return 1;
+        });
+        SysHashChain block = new SysHashChain();
+        block.setBlockSeq(501L);
+        block.setDataHash("chain-hash");
+        when(hashChain.append(eq("PASSPORT"), eq(9001L), anyString(), anyMap(), eq(7L)))
+                .thenReturn(block);
+
+        Map<String, Object> result = service.issue(1001L, 5641L, "精煤", "ISO 14067",
+                new BigDecimal("3842.75"), new BigDecimal("0.1842"), "周司长", 7L);
+
+        ArgumentCaptor<CarbonPassport> insertCaptor = ArgumentCaptor.forClass(CarbonPassport.class);
+        verify(passportMapper).insert(insertCaptor.capture());
+        CarbonPassport inserted = insertCaptor.getValue();
+        assertEquals(5641L, inserted.getApplicationId());
+        assertEquals(1001L, inserted.getOrgId());
+        assertEquals(result.get("passportNo"), inserted.getPassportNo());
+        assertNotNull(inserted.getVerifyToken());
+        assertNotNull(inserted.getIssueTime());
+        assertNotNull(inserted.getCreateTime());
+        assertEquals("VALID", inserted.getStatus());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(hashChain).append(eq("PASSPORT"), eq(9001L), eq((String) result.get("passportNo")),
+                payloadCaptor.capture(), eq(7L));
+        assertEquals("VALID", payloadCaptor.getValue().get("status"));
+
+        ArgumentCaptor<CarbonPassport> updateCaptor = ArgumentCaptor.forClass(CarbonPassport.class);
+        verify(passportMapper).updateById(updateCaptor.capture());
+        assertEquals("chain-hash", updateCaptor.getValue().getHashValue());
+        assertEquals("chain-hash", result.get("hashValue"));
+        assertEquals(501L, result.get("hashChainSeq"));
+    }
+
+    @Test
+    void issueFailsAndSkipsAnchorWhenChainWriteFails() {
+        when(passportMapper.insert(any(CarbonPassport.class))).thenAnswer(invocation -> {
+            CarbonPassport p = invocation.getArgument(0);
+            p.setId(9002L);
+            return 1;
+        });
+        when(hashChain.append(eq("PASSPORT"), eq(9002L), anyString(), anyMap(), eq(7L)))
+                .thenThrow(new IllegalStateException("chain down"));
+
+        assertThrows(BizException.class, () -> service.issue(1001L, 5641L, "精煤", "ISO 14067",
+                new BigDecimal("3842.75"), new BigDecimal("0.1842"), "周司长", 7L));
+
+        verify(passportMapper, never()).updateById(any(CarbonPassport.class));
+    }
+
+    @Test
+    void issuedPassportCanBeVerifiedByReturnedToken() throws Exception {
+        when(passportMapper.insert(any(CarbonPassport.class))).thenAnswer(invocation -> {
+            CarbonPassport p = invocation.getArgument(0);
+            p.setId(9003L);
+            return 1;
+        });
+        ObjectMapper objectMapper = new ObjectMapper();
+        java.util.concurrent.atomic.AtomicReference<SysHashChain> blockRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        when(hashChain.append(eq("PASSPORT"), eq(9003L), anyString(), anyMap(), eq(7L)))
+                .thenAnswer(invocation -> {
+                    Map<String, Object> payload = invocation.getArgument(3);
+                    String json = objectMapper.writeValueAsString(new TreeMap<>(payload));
+                    SysHashChain block = new SysHashChain();
+                    block.setBlockSeq(503L);
+                    block.setPrevHash("0".repeat(64));
+                    block.setPayloadJson(json);
+                    block.setDataHash(Sha256Util.hex(SALT + block.getPrevHash()
+                            + Sha256Util.hex(json + SALT)));
+                    blockRef.set(block);
+                    return block;
+                });
+
+        Map<String, Object> issued = service.issue(1001L, 5641L, "精煤", "ISO 14067",
+                new BigDecimal("3842.75"), new BigDecimal("0.1842"), "周司长", 7L);
+
+        ArgumentCaptor<CarbonPassport> updateCaptor = ArgumentCaptor.forClass(CarbonPassport.class);
+        verify(passportMapper).updateById(updateCaptor.capture());
+        CarbonPassport saved = updateCaptor.getValue();
+
+        when(passportMapper.selectOne(any())).thenReturn(saved);
+        when(orgMapper.selectById(1001L)).thenReturn(org());
+        when(hashChain.listByBiz("PASSPORT", 9003L)).thenReturn(List.of(blockRef.get()));
+
+        Map<String, Object> verified = service.verify((String) issued.get("verifyToken"));
+
+        assertEquals("VERIFIED", verified.get("status"));
+        assertEquals("VERIFIED", verified.get("chainStatus"));
+        assertEquals("VALID", verified.get("passportStatus"));
     }
 
     private CarbonPassport passport(String status, LocalDate from, LocalDate to) {
