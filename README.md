@@ -246,6 +246,7 @@ cp deploy/.env.example backend/.env
 - 本机数据库配置集中在 `backend/.env`（已被 Git 忽略）；部署时可用进程环境变量覆盖。
 - 前端高德 JS Key 在 `frontend/.env.development` 的 `VITE_AMAP_JS_KEY`（浏览器公开 Key，可入库；建议在控制台配域名白名单）。
 - 所有填 Key 位置均带中文注释 `【此处需填入API Key】`，全局搜索即定位。
+- 仓库不再内置默认 MySQL 密码、`JWT_SECRET` 或 `HASH_SALT`；未配置 `backend/.env` / 环境变量时，后端启动会直接报占位符未解析，避免误用演示密钥。
 
 ### 3. 启动后端
 

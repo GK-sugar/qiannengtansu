@@ -73,12 +73,12 @@ app:
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5175,http://127.0.0.1:5175}
   jwt:
-    # 生产环境请通过 JWT_SECRET 配置随机长字符串（>=32 字符）
-    secret: ${JWT_SECRET:qnct-demo-secret-key-please-rotate-2026-11}
+    # 必须通过 JWT_SECRET 配置随机长字符串（>=32 字符），仓库不提供默认密钥
+    secret: ${JWT_SECRET}
     expire-minutes: ${JWT_EXPIRE_MINUTES:120}
   hash:
-    # F10 哈希链盐值：可通过 HASH_SALT 配置；更换后全链指纹重算（谨慎修改）
-    salt: ${HASH_SALT:QNCT-SITE-SALT-2026}
+    # F10 哈希链盐值：必须通过 HASH_SALT 配置；更换后全链指纹重算（谨慎修改）
+    salt: ${HASH_SALT}
   llm:
     # ========== 大模型 / 多模态视觉【此处需填入API Key】==========
     # 申请：阿里云百炼控制台 https://bailian.console.aliyun.com/
