@@ -40,7 +40,7 @@
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
-**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、JWT 登出吊销（单实例内存黑名单）、动态 RBAC（菜单 + 接口级，登录下发/前端过滤/后端 PermissionInterceptor/角色权限树）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 102 块全 OK + 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator 仅 health 公开/其余超管 + Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（后端测试、前端类型检查与 Vitest、构建均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流 + 机构隔离失败关闭、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、AI 全入口限流与入参上限、AI 会话历史入库与刷新恢复、旧 AI 页导航统一、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）、能效对标去占位并返回无数据状态、Scope 3 分摊计算、多式联运手工航点、煤质合规校验（字典可配）、证据链管理（上传/下载 + 机构隔离 + 归属校验）、省厅核查写接口市州隔离、数据包接收真实落库、跨国互认异常扫码国家级处置（待处理→核查中→已处置/已驳回）、EPD 核查 Tab。
+**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、JWT 登出吊销（单实例内存黑名单）、动态 RBAC（菜单 + 接口级，登录下发/前端过滤/后端 PermissionInterceptor/角色权限树）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 83 块全 OK（种子库；演示库随业务增长后更多）+ 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator 仅 health 公开/其余超管 + Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（后端测试、前端类型检查与 Vitest、构建均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流 + 机构隔离失败关闭、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、AI 全入口限流与入参上限、AI 会话历史入库与刷新恢复、旧 AI 页导航统一、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）、能效对标去占位并返回无数据状态、Scope 3 分摊计算、多式联运手工航点、煤质合规校验（字典可配）、证据链管理（上传/下载 + 机构隔离 + 归属校验）、省厅核查写接口市州隔离、数据包接收真实落库、跨国互认异常扫码国家级处置（待处理→核查中→已处置/已驳回）、EPD 核查 Tab。
 
 **v7 已落地的 8 项历史优化**：① CBAM 证书文件生成与下载；② 排放因子年度更新脚本（`sql/update_emission_factor_yearly.sql`）；③ 方法学库扩至 24 条；④ 合规日历扩至 10 条；⑤ 演示数据清理脚本（`sql/cleanup_demo_data.sql`，默认不执行）；⑥ 履约自动对账；⑦ ESG 三栏披露；⑧ AI 碳管家轻量 RAG。
 
@@ -205,7 +205,7 @@
 │   ├─ V19__audit_snapshot.sql               审计快照表 sys_audit_snapshot
 │   ├─ V20__register_active_unique.sql       注册活动申请 username / org_code 唯一键（生成列 + 唯一索引）
 │   ├─ V22__passport_chain_anchor.sql        已有链上区块的护照 hash_value 对齐链尾 data_hash（F10 锚点）
-│   ├─ V23__passport_chain_backfill.sql      为其余护照补写 PASSPORT 链上区块并统一锚点（启动验链 102 块全 OK）
+│   ├─ V23__passport_chain_backfill.sql      为其余护照补写 PASSPORT 链上区块并统一锚点（空库启动验链 83 块全 OK）
 │   ├─ V24__sys_file_sha256.sql              sys_file 增加 SHA-256 摘要（CBAM 证书四值锚点）
 │   ├─ V25__rbac_menu_api_permissions.sql    菜单 + 接口级权限与角色授权
 │   └─ V26__national_discrepancy_disposition.sql  跨国互认异常扫码处置字段
@@ -239,7 +239,7 @@ mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf
 
 ```bash
 # 后端真实密钥：复制模板为 backend/.env（已被 .gitignore 忽略，不要提交）
-cp deploy/.env.example backend/.env
+cp backend/.env.example backend/.env   # 本机模板；docker compose 用 deploy/.env.example
 # 按需回填 DASHSCOPE_API_KEY / AMAP_WEB_KEY / OSS_* 等
 ```
 
@@ -318,7 +318,7 @@ Flyway V1~V26 迁移内容（按实际文件名，后端首次启动自动执行
 | V19 | `V19__audit_snapshot.sql` | 审计快照表 `sys_audit_snapshot`（写请求字段级前后快照，配合 `app.audit.*`：AUDIT_ENABLED / AUDIT_MAX_BODY_BYTES / AUDIT_MAX_SNAPSHOT_BYTES） |
 | V20 | `V20__register_active_unique.sql` | `sys_register_apply` 活动申请唯一约束（生成列 `active_username` / `active_org_code` + 唯一键），防并发重复注册 |
 | V22 | `V22__passport_chain_anchor.sql` | 将「已有链上区块」的护照 `hash_value` 对齐为链尾区块真实 `data_hash`，修复公开验真恒为差异的历史占位值 |
-| V23 | `V23__passport_chain_backfill.sql` | 为其余无链上区块的演示护照按全局链尾顺序补写 PASSPORT 区块（h(i)=SHA256(salt‖h(i−1)‖SHA256(payload‖salt))），随后统一对齐锚点；48 张护照全部可验真，启动验链 102 块全 OK |
+| V23 | `V23__passport_chain_backfill.sql` | 为其余无链上区块的演示护照按全局链尾顺序补写 PASSPORT 区块（h(i)=SHA256(salt‖h(i−1)‖SHA256(payload‖salt))），随后统一对齐锚点；48 张护照全部可验真，空库启动验链 83 块全 OK |
 | V24 | `V24__sys_file_sha256.sql` | `sys_file` 增加 SHA-256 摘要，CBAM 证书文件、哈希链 payload 与公开验真 verify_hash 形成四值一致锚点 |
 | V25 | `V25__rbac_menu_api_permissions.sql` | 补齐菜单权限 + 46 条接口权限（api:*），按端/角色授权；登录下发权限、前端菜单过滤、后端 PermissionInterceptor 校验 |
 | V26 | `V26__national_discrepancy_disposition.sql` | `nat_mutual_scan` 增加处置状态/处置人/意见/时间，异常扫码支持待处理 → 核查中 → 已处置/已驳回 |
@@ -458,6 +458,7 @@ docker compose --env-file .env up -d --build
 ```
 
 - 访问 http://localhost/ （Nginx 托管 `frontend/dist` + `/api` 反代后端）。
+- **`deploy/.env` 与 `backend/.env` 不能互用**：前者给 Compose（`MYSQL_HOST=mysql`、`MYSQL_PORT=3306`、`SPRING_PROFILES_ACTIVE=prod`，且必须显式提供 `CORS_ORIGINS` / `REDIS_PASSWORD`），后者给本机 jar（`127.0.0.1` + `dev`）。直接拿 `backend/.env` 跑 `docker compose` 会在变量插值阶段失败。
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `443:443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。

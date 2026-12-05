@@ -89,7 +89,8 @@ public class StorageGateway {
             try {
                 client = new com.aliyun.oss.OSSClientBuilder().build(endpoint, ak, sk);
                 client.putObject(bucket, key, new java.io.ByteArrayInputStream(content));
-                return client.generatePresignedUrl(bucket, key, new java.util.Date(System.currentTimeMillis() + 86400000L)).toString();
+                // 存稳定对象定位符而不是 24h 预签名 URL，下载时再由后端 getObject 取字节
+                return "oss://" + bucket + "/" + key;
             } catch (Exception e) {
                 log.warn("OSS 上传失败，降级本地：{}", e.getMessage());
             } finally {
@@ -117,13 +118,10 @@ public class StorageGateway {
         return type;
     }
 
-    /** 读取已保存文件字节：/files/** 为本地映射路径，oss 模式走 getObject */
+    /** 读取已保存文件字节：/files/** 为本地映射路径，oss:// 与历史预签名 URL 走 getObject */
     public byte[] read(String savedPath) {
         if (savedPath == null || savedPath.isBlank()) {
             throw new com.qnct.common.BizException("文件路径为空");
-        }
-        if (savedPath.startsWith("http://") || savedPath.startsWith("https://")) {
-            throw new com.qnct.common.BizException("OSS 文件请使用签名地址直接下载");
         }
         try {
             if (savedPath.startsWith("/files/")) {
@@ -134,17 +132,35 @@ public class StorageGateway {
                 }
                 return Files.readAllBytes(target);
             }
-            if ("oss".equalsIgnoreCase(type)) {
-                com.aliyun.oss.OSS client = new com.aliyun.oss.OSSClientBuilder().build(endpoint, ak, sk);
-                try (var in = client.getObject(bucket, savedPath).getObjectContent()) {
-                    return in.readAllBytes();
-                } finally {
-                    client.shutdown();
+            if (savedPath.startsWith("oss://")) {
+                String rest = savedPath.substring("oss://".length());
+                int slash = rest.indexOf('/');
+                return readOssObject(slash > 0 ? rest.substring(slash + 1) : rest);
+            }
+            if (savedPath.startsWith("http://") || savedPath.startsWith("https://")) {
+                // 兼容历史数据：file_path 曾是 OSS 预签名 URL，从路径中提取 object key 后重新取对象
+                java.net.URI uri = java.net.URI.create(savedPath);
+                String key = uri.getPath() == null ? "" : uri.getPath().replaceFirst("^/", "");
+                if (key.isBlank()) {
+                    throw new com.qnct.common.BizException("无法解析 OSS 文件地址");
                 }
+                return readOssObject(key);
+            }
+            if ("oss".equalsIgnoreCase(type)) {
+                return readOssObject(savedPath);
             }
             return Files.readAllBytes(Paths.get(savedPath));
         } catch (IOException e) {
             throw new com.qnct.common.BizException("文件读取失败：" + e.getMessage());
+        }
+    }
+
+    private byte[] readOssObject(String key) throws IOException {
+        com.aliyun.oss.OSS client = new com.aliyun.oss.OSSClientBuilder().build(endpoint, ak, sk);
+        try (var in = client.getObject(bucket, key).getObjectContent()) {
+            return in.readAllBytes();
+        } finally {
+            client.shutdown();
         }
     }
 

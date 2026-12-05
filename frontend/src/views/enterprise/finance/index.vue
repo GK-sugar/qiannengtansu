@@ -79,12 +79,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { formulaHint } from '@/utils/formulas'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface FinanceProfile {
   score: number
@@ -214,6 +214,8 @@ function renderRadar() {
   })
 }
 const resize = () => radar?.resize()
+watch(locale, () => { renderRadar() })
+
 onMounted(async () => {
   await loadProfile()
   renderRadar()

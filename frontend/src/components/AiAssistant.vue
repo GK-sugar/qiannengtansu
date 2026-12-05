@@ -64,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Promotion } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
@@ -115,6 +115,8 @@ const sessionId = readSessionId()
 let historyLoaded = false
 async function loadHistory() {
   if (historyLoaded) return
+  // 登录页/公开页不调用受保护接口，避免控制台 401；登录后由 visible 侦听补加载
+  if (!auth.isLoggedIn || route.meta.public) return
   historyLoaded = true
   try {
     const rows = await fetchAssistantHistory(sessionId)
@@ -248,6 +250,7 @@ function go(nav: AssistantNav) {
 }
 
 onMounted(loadHistory)
+watch(visible, (v) => { if (v) void loadHistory() })
 
 onBeforeUnmount(() => {
   ctrl?.abort()

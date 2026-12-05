@@ -178,7 +178,7 @@ public class PackageController {
         return sb.toString();
     }
 
-    private static String escCsv(Object v) {
+    static String escCsv(Object v) {
         if (v == null) {
             return "";
         }

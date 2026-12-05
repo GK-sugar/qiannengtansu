@@ -7,10 +7,17 @@ import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.PassportService;
 import com.qnct.util.IdGen;
+import com.qnct.util.Sha256Util;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -94,8 +101,9 @@ public class PassportController {
         return Result.ok(out);
     }
 
-    /** 新建护照申请 —— 落库为 DRAFT 状态，后续由省厅初审启动状态机 */
+    /** 新建护照申请 —— 申请单与护照壳同事务落库（DRAFT），后续由省厅初审启动状态机 */
     @PostMapping("/apply")
+    @Transactional
     public Result<Map<String, Object>> apply(@RequestBody Map<String, String> body) {
         String product = body.getOrDefault("product", "");
         String standard = body.getOrDefault("standard", "ISO 14067");
@@ -103,21 +111,38 @@ public class PassportController {
             return Result.fail(400, "产品名称 product 必填");
         }
 
+        Long orgId = currentOrgId();
         String no = IdGen.passportNo();
+        KeyHolder kh = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(
+                    "INSERT INTO passport_application (application_no,org_id,apply_type,apply_desc,status,create_by,create_time,update_time,deleted) "
+                            + "VALUES (?,?, 'CARBON_FOOTPRINT', ?, 'DRAFT', ?, NOW(), NOW(), 0)",
+                    Statement.RETURN_GENERATED_KEYS);
+            ps.setString(1, no);
+            ps.setLong(2, orgId);
+            ps.setString(3, product);
+            ps.setLong(4, SecurityUtils.userId());
+            return ps;
+        }, kh);
+        Number key = kh.getKey();
+        if (key == null) {
+            throw new BizException(500, "护照申请保存失败，请稍后重试");
+        }
+
         CarbonPassport p = new CarbonPassport();
         p.setPassportNo(no);
-        p.setOrgId(currentOrgId());
+        p.setApplicationId(key.longValue());
+        p.setOrgId(orgId);
         p.setProductName(product);
         p.setStandard(standard);
         p.setStatus("DRAFT");
         p.setTotalCo2e(BigDecimal.ZERO);
         p.setIntensity(BigDecimal.ZERO);
-
-        try {
-            passportMapper.insert(p);
-        } catch (Exception e) {
-            throw new BizException(500, "护照申请保存失败，请稍后重试");
-        }
+        // 表结构要求非空：草稿阶段先发放验真令牌与占位签发时间，正式签发时由 PassportService 覆盖
+        p.setVerifyToken(Sha256Util.hex(no + System.nanoTime()).substring(0, 48));
+        p.setIssueTime(LocalDateTime.now());
+        passportMapper.insert(p);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("no", no);
@@ -126,8 +151,9 @@ public class PassportController {
         return Result.ok(out);
     }
 
-    /** 企业提交护照申请 → 触发省厅初审队列（状态 PENDING_GOV） */
+    /** 企业提交护照申请 → 触发省厅初审队列（状态 PENDING_GOV），申请单与护照状态同步推进 */
     @PostMapping("/submit/{passportNo}")
+    @Transactional
     public Result<Map<String, Object>> submit(@PathVariable String passportNo) {
         Long orgId = currentOrgId();
         CarbonPassport p = passportMapper.selectOne(
@@ -142,6 +168,10 @@ public class PassportController {
         }
         p.setStatus("PENDING_GOV");
         passportMapper.updateById(p);
+        jdbc.update("UPDATE passport_application pa JOIN carbon_passport p ON p.application_id=pa.id "
+                        + "SET pa.status='PENDING_GOV', pa.submit_time=NOW(), pa.update_time=NOW() "
+                        + "WHERE p.passport_no=? AND pa.deleted=0",
+                passportNo);
         return Result.ok(Map.of("no", passportNo, "status", "PENDING_GOV", "msg", "已提交省厅初审"));
     }
 }

@@ -9,9 +9,18 @@ const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) :
 const initial = (stored as Locale) || 'zh'
 export const locale = ref<Locale>(initial === 'en' ? 'en' : 'zh')
 
+/** 同步 <html lang>，供读屏与搜索引擎识别当前语言 */
+function applyLangTag(l: Locale) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = l === 'en' ? 'en' : 'zh-CN'
+  }
+}
+applyLangTag(locale.value)
+
 export function setLocale(l: Locale) {
   locale.value = l
   if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, l)
+  applyLangTag(l)
 }
 export function toggleLocale() {
   setLocale(locale.value === 'zh' ? 'en' : 'zh')

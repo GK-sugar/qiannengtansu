@@ -37,7 +37,7 @@
           <el-descriptions-item :label="t('覆盖年度', 'Period Year')">{{ result.periodYear || '—' }}</el-descriptions-item>
           <el-descriptions-item :label="t('产品', 'Product')">{{ result.productName || '—' }}</el-descriptions-item>
           <el-descriptions-item :label="t('CN 编码', 'CN Code')">{{ result.cnCode || '—' }}</el-descriptions-item>
-          <el-descriptions-item :label="t('可抵销量', 'Offset Volume')">{{ result.volumeCo2eT }} tCO₂e</el-descriptions-item>
+          <el-descriptions-item :label="t('可抵销量', 'Offset Volume')">{{ result.volumeCo2eT ?? '—' }} tCO₂e</el-descriptions-item>
           <el-descriptions-item :label="t('签发时间', 'Issue Time')">{{ fmt(result.issueTime) }}</el-descriptions-item>
           <el-descriptions-item :label="t('存证区块', 'Block Seq')">{{ result.blockSeq == null ? '—' : '#' + result.blockSeq }}</el-descriptions-item>
           <el-descriptions-item :label="t('验真哈希', 'Verify Hash')"><span class="mono">{{ result.verifyHash || '—' }}</span></el-descriptions-item>
@@ -126,7 +126,7 @@ onMounted(() => {
 .vc-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px;
   .vc-logo { width: 44px; height: 44px; }
   .vc-brand { font-size: 19px; font-weight: 800; color: #0f2744; }
-  .vc-brand-sub { font-size: 10.5px; letter-spacing: 2.4px; color: #7b8aa3; margin-top: 2px; } }
+  .vc-brand-sub { font-size: 10.5px; letter-spacing: 2.4px; color: #5a6a85; margin-top: 2px; } }
 .vc-desc { font-size: 12.5px; color: #5b6b82; line-height: 1.8; margin: 0 0 18px; b { color: #0b7a55; } }
 .vc-form { display: grid; grid-template-columns: 1fr 170px 110px; gap: 10px; align-items: center; }
 .code-input { :deep(input) { letter-spacing: 3px; font-weight: 700; } }

@@ -103,12 +103,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { Checked } from '@element-plus/icons-vue'
 import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface MacroData {
   years: string[]
@@ -275,6 +275,8 @@ async function loadRegional() {
 }
 
 const resize = () => { lineChart?.resize(); pieChart?.resize() }
+
+watch(locale, () => { renderLine(); renderPie() })
 
 onMounted(async () => {
   await nextTick()
