@@ -26,8 +26,10 @@ services:
       - --local-infile=0
     volumes:
       - mysql-data:/var/lib/mysql
-      - ../sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ../sql/base-data.sql:/docker-entrypoint-initdb.d/02-base-data.sql:ro
+      # 不再挂载 sql/baseline/*.sql 做 initdb：那三个文件只覆盖 Flyway V1~V3，
+      # 且 01-schema.sql 已内含 V24 的 sys_file.sha256 列，会让后端首次启动的
+      # Flyway 在 V24 报 Duplicate column 而启动失败；库内也不会有演示账号。
+      # 建库建表灌数据全部交给 backend 容器的 Flyway V1~V26（见 sql/README.md）。
     ports:
       - "127.0.0.1:3306:3306"
     healthcheck:

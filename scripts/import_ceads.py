@@ -6,7 +6,7 @@ import pandas as pd
 DL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.expanduser('~'), 'Downloads')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, 'data', 'ceads')
-SQL_DIR = os.path.join(ROOT, 'sql')
+SQL_DIR = os.path.join(ROOT, 'sql', 'ops')
 os.makedirs(OUT_DIR, exist_ok=True)
 os.makedirs(SQL_DIR, exist_ok=True)
 

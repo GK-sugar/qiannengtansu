@@ -32,7 +32,7 @@ spring:
     time-zone: Asia/Shanghai
     default-property-inclusion: non_null
   # Flyway 数据库迁移
-  # 已存在 qnct 库时首次启动用 baseline 标记 V3（V1~V3 已由手工 sql/ 脚本灌入），V4+ 走正常迁移
+  # 空库（含 docker-compose）从 V1 全量执行；baseline 仅对「历史上用手工 sql/baseline 脚本灌过 V1~V3」的旧库生效
   flyway:
     enabled: true
     baseline-on-migrate: true

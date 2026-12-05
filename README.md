@@ -42,7 +42,7 @@
 
 **代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、JWT 登出吊销（单实例内存黑名单）、动态 RBAC（菜单 + 接口级，登录下发/前端过滤/后端 PermissionInterceptor/角色权限树）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 102 块全 OK + 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator 仅 health 公开/其余超管 + Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（后端测试、前端类型检查与 Vitest、构建均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流 + 机构隔离失败关闭、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、AI 全入口限流与入参上限、AI 会话历史入库与刷新恢复、旧 AI 页导航统一、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）、能效对标去占位并返回无数据状态、Scope 3 分摊计算、多式联运手工航点、煤质合规校验（字典可配）、证据链管理（上传/下载 + 机构隔离 + 归属校验）、省厅核查写接口市州隔离、数据包接收真实落库、跨国互认异常扫码国家级处置（待处理→核查中→已处置/已驳回）、EPD 核查 Tab。
 
-**v7 已落地的 8 项历史优化**：① CBAM 证书文件生成与下载；② 排放因子年度更新脚本（`sql/update_emission_factor_yearly.sql`）；③ 方法学库扩至 24 条；④ 合规日历扩至 10 条；⑤ 演示数据清理脚本（`sql/cleanup_demo_data.sql`，默认不执行）；⑥ 履约自动对账；⑦ ESG 三栏披露；⑧ AI 碳管家轻量 RAG。
+**v7 已落地的 8 项历史优化**：① CBAM 证书文件生成与下载；② 排放因子年度更新脚本（`sql/ops/update_emission_factor_yearly.sql`）；③ 方法学库扩至 24 条；④ 合规日历扩至 10 条；⑤ 演示数据清理脚本（`sql/ops/cleanup_demo_data.sql`，默认不执行）；⑥ 履约自动对账；⑦ ESG 三栏披露；⑧ AI 碳管家轻量 RAG。
 
 **需要知道的边界（避免高估）**：
 
@@ -132,7 +132,7 @@
 | 后端框架 | Spring Boot | 3.3.5 | 单体应用，一个进程一个端口（8082） |
 | Web / 校验 / SSE | Spring MVC + Validation | 随 Boot | REST 接口、DTO 校验、AI 流式回答 |
 | ORM | MyBatis-Plus | 3.5.7 | 单表零 SQL + 分页插件，两周出活最快 |
-| 数据库 | MySQL（connector-j 随 Boot） | 8.0 | 库名 `qnct`，字符集 `utf8mb4`；演示数据由迁移 V3/V10/V14 写入，清理用 `sql/cleanup_demo_data.sql` |
+| 数据库 | MySQL（connector-j 随 Boot） | 8.0 | 库名 `qnct`，字符集 `utf8mb4`；演示数据由迁移 V3/V10/V14 写入，清理用 `sql/ops/cleanup_demo_data.sql` |
 | 缓存 / 分布式锁 | Redis（spring-data-redis） | 7（可选） | 生产启用哈希链写入分布式锁（SETNX），未启动自动回退 JVM 锁 |
 | 鉴权 | Spring Security + JWT（JJWT） | 0.12.6 | 无状态令牌 + URL 级角色隔离 |
 | 密码加密 | BCrypt | 随 Security | `sys_user` 密码哈希 |
@@ -185,8 +185,8 @@
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
 ├─ backend/src/main/resources/db/migration/   Flyway V1~V26 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
-│   ├─ V2__base_data.sql                     角色/字典/配置 + 5 端演示账号
-│   ├─ V3__demo_seed.sql                     演示业务记录（活动/护照/化验/供应链/物流）
+│   ├─ V2__base_data.sql                     角色/字典/配置/基础排放因子
+│   ├─ V3__demo_seed.sql                     5 端演示账号 + 演示业务记录（活动/护照/化验/供应链/物流）
 │   ├─ V4__fill_empty_tables.sql             补齐空表（物流运单/监管快照/权限树等）
 │   ├─ V5__ceads_emission_data.sql           CEADS 国家 1997-2022 年 + 31 省 + 分行业排放
 │   ├─ V6__standards_and_policy_library.sql  方法学库 + 政策库 + 合规日历
@@ -205,8 +205,15 @@
 │   ├─ V19__audit_snapshot.sql               审计快照表 sys_audit_snapshot
 │   ├─ V20__register_active_unique.sql       注册活动申请 username / org_code 唯一键（生成列 + 唯一索引）
 │   ├─ V22__passport_chain_anchor.sql        已有链上区块的护照 hash_value 对齐链尾 data_hash（F10 锚点）
-│   └─ V23__passport_chain_backfill.sql      为其余护照补写 PASSPORT 链上区块并统一锚点（启动验链 102 块全 OK）
-├─ sql/                             初始化 / 数据脚本（CEADS、因子年度更新、演示数据清理等）
+│   ├─ V23__passport_chain_backfill.sql      为其余护照补写 PASSPORT 链上区块并统一锚点（启动验链 102 块全 OK）
+│   ├─ V24__sys_file_sha256.sql              sys_file 增加 sha256 列 + 索引（CBAM 证书四值一致锚点）
+│   ├─ V25__rbac_menu_api_permissions.sql    RBAC 菜单/接口权限树扩至 110 权限 + 303 角色绑定
+│   └─ V26__national_discrepancy_disposition.sql  跨国互认异常国家级处置台账
+├─ sql/                             Flyway 之外的 SQL（详见 sql/README.md，全部经隔离库实跑校验）
+│   ├─ ops/                         手工 Runbook：因子年度换版、演示数据清理、CEADS 重载
+│   ├─ snapshot/                    整库复原快照（qnct_full_20261205.sql 为当前权威）
+│   ├─ baseline/                    旧版 V1~V3 手工基线（已停用，仅留档）
+│   └─ legacy/                      一次性历史脚本（已生效或被迁移取代，禁止再跑）
 ├─ README.md                        唯一文档入口（含文档汇总 / 需求状态 / 审计状态）
 ├─ deploy/                                   docker-compose.yml + nginx.conf + .env.example
 ├─ scripts/                         gen-assets.mjs / build-backend.ps1 / start-backend.ps1
@@ -223,16 +230,15 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 ### 1. 初始化数据库
 
 ```powershell
-# 创建生产库
+# 创建空库即可，建表与演示数据全部由后端 Flyway 迁移负责
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-
-# 可选：导入 CEADS 国家 + 31 省历史排放数据（用于国家级宏观预测驾驶舱）
-Get-Content -Raw -Encoding UTF8 sql\seed_ceads_emission_data.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct
 ```
 
 > **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V26 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 70 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
-> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V26 合并覆盖）。
+> 国家级宏观预测页所需的 CEADS 数据在 V5 内，**不需要**再手工导入 `sql/ops/seed_ceads_emission_data.sql`。
+>
+> `sql/baseline/` 三个脚本（旧 `schema.sql / base-data.sql / demo-seed.sql`）已由 Flyway V1~V3 完全覆盖，docker-compose 也停止挂载它们：旧 `01-schema.sql` 里预置了 V24 才新增的 `sys_file.sha256` 列，会让首次启动的 Flyway 在 V24 报 `Duplicate column name 'sha256'` 而启动失败，且它不含 V3 演示账号（`sys_user=0`，登录直接失败）。空库交给 Flyway 全量迁移才是可用路径。
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
 ```bash
@@ -281,12 +287,18 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 ## 数据库与 SQL 脚本
 
-| 文件 | 用途 | 说明 |
+| 文件 | 用途 | 实跑结论 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V26` | Flyway 迁移（**25 个脚本顺序执行**，V21 预留） | 首次初始化，自动创建 `flyway_schema_history` |
-| `sql/seed_ceads_emission_data.sql` | 国家 + 31 省年度 CO₂ 排放数据（1997-2022） | 来源中国碳核算数据库 CEADs（见下节） |
-| `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
-| `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
+| `backend/src/main/resources/db/migration/V1~V26` | Flyway 迁移（**25 个脚本顺序执行**，V21 预留） | 空库全量重放通过，69 张业务表；与线上逐表比对 50 张行数完全一致，其余差异均为运行期流水（审计/调用日志、上传文件、注册用户、AI 会话）。V23 含 `CREATE PROCEDURE ... BEGIN/END`，Flyway 可解析，用 mysql 客户端直跑需自行加 `DELIMITER` |
+| `sql/ops/update_emission_factor_yearly.sql` | 排放因子年度换版 Runbook | 可执行；暂存表为空时安全退出，不产生半发布状态 |
+| `sql/ops/cleanup_demo_data.sql` | 演示业务数据清理（47 张表） | 可执行；清空业务表、保留账号/字典/标准库/因子。**破坏性，须先备份** |
+| `sql/ops/seed_ceads_emission_data.sql` | CEADS 国家 + 31 省排放重载 | 与 `V5__ceads_emission_data.sql` 字节一致，自带 `CREATE IF NOT EXISTS + DELETE + INSERT`，可重复执行；正常初始化不需要跑 |
+| `sql/snapshot/qnct_full_20261205.sql` | **当前权威整库快照**（70 表 + `flyway_schema_history`） | 导入隔离库复原后，与线上 70/70 张表行数一致、无乱码 |
+| `sql/snapshot/qnct_demo_backup_20261202.sql` | 只读演示库 `qnct_demo` 备份（63 表） | 可导入；该库不含账号，仅供 `MYSQL_DB_DEMO` 镜像使用 |
+| `sql/baseline/01~03-*.sql` | 旧版手工初始化三件套 | 内容等价于 V1~V3，但 `01-schema.sql` 缺 11 张后续迁移建的表、预置了 V24 的列且不含演示账号 → **已停用**，docker-compose 不再挂载 |
+| `sql/legacy/patch_*.sql` | 历史一次性补数脚本 | 在完整迁移库上会主键冲突报错（已被 V4/V25 取代）→ 仅作留档，不要执行 |
+| `sql/legacy/full-snapshot.sql` | 过期整库快照（62 表） | 可导入但缺 11 张真表且权限/因子/活动数据停留在早期版本 → 由 `sql/snapshot/qnct_full_20261205.sql` 取代 |
+| `sql/legacy/hashchain_repair_20261202.sql` | 12-02 断链修复（65 条 UPDATE） | 目标值与线上 `block_seq 401~465` 已 65/65 一致、当前链 0 断点 → 历史留档，无需再跑 |
 
 Flyway V1~V26 迁移内容（按实际文件名，后端首次启动自动执行）：
 
@@ -541,7 +553,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 | 逸散 / F-gas | IPCC AR5 (2014) GWP100 | SF₆、HFC-134a、HFC-32、R410A、R404A |
 | 运输 | 交通运输部指南 + IPCC 2006 | 公路货运、铁路、水运、航空 |
 
-> 因子表按 `factor_code + version` 版本化，带 `factor_year / geo_scope / valid_from / status` 字段，旧版置 EXPIRED、新版 INSERT 即可回溯历史核算期；年度换版模板见 `sql/update_emission_factor_yearly.sql`。V18 扩充的燃料因子为 IPCC 缺省 EF × NCV 折算值（计算式见迁移注释），F-gas 为 AR5 GWP100；查不到权威公开值的区域电网/省级因子未添加。
+> 因子表按 `factor_code + version` 版本化，带 `factor_year / geo_scope / valid_from / status` 字段，旧版置 EXPIRED、新版 INSERT 即可回溯历史核算期；年度换版模板见 `sql/ops/update_emission_factor_yearly.sql`。V18 扩充的燃料因子为 IPCC 缺省 EF × NCV 折算值（计算式见迁移注释），F-gas 为 AR5 GWP100；查不到权威公开值的区域电网/省级因子未添加。
 
 ### 三、能效对标基准（`energy_benchmark` 表，9 条高耗能行业）
 
