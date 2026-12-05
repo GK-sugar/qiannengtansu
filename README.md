@@ -205,8 +205,11 @@
 │   ├─ V19__audit_snapshot.sql               审计快照表 sys_audit_snapshot
 │   ├─ V20__register_active_unique.sql       注册活动申请 username / org_code 唯一键（生成列 + 唯一索引）
 │   ├─ V22__passport_chain_anchor.sql        已有链上区块的护照 hash_value 对齐链尾 data_hash（F10 锚点）
-│   └─ V23__passport_chain_backfill.sql      为其余护照补写 PASSPORT 链上区块并统一锚点（启动验链 102 块全 OK）
-├─ sql/                             初始化 / 数据脚本（CEADS、因子年度更新、演示数据清理等）
+│   ├─ V23__passport_chain_backfill.sql      为其余护照补写 PASSPORT 链上区块并统一锚点（启动验链 102 块全 OK）
+│   ├─ V24__sys_file_sha256.sql              sys_file 增加 SHA-256 摘要（CBAM 证书四值锚点）
+│   ├─ V25__rbac_menu_api_permissions.sql    菜单 + 接口级权限与角色授权
+│   └─ V26__national_discrepancy_disposition.sql  跨国互认异常扫码处置字段
+├─ sql/                             运维脚本（演示数据清理、排放因子年度换版）
 ├─ README.md                        唯一文档入口（含文档汇总 / 需求状态 / 审计状态）
 ├─ deploy/                                   docker-compose.yml + nginx.conf + .env.example
 ├─ scripts/                         gen-assets.mjs / build-backend.ps1 / start-backend.ps1
@@ -223,16 +226,14 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 ### 1. 初始化数据库
 
 ```powershell
-# 创建生产库
+# 创建空库（不要在 MySQL 初始化目录预加载任何 sql/ 脚本）
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-
-# 可选：导入 CEADS 国家 + 31 省历史排放数据（用于国家级宏观预测驾驶舱）
-Get-Content -Raw -Encoding UTF8 sql\seed_ceads_emission_data.sql | mysql -uroot -p --default-character-set=utf8mb4 qnct
 ```
 
-> **Flyway 自动迁移**：后端首次启动时，Flyway 会自动按 V1→V26 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 70 张业务表、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V26 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 70 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
-> 不再需要手动执行 `schema.sql / base-data.sql / demo-seed.sql`（这些文件已由 Flyway V1~V26 合并覆盖）。
+> `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
+
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
 ```bash
@@ -283,10 +284,11 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 说明 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V26` | Flyway 迁移（**25 个脚本顺序执行**，V21 预留） | 首次初始化，自动创建 `flyway_schema_history` |
-| `sql/seed_ceads_emission_data.sql` | 国家 + 31 省年度 CO₂ 排放数据（1997-2022） | 来源中国碳核算数据库 CEADs（见下节） |
+| `backend/src/main/resources/db/migration/V1~V26` | Flyway 迁移（**25 个脚本顺序执行**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
+
+`sql/` 只保留以上两个人工运维脚本，不再承担建库、建表或种子数据初始化。
 
 Flyway V1~V26 迁移内容（按实际文件名，后端首次启动自动执行）：
 
@@ -456,7 +458,7 @@ docker compose --env-file .env up -d --build
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `443:443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
-- MySQL 首次启动由 `docker-entrypoint-initdb.d` 自动执行 `schema.sql → base-data.sql`（生产结构与基础数据，不含演示数据）；随后后端首次启动由 Flyway 以 `baseline 3` 接管，自动执行 V4~V20（V6/V7/V12 的表由对应迁移创建）。
+- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V26，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 备份与恢复演练
