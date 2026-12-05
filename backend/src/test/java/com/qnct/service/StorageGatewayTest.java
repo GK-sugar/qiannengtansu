@@ -61,6 +61,24 @@ class StorageGatewayTest {
     }
 
     @Test
+    void readRejectsPathTraversal() {
+        Path production = tempDir.resolve("prod");
+        StorageGateway gateway = gateway("local", production);
+        gateway.init();
+
+        assertThrows(BizException.class, () -> gateway.read("/files/../../escape.txt"));
+    }
+
+    @Test
+    void malformedBase64IsRejected() {
+        Path production = tempDir.resolve("prod");
+        StorageGateway gateway = gateway("local", production);
+        gateway.init();
+
+        assertThrows(BizException.class, () -> gateway.saveBase64("checkin", "data:image/png;base64,@@@"));
+    }
+
+    @Test
     void unsafeExtensionCannotEscapeStorageRoot() throws Exception {
         Path production = tempDir.resolve("prod");
         StorageGateway gateway = gateway("local", production);

@@ -72,6 +72,11 @@ public class FileController {
             throw new BizException(403, "无权下载注册资质文件");
         }
         Object orgId = meta.get("org_id");
+        // 企业/核查机构遇到无归属文件默认拒绝，避免凭自增 fileId 下载公开上传或其他无主文件
+        boolean restrictedRole = "enterprise".equals(roleKey) || "agency".equals(roleKey);
+        if (restrictedRole && orgId == null) {
+            throw new BizException(403, "文件无归属，禁止下载");
+        }
         boolean sameOrg = lu != null && orgId != null
                 && String.valueOf(orgId).equals(String.valueOf(lu.getOrgId()));
         boolean ownerEnterprise = lu != null && "enterprise".equals(roleKey) && sameOrg;

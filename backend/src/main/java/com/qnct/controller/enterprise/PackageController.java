@@ -1,18 +1,23 @@
 package com.qnct.controller.enterprise;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.EntActivityData;
 import com.qnct.mapper.EntActivityDataMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
 import com.qnct.service.HashChainService;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -24,7 +29,6 @@ import java.util.Map;
  * 企业端 · 出海合规数据包（CBAM 模板拼装 + 真实文件落库 + 上链存证）
  * 文件统一落 sys_file，记录 data_package；下载走 /api/v1/files/{id}/download。
  */
-@Slf4j
 @RestController
 @RequestMapping("/api/v1/enterprise/package")
 public class PackageController {
@@ -64,6 +68,7 @@ public class PackageController {
 
     /** 导出数据包：真实拼装 CSV（Excel 可直接打开）→ sys_file 落库 → 哈希链存证 → data_package 记录 */
     @PostMapping("/export")
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> export(@RequestBody Map<String, Object> req) {
         Long orgId = SecurityUtils.orgId();
         var login = SecurityUtils.current();
@@ -90,20 +95,31 @@ public class PackageController {
                 "fileName", fileName, "sha256", stored.sha256(), "size", stored.size(),
                 "rows", rows.size(), "standard", standard), SecurityUtils.userId());
 
-        long pkgId = 0;
-        try {
-            String no = "PKG-" + tpl.toUpperCase() + "-" + period + "-"
-                    + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS"));
-            jdbc.update("INSERT INTO data_package (package_no,org_id,name,package_type,target_region,standard,period,"
-                            + "package_file_id,encrypt_flag,hash_value,status,submit_time,create_by) "
-                            + "VALUES (?,?,?,?,'欧盟',?,?,?,1,?,'SUBMITTED',NOW(),?)",
-                    no, orgId, fileName, tpl.toUpperCase(), standard, period,
-                    stored.id(), stored.sha256(), SecurityUtils.userId());
-            Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-            pkgId = id == null ? 0 : id;
-        } catch (Exception e) {
-            log.warn("data_package 落库失败: {}", e.getMessage());
+        long pkgId;
+        String no = "PKG-" + tpl.toUpperCase() + "-" + period + "-"
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS"));
+        String insert = "INSERT INTO data_package (package_no,org_id,name,package_type,target_region,standard,period,"
+                + "package_file_id,encrypt_flag,hash_value,status,submit_time,create_by) "
+                + "VALUES (?,?,?,?,'欧盟',?,?,?,1,?,'SUBMITTED',NOW(),?)";
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+            ps.setString(1, no);
+            ps.setLong(2, orgId);
+            ps.setString(3, fileName);
+            ps.setString(4, tpl.toUpperCase());
+            ps.setString(5, standard);
+            ps.setString(6, period);
+            ps.setLong(7, stored.id());
+            ps.setString(8, stored.sha256());
+            ps.setLong(9, SecurityUtils.userId());
+            return ps;
+        }, keyHolder);
+        Number key = keyHolder.getKey();
+        if (key == null || key.longValue() <= 0) {
+            throw new BizException("数据包登记失败：未获取数据包ID");
         }
+        pkgId = key.longValue();
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("fileId", stored.id());

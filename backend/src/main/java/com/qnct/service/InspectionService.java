@@ -288,7 +288,8 @@ public class InspectionService {
                     .lt(GovInspectionTask::getPlanEnd, LocalDateTime.now())
                     .set(GovInspectionTask::getStatus, "OVERDUE")
                     .set(GovInspectionTask::getUpdateTime, LocalDateTime.now()));
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("核查逾期标记失败：{}", e.getMessage());
         }
     }
 

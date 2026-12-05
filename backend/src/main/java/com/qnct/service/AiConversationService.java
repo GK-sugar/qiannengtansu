@@ -2,8 +2,12 @@ package com.qnct.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -34,10 +38,21 @@ public class AiConversationService {
                 String title = question == null ? "AI 对话" : question.strip();
                 if (title.isBlank()) title = "AI 对话";
                 if (title.length() > 128) title = title.substring(0, 128);
-                jdbc.update("INSERT INTO ai_conversation (user_id,org_id,session_id,title,model,status,create_time,update_time) "
-                                + "VALUES (?,?,?,?,?,'ACTIVE',NOW(),NOW())",
-                        userId, orgId, sid, title, model);
-                conversationId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+                String insert = "INSERT INTO ai_conversation (user_id,org_id,session_id,title,model,status,create_time,update_time) "
+                        + "VALUES (?,?,?,?,?,'ACTIVE',NOW(),NOW())";
+                String finalTitle = title;
+                KeyHolder keyHolder = new GeneratedKeyHolder();
+                jdbc.update(con -> {
+                    PreparedStatement ps = con.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
+                    ps.setObject(1, userId);
+                    ps.setObject(2, orgId);
+                    ps.setString(3, sid);
+                    ps.setString(4, finalTitle);
+                    ps.setString(5, model);
+                    return ps;
+                }, keyHolder);
+                Number key = keyHolder.getKey();
+                conversationId = key == null ? null : key.longValue();
             } else {
                 conversationId = ids.get(0);
                 jdbc.update("UPDATE ai_conversation SET update_time=NOW(), model=? WHERE id=?", model, conversationId);

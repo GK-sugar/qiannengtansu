@@ -2,10 +2,14 @@ package com.qnct.service;
 
 import com.qnct.common.BizException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -34,12 +38,30 @@ public class FileService {
         String path = storage.save(bizType.toLowerCase(Locale.ROOT), ext, content);
         String md5 = digest("MD5", content);
         String sha = sha256(content);
-        jdbc.update("INSERT INTO sys_file (org_id,user_id,file_name,file_path,file_type,file_size,md5,sha256,storage_type,biz_type,biz_id) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                orgId, userId, fileName, path, ext, content.length, md5, sha,
-                "oss".equalsIgnoreCase(storage.type()) ? "OSS" : "LOCAL", bizType, bizId);
-        Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        return new Stored(id == null ? 0L : id, fileName, path, content.length, sha);
+        String sql = "INSERT INTO sys_file (org_id,user_id,file_name,file_path,file_type,file_size,md5,sha256,storage_type,biz_type,biz_id) "
+                + "VALUES (?,?,?,?,?,?,?,?,?,?,?)";
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+            ps.setObject(1, orgId);
+            ps.setObject(2, userId);
+            ps.setString(3, fileName);
+            ps.setString(4, path);
+            ps.setString(5, ext);
+            ps.setLong(6, content.length);
+            ps.setString(7, md5);
+            ps.setString(8, sha);
+            ps.setString(9, "oss".equalsIgnoreCase(storage.type()) ? "OSS" : "LOCAL");
+            ps.setString(10, bizType);
+            ps.setObject(11, bizId);
+            return ps;
+        }, keyHolder);
+        Number key = keyHolder.getKey();
+        if (key == null || key.longValue() <= 0) {
+            throw new BizException("文件登记失败：未获取文件ID");
+        }
+        long id = key.longValue();
+        return new Stored(id, fileName, path, content.length, sha);
     }
 
     public Map<String, Object> find(long id) {

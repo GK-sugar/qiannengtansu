@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -126,7 +127,12 @@ public class StorageGateway {
         }
         try {
             if (savedPath.startsWith("/files/")) {
-                return Files.readAllBytes(Paths.get(localDir, savedPath.substring("/files/".length())));
+                Path root = Paths.get(localDir).toAbsolutePath().normalize();
+                Path target = root.resolve(savedPath.substring("/files/".length())).normalize();
+                if (!target.startsWith(root)) {
+                    throw new com.qnct.common.BizException("非法文件路径");
+                }
+                return Files.readAllBytes(target);
             }
             if ("oss".equalsIgnoreCase(type)) {
                 com.aliyun.oss.OSS client = new com.aliyun.oss.OSSClientBuilder().build(endpoint, ak, sk);
@@ -144,11 +150,24 @@ public class StorageGateway {
 
     /** 保存 Base64（mobile 拍照 / OCR） */
     public String saveBase64(String dir, String dataUrl) {
-        int i = dataUrl.indexOf("base64,");
-        String ext = dataUrl.startsWith("data:image/") ? dataUrl.substring(11, dataUrl.indexOf(';')) : "png";
-        if (i < 0) {
-            return save(dir, ext, dataUrl.getBytes());
+        if (dataUrl == null || dataUrl.isBlank()) {
+            throw new BizException("图片内容为空");
         }
-        return save(dir, ext, Base64.getDecoder().decode(dataUrl.substring(i + 7)));
+        int i = dataUrl.indexOf("base64,");
+        String ext = "png";
+        if (dataUrl.startsWith("data:image/")) {
+            int semi = dataUrl.indexOf(';');
+            if (semi > 11) {
+                ext = dataUrl.substring(11, semi);
+            }
+        }
+        if (i < 0) {
+            return save(dir, ext, dataUrl.getBytes(StandardCharsets.UTF_8));
+        }
+        try {
+            return save(dir, ext, Base64.getDecoder().decode(dataUrl.substring(i + 7)));
+        } catch (IllegalArgumentException e) {
+            throw new BizException("Base64 内容非法");
+        }
     }
 }

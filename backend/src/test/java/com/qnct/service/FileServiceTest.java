@@ -5,16 +5,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreator;
+import org.springframework.jdbc.support.KeyHolder;
 
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
@@ -35,25 +32,17 @@ class FileServiceTest {
         String expectedSha = FileService.sha256(content);
 
         when(storage.save("cbam_cert", "html", content)).thenReturn("/files/cbam_cert/x.html");
-        when(jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class)).thenReturn(99L);
-
-        AtomicReference<String> sqlRef = new AtomicReference<>();
-        AtomicReference<Object[]> argsRef = new AtomicReference<>();
         doAnswer(invocation -> {
-            Object[] all = invocation.getArguments();
-            sqlRef.set((String) all[0]);
-            argsRef.set(java.util.Arrays.copyOfRange(all, 1, all.length));
+            KeyHolder keyHolder = invocation.getArgument(1);
+            keyHolder.getKeyList().add(java.util.Map.of("GENERATED_KEY", 99L));
             return 1;
-        }).when(jdbc).update(anyString(), any(Object[].class));
+        }).when(jdbc).update(any(PreparedStatementCreator.class), any(KeyHolder.class));
 
         FileService service = new FileService(jdbc, storage);
         FileService.Stored stored = service.store("CBAM_CERT", 1L, "x.html", "html", content, 2L, 3L);
 
+        assertEquals(99L, stored.id());
         assertEquals(expectedSha, stored.sha256());
-        assertNotNull(sqlRef.get());
-        assertTrue(sqlRef.get().contains("sha256"));
-        assertNotNull(argsRef.get());
-        assertEquals(expectedSha, argsRef.get()[7]);
-        assertEquals("CBAM_CERT", argsRef.get()[9]);
+        assertEquals("/files/cbam_cert/x.html", stored.path());
     }
 }
