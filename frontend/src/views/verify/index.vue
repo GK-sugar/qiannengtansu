@@ -40,7 +40,7 @@
                   <div class="pp-row"><label>{{ t('核查标准', 'Verification Standard') }}</label><b>{{ standard || '—' }}</b></div>
                 </div>
                 <div class="pp-qr">
-                  <qrcode-vue :value="selfUrl" :size="104" level="M" render-as="svg" :margin="1" class="qr-svg" />
+                  <qrcode-vue :value="selfUrl" :size="104" level="M" render-as="svg" :margin="1" class="qr-svg" role="img" :aria-label="t('验真二维码：' + shortToken, 'Verification QR code: ' + shortToken)" />
                   <div class="pp-qr-txt">
                     <div class="pp-qr-t">{{ t('扫码验真', 'Scan to Verify') }}</div>
                     <div class="pp-qr-s">{{ t('防伪令牌', 'Anti-Counterfeit Token') }} {{ shortToken }}</div>
@@ -231,18 +231,18 @@ watch(() => route.params.token, loadVerify)
 .pp-body { display: grid; grid-template-columns: 1fr 150px; background: linear-gradient(150deg, #fbfdfc 0%, #eef6f2 100%); color: #123; }
 .pp-info { padding: 30px 26px 30px 32px; }
 .pp-title { font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #063b31; }
-.pp-sub { font-size: 12px; color: #667d7a; letter-spacing: 2px; margin: 6px 0 22px; }
+.pp-sub { font-size: 12px; color: #4c625d; letter-spacing: 2px; margin: 6px 0 22px; }
 .pp-kv { border-top: 1px solid #dbeae4; }
 .pp-row { display: flex; justify-content: space-between; gap: 12px; padding: 9.5px 0; border-bottom: 1px dashed #d6e6e0; font-size: 13px;
-  label { color: #729089; white-space: nowrap; }
+  label { color: #4f6d63; white-space: nowrap; }
   b { text-align: right; font-variant-numeric: tabular-nums; color: #17332e; }
   b.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
-  b.pp-carbon { color: #009c6d; font-size: 18px; } }
+  b.pp-carbon { color: #00764f; font-size: 18px; } }
 .pp-qr { margin-top: 20px; display: flex; align-items: center; gap: 14px; }
 .qr-svg { border-radius: 10px; background: #fff; }
 .pp-qr-t { font-size: 13px; font-weight: 700; color: #063b31; letter-spacing: 2px; }
-.pp-qr-s { font-size: 11px; color: #7c948e; margin-top: 4px; font-family: ui-monospace, Consolas, monospace; }
-.pp-qr-hint { margin-top: 6px; font-size: 10.5px; color: #7c948e; }
+.pp-qr-s { font-size: 11px; color: #5a716b; margin-top: 4px; font-family: ui-monospace, Consolas, monospace; }
+.pp-qr-hint { margin-top: 6px; font-size: 10.5px; color: #5a716b; }
 .pp-side { background: linear-gradient(180deg, #073d33 0%, #052e26 100%); display: flex; flex-direction: column; justify-content: center; padding: 20px 14px; text-align: center; }
 .signer-label { font-size: 10px; color: #8cd3bd; letter-spacing: 2px; margin-bottom: 8px; }
 .signer-name { font-size: 12px; line-height: 1.7; color: #dcefe8; }
@@ -280,7 +280,7 @@ watch(() => route.params.token, loadVerify)
 .vs-token { margin-top: 6px; font-size: 12.5px; color: #4ce6b8; display: flex; align-items: center; gap: 7px; word-break: break-all; }
 .vs-right span { font-size: 13px; font-weight: 700; color: #ff9c8f; letter-spacing: 2px; }
 .good .vs-right span { color: #63e6b4; }
-.vp-foot { position: relative; z-index: 2; margin-top: 38px; text-align: center; font-size: 11px; letter-spacing: 2px; color: #3d5474; }
+.vp-foot { position: relative; z-index: 2; margin-top: 38px; text-align: center; font-size: 11px; letter-spacing: 2px; color: #6f88a8; }
 .mono { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
 @media (max-width: 960px) { .vp-main { grid-template-columns: 1fr; } .vp-open { display: none; } }
 @media (max-width: 640px) {

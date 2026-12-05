@@ -35,7 +35,7 @@
       <StatCard v-if="intensity != null" :label="t('产品碳强度', 'Product Carbon Intensity')" :value="intensity ?? 0" :suffix="intensitySuffix" icon="TrendCharts" tint="#00d1ff" :animated="false" />
       <div v-else class="stat-placeholder"><div class="stat-label">{{ t('产品碳强度', 'Product Carbon Intensity') }}</div><div class="stat-value">—</div><div class="stat-extra">{{ t('填写产量并运行核算', 'Enter output and run accounting') }}</div></div>
 
-      <StatCard v-if="recordCount != null" :label="t('数据记录数', 'Data Records')" :value="recordCount ?? 0" suffix=" 条" icon="DataLine" tint="#a06bff" :animated="false" />
+      <StatCard v-if="recordCount != null" :label="t('数据记录数', 'Data Records')" :value="recordCount ?? 0" :suffix="t(' 条', ' records')" icon="DataLine" tint="#a06bff" :animated="false" />
       <div v-else class="stat-placeholder"><div class="stat-label">{{ t('数据记录数', 'Data Records') }}</div><div class="stat-value">—</div><div class="stat-extra">{{ t('暂无活动数据', 'No activity data') }}</div></div>
 
       <div class="hash-card">
@@ -120,7 +120,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
 import { downloadFileById } from '@/utils/file'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface ActivityRow {
   id?: number
@@ -460,6 +460,9 @@ function renderCharts() {
   }
 }
 
+
+// 语言切换后已渲染的图例/坐标轴文案需要按新语言重绘
+watch(locale, () => { renderCharts() })
 
 async function downloadReport() {
   reportDownloading.value = true

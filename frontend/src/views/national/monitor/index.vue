@@ -110,12 +110,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface Scan {
   id?: number
@@ -303,6 +303,8 @@ async function refresh() {
 }
 
 const resize = () => { trendChart?.resize(); countryChart?.resize() }
+
+watch(locale, () => { renderTrend(); renderCountries() })
 
 onMounted(async () => {
   await nextTick()

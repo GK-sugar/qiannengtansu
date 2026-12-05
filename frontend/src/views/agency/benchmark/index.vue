@@ -92,7 +92,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import * as echarts from 'echarts'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 const filterIndustry = ref('')
 const filterProduct = ref('')
@@ -222,6 +222,8 @@ async function renderChart() {
 
 watch([chartMetricId, filtered], () => renderChart(), { deep: false })
 watch(calcResult, () => renderChart())
+watch(locale, () => { void renderChart() })
+
 onMounted(async () => {
   await loadAll()
   await renderChart()

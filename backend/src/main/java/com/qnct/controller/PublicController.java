@@ -1,7 +1,9 @@
 package com.qnct.controller;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.config.RateLimit;
+import com.qnct.security.ClientIpUtils;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,10 +29,33 @@ public class PublicController {
     private final HashChainServiceImpl hashChain;
     private final JdbcTemplate jdbc;
 
+    /** 单证书维度尝试窗口：10 分钟内最多 10 次，超出返回 429 */
+    private static final int CERT_MAX_ATTEMPTS = 10;
+    private static final long CERT_WINDOW_MS = 10 * 60 * 1000L;
+    private final Map<String, long[]> certAttempts = new java.util.concurrent.ConcurrentHashMap<>();
+
     public PublicController(PassportService passportService, HashChainServiceImpl hashChain, JdbcTemplate jdbc) {
         this.passportService = passportService;
         this.hashChain = hashChain;
         this.jdbc = jdbc;
+    }
+
+    private boolean certAttemptAllowed(String certNo) {
+        long now = System.currentTimeMillis();
+        if (certAttempts.size() > 5000) {
+            certAttempts.entrySet().removeIf(e -> now - e.getValue()[0] > CERT_WINDOW_MS);
+            if (certAttempts.size() > 20000) {
+                certAttempts.clear();
+            }
+        }
+        long[] w = certAttempts.computeIfAbsent(certNo, k -> new long[]{now, 0});
+        synchronized (w) {
+            if (now - w[0] > CERT_WINDOW_MS) {
+                w[0] = now;
+                w[1] = 0;
+            }
+            return ++w[1] <= CERT_MAX_ATTEMPTS;
+        }
     }
 
     @RateLimit(requests = 20, seconds = 60, key = "public_verify")
@@ -71,12 +96,7 @@ public class PublicController {
     }
 
     private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr() == null ? "" : request.getRemoteAddr();
+        return ClientIpUtils.resolve(request);
     }
 
     /** CBAM 证书公开验真：编号 + 验真码校验，返回证书文件 SHA-256 作为 verify_hash */
@@ -84,6 +104,14 @@ public class PublicController {
     @GetMapping("/verify/cert")
     public Result<Map<String, Object>> verifyCert(@RequestParam String certNo,
                                                   @RequestParam(required = false) String code) {
+        String certKey = certNo == null ? "" : certNo.trim().toUpperCase();
+        if (certKey.isEmpty()) {
+            throw new BizException(400, "证书编号不能为空");
+        }
+        // 证书编号可枚举：除 IP 限流外，按证书维度再做尝试次数限制，防止验真码爆破
+        if (!certAttemptAllowed(certKey)) {
+            throw new BizException(429, "该证书验真尝试过于频繁，请 10 分钟后再试");
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT c.id, c.cert_no, c.org_id, c.org_name, c.cn_code, c.product_name, c.period_year, c.volume_co2e, "
@@ -130,15 +158,18 @@ public class PublicController {
         out.put("found", true);
         out.put("valid", valid);
         out.put("certNo", r.get("cert_no"));
-        out.put("orgName", r.get("org_name"));
-        out.put("cnCode", r.get("cn_code"));
-        out.put("productName", r.get("product_name"));
-        out.put("periodYear", r.get("period_year"));
-        out.put("volumeCo2eT", volumeT);
-        out.put("status", r.get("status"));
-        out.put("issueTime", r.get("issue_time"));
-        out.put("verifyHash", verifyHash);
-        out.put("blockSeq", blockSeq);
+        // 6 位验真码作为持有证明：不匹配时不返回企业/产品/数量/哈希等商业详情，只给失败原因
+        if (codeOk) {
+            out.put("orgName", r.get("org_name"));
+            out.put("cnCode", r.get("cn_code"));
+            out.put("productName", r.get("product_name"));
+            out.put("periodYear", r.get("period_year"));
+            out.put("volumeCo2eT", volumeT);
+            out.put("status", r.get("status"));
+            out.put("issueTime", r.get("issue_time"));
+            out.put("verifyHash", verifyHash);
+            out.put("blockSeq", blockSeq);
+        }
         out.put("message", message);
         return Result.ok(out);
     }

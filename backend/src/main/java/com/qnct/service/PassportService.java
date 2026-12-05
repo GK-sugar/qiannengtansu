@@ -7,6 +7,7 @@ import com.qnct.entity.SysHashChain;
 import com.qnct.entity.SysOrg;
 import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.mapper.SysOrgMapper;
+import com.qnct.security.SecurityUtils;
 import com.qnct.util.IdGen;
 import com.qnct.util.Sha256Util;
 import org.springframework.beans.factory.annotation.Value;
@@ -86,6 +87,7 @@ public class PassportService {
         passportMapper.updateById(p);
 
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("passportId", p.getId());
         m.put("passportNo", no);
         m.put("verifyToken", token);
         m.put("hashValue", p.getHashValue());

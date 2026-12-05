@@ -102,13 +102,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { InfoFilled, Refresh } from '@element-plus/icons-vue'
 import request, { unwrapData } from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
-import { t } from '@/utils/i18n'
+import { locale, t } from '@/utils/i18n'
 
 interface Metrics {
   cpu: number
@@ -280,6 +280,8 @@ async function refresh() {
 }
 
 const resize = () => loadChart?.resize()
+
+watch(locale, () => { updateLoadChart() })
 
 onMounted(async () => {
   await nextTick()

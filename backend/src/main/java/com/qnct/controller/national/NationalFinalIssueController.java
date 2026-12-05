@@ -89,6 +89,8 @@ public class NationalFinalIssueController {
             } catch (Exception e) {
                 throw new BizException(500, "驳回结果保存失败：" + e.getMessage());
             }
+            jdbc.update("UPDATE passport_application SET status='REJECTED', update_time=NOW() "
+                    + "WHERE application_no=? AND deleted=0 AND status<>'ISSUED'", no);
             result.put("approval", false);
             result.put("status", "REJECTED");
             result.put("rejectReason", body.getOrDefault("rejectReason", "终审未通过（原因未填写）"));
@@ -128,6 +130,8 @@ public class NationalFinalIssueController {
         } catch (Exception e) {
             throw new BizException(500, "发证记录保存失败：" + e.getMessage());
         }
+        jdbc.update("UPDATE passport_application SET status='ISSUED', issued_time=NOW(), update_time=NOW() WHERE id=?",
+                applicationId);
 
         result.put("approval", true);
         result.put("status", "APPROVED");
@@ -140,6 +144,36 @@ public class NationalFinalIssueController {
         result.put("signer", rec.getSignerName());
         result.put("issuedAt", LocalDateTime.now().toString());
         return Result.ok(result);
+    }
+
+    /** 终审以申请单为准：查 passport_application，缺档时按申请单号补建（来源国家级终审） */
+    private Map<String, Object> resolveApplication(String no, Long orgId, String productName) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, org_id FROM passport_application WHERE application_no=? AND deleted=0", no);
+        if (!rows.isEmpty()) {
+            return rows.get(0);
+        }
+        KeyHolder kh = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(
+                    "INSERT INTO passport_application (application_no,org_id,apply_type,apply_desc,status,create_by,create_time,update_time,deleted) "
+                            + "VALUES (?,?,?,?,'PENDING_NATIONAL',?,NOW(),NOW(),0)",
+                    Statement.RETURN_GENERATED_KEYS);
+            ps.setString(1, no);
+            ps.setLong(2, orgId);
+            ps.setString(3, "CARBON_FOOTPRINT");
+            ps.setString(4, "国家级终审签发：" + productName);
+            ps.setLong(5, SecurityUtils.userId());
+            return ps;
+        }, kh);
+        Number key = kh.getKey();
+        if (key == null) {
+            throw new BizException(500, "申请单建档失败");
+        }
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", key.longValue());
+        row.put("org_id", orgId);
+        return row;
     }
 
     /** 已签发护照列表：仅返回 nat_final_issue 中真实签发记录。 */

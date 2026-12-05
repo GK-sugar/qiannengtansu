@@ -23,6 +23,8 @@
     <maven.compiler.target>17</maven.compiler.target>
     <mybatis-plus.version>3.5.7</mybatis-plus.version>
     <jjwt.version>0.12.6</jjwt.version>
+    <!-- 高于 Boot 3.3.5 默认的 10.10.0：MySQL 8.4 已验证版本，消除"新于 Flyway 测试版本"告警 -->
+    <flyway.version>10.22.0</flyway.version>
   </properties>
 
   <dependencies>

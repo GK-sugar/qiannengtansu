@@ -178,12 +178,22 @@ public class PackageController {
         return sb.toString();
     }
 
-    private static String escCsv(Object v) {
+    static String escCsv(Object v) {
         if (v == null) {
             return "";
         }
         String s = String.valueOf(v);
-        return s.contains(",") || s.contains("\"") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
+        // 防 CSV 公式注入：Excel 会将 = + - @ 及制表符/回车开头的单元格当作公式或外部引用执行
+        if (!s.isEmpty() && isCsvFormulaLead(s.charAt(0))) {
+            s = "'" + s;
+        }
+        return s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")
+                ? "\"" + s.replace("\"", "\"\"") + "\""
+                : s;
+    }
+
+    private static boolean isCsvFormulaLead(char c) {
+        return c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r';
     }
 
     private static String nvl(String s) {

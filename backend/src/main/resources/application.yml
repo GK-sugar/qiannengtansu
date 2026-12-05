@@ -141,3 +141,6 @@ management:
 logging:
   level:
     com.qnct: info
+    # 迁移脚本执行时 MySQL 的非致命提示（VALUES() 弃用、整数显示宽度、INSERT IGNORE 重复键）
+    # 会被 Flyway 逐条打印成 WARN，属日志噪声；真实失败仍抛异常并中止迁移，不受影响
+    org.flywaydb.core.internal.sqlscript.DefaultSqlScriptExecutor: error

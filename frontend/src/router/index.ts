@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { UI } from '@/utils/i18n'
 
 /**
  * 路由设计（五端 + 公开页）
@@ -160,7 +161,7 @@ const router = createRouter({
 // 全局守卫：未登录 → 登录页；角色不符 → 登录页（演示模式按 localStorage 用户判断）
 router.beforeEach((to) => {
   const auth = useAuthStore()
-  document.title = (to.meta.title ? to.meta.title + ' · ' : '') + '黔能碳溯'
+  document.title = (to.meta.title ? to.meta.title + ' · ' : '') + UI.brandName()
   if (to.meta.public) return true
   if (!auth.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }

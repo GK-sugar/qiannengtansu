@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qnct.config.RequestTraceFilter;
 import com.qnct.entity.SysAuditLog;
 import com.qnct.entity.SysAuditSnapshot;
+import com.qnct.security.ClientIpUtils;
 import com.qnct.security.LoginUser;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -334,16 +335,7 @@ public class AuditLogFilter extends OncePerRequestFilter {
     }
 
     private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return truncate((comma > 0 ? forwarded.substring(0, comma) : forwarded).trim(), 64);
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) {
-            return truncate(realIp.trim(), 64);
-        }
-        return truncate(request.getRemoteAddr(), 64);
+        return truncate(ClientIpUtils.resolve(request), 64);
     }
 
     private boolean isJson(HttpServletRequest request) {
