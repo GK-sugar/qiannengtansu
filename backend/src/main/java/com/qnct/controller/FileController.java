@@ -2,6 +2,7 @@ package com.qnct.controller;
 
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.security.LoginUser;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
@@ -33,6 +34,7 @@ public class FileController {
      * 不在客户端请求里触发哈希链写入：存证业务由核算/报告/签章等后端流程按真实业务对象自行上链。
      */
     @PostMapping("/upload")
+    @RateLimit(requests = 20, seconds = 60, key = "files:upload")
     public Result<Map<String, Object>> upload(@RequestParam("file") MultipartFile file,
                                               @RequestParam(defaultValue = "MISC") String bizType,
                                               @RequestParam(required = false) Long bizId) {

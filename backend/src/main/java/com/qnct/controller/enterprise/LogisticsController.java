@@ -3,6 +3,7 @@ package com.qnct.controller.enterprise;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qnct.common.Result;
+import com.qnct.config.RateLimit;
 import com.qnct.entity.EntLogisticsTrip;
 import com.qnct.mapper.EntLogisticsTripMapper;
 import com.qnct.security.SecurityUtils;
@@ -51,19 +52,15 @@ public class LogisticsController {
     /** 真实运单列表；无数据返回空列表，不再回退演示运单。 */
     @GetMapping("/trips")
     public Result<List<Map<String, Object>>> trips() {
-        try {
-            List<EntLogisticsTrip> rows = tripMapper.selectList(new LambdaQueryWrapper<EntLogisticsTrip>()
-                    .eq(EntLogisticsTrip::getOrgId, SecurityUtils.orgId())
-                    .orderByDesc(EntLogisticsTrip::getCreateTime)
-                    .last("limit 30"));
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (EntLogisticsTrip t : rows) {
-                out.add(tripView(t));
-            }
-            return Result.ok(out);
-        } catch (Exception e) {
-            return Result.fail(500, "运输记录读取失败，请稍后重试");
+        List<EntLogisticsTrip> rows = tripMapper.selectList(new LambdaQueryWrapper<EntLogisticsTrip>()
+                .eq(EntLogisticsTrip::getOrgId, SecurityUtils.orgId())
+                .orderByDesc(EntLogisticsTrip::getCreateTime)
+                .last("limit 30"));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (EntLogisticsTrip t : rows) {
+            out.add(tripView(t));
         }
+        return Result.ok(out);
     }
 
     /**
@@ -72,7 +69,8 @@ public class LogisticsController {
      * 不接受客户端直接提交 route 点串，避免把直线/演示轨迹写进数据库。
      */
     @PostMapping("/trips")
-    public Result<Map<String, Object>> addTrip(@RequestBody Map<String, Object> body) {
+    @RateLimit(requests = 10, seconds = 60, key = "ent:logistics:trip")
+    public Result<Map<String, Object>> addTrip(@RequestBody Map<String, Object> body) throws Exception {
         double fromLng = dbl(body.get("fromLng"));
         double fromLat = dbl(body.get("fromLat"));
         double toLng = dbl(body.get("toLng"));
@@ -138,16 +136,8 @@ public class LogisticsController {
         routeJson.put("strategy", route.get("strategy"));
         routeJson.put("weightT", weightT);
         routeJson.put("emissionT", round4(emissionT));
-        try {
-            t.setRouteJson(objectMapper.writeValueAsString(routeJson));
-        } catch (Exception e) {
-            return Result.fail(500, "轨迹序列化失败，运输记录未保存");
-        }
-        try {
-            tripMapper.insert(t);
-        } catch (Exception e) {
-            return Result.fail(500, "运输记录落库失败，请稍后重试");
-        }
+        t.setRouteJson(objectMapper.writeValueAsString(routeJson));
+        tripMapper.insert(t);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
@@ -166,7 +156,7 @@ public class LogisticsController {
      * 按运输方式 emission_factor 算 F4 排放。适用于高德不覆盖的跨境海运/国内铁路/管道等场景。
      */
     @PostMapping("/trips/manual")
-    public Result<Map<String, Object>> addManualTrip(@RequestBody Map<String, Object> body) {
+    public Result<Map<String, Object>> addManualTrip(@RequestBody Map<String, Object> body) throws Exception {
         String mode = str(body.get("transportMode"), "铁路");
         String plateNo = str(body.get("plateNo"), str(body.get("carrier"), ""));
         String startName = str(body.get("startName"), "");
@@ -237,16 +227,8 @@ public class LogisticsController {
         routeJson.put("weightT", weightT);
         routeJson.put("emissionT", round4(emissionT));
         routeJson.put("pointCount", points.size());
-        try {
-            t.setRouteJson(objectMapper.writeValueAsString(routeJson));
-        } catch (Exception e) {
-            return Result.fail(500, "轨迹序列化失败，运输记录未保存");
-        }
-        try {
-            tripMapper.insert(t);
-        } catch (Exception e) {
-            return Result.fail(500, "运输记录落库失败，请稍后重试");
-        }
+        t.setRouteJson(objectMapper.writeValueAsString(routeJson));
+        tripMapper.insert(t);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);

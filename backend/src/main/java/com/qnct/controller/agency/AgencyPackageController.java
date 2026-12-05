@@ -4,6 +4,7 @@ import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
@@ -49,6 +50,7 @@ public class AgencyPackageController {
 
     /** 核查机构接收数据包：更新 data_package.status='REVIEWING' 并绑定 agency_id 到 passport_application */
     @PostMapping("/{no}/accept")
+    @Transactional
     public Result<Map<String, Object>> accept(@PathVariable String no) {
         Long agencyId = SecurityUtils.orgId();
         // 查数据包归属，确保属于这个 agency

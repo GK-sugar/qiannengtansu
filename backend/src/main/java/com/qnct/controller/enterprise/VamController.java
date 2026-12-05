@@ -97,13 +97,9 @@ public class VamController {
             }
         }
 
-        try {
-            jdbc.update("INSERT INTO ent_vam_record (org_id,period,mine_name,mine_type,drainage_volume,ch4_conc,pure_flow,utilization_volume,destroyed_volume,vam_volume,vam_conc,gwp_ch4,emission_co2e,compliance_status,violation_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    orgId, period, str(body.get("mineName"), "主矿井"), mineType, drainage, conc, pureFlow, utilized, destroyed, vam,
-                    vamConc, gwp, emission, status, note);
-        } catch (Exception e) {
-            return Result.fail(500, "瓦斯台账保存失败，请稍后重试");
-        }
+        jdbc.update("INSERT INTO ent_vam_record (org_id,period,mine_name,mine_type,drainage_volume,ch4_conc,pure_flow,utilization_volume,destroyed_volume,vam_volume,vam_conc,gwp_ch4,emission_co2e,compliance_status,violation_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                orgId, period, str(body.get("mineName"), "主矿井"), mineType, drainage, conc, pureFlow, utilized, destroyed, vam,
+                vamConc, gwp, emission, status, note);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
         out.put("emissionCo2e", emission);

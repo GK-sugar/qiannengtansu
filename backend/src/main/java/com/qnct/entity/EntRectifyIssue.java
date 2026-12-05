@@ -9,7 +9,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 整改事项（企业端「整改计划生成与预算预估」模块，见 sql/init.sql 末尾两表）
+ * 整改事项（企业端「整改计划生成与预算预估」模块，建表见 Flyway V1__init_schema.sql）
  */
 @Data
 @TableName("ent_rectify_issue")

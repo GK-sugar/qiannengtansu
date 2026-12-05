@@ -50,28 +50,23 @@ public class NationalBlacklistController {
         Long id = parseLong(body.getOrDefault("id", ""), null);
         String entName = body.getOrDefault("entName", "").trim();
         Map<String, Object> m = new LinkedHashMap<>();
-        try {
-            boolean done;
-            if (id != null) {
-                NatBlacklist r = new NatBlacklist();
-                r.setId(id);
-                r.setPenaltyStatus("FROZEN");
-                r.setUpdateTime(LocalDateTime.now());
-                done = blacklistMapper.updateById(r) > 0;
-            } else {
-                done = blacklistMapper.update(null, new UpdateWrapper<NatBlacklist>()
-                        .eq("ent_name", entName)
-                        .set("penalty_status", "FROZEN")
-                        .set("update_time", LocalDateTime.now())) > 0;
-            }
-            m.put("frozen", done);
-            m.put("entName", entName);
-            m.put("effectiveAt", LocalDateTime.now().toString());
-            return Result.ok(m);
-        } catch (Exception e) {
-            // 不再吞异常伪报成功：冻结失败必须让前端感知
-            return Result.fail(500, "冻结失败，请稍后重试");
+        boolean done;
+        if (id != null) {
+            NatBlacklist r = new NatBlacklist();
+            r.setId(id);
+            r.setPenaltyStatus("FROZEN");
+            r.setUpdateTime(LocalDateTime.now());
+            done = blacklistMapper.updateById(r) > 0;
+        } else {
+            done = blacklistMapper.update(null, new UpdateWrapper<NatBlacklist>()
+                    .eq("ent_name", entName)
+                    .set("penalty_status", "FROZEN")
+                    .set("update_time", LocalDateTime.now())) > 0;
         }
+        m.put("frozen", done);
+        m.put("entName", entName);
+        m.put("effectiveAt", LocalDateTime.now().toString());
+        return Result.ok(m);
     }
 
     /** 解除冻结 / 移出黑名单（转为观察名单） */
@@ -80,27 +75,23 @@ public class NationalBlacklistController {
         Long id = parseLong(body.getOrDefault("id", ""), null);
         String entName = body.getOrDefault("entName", "").trim();
         Map<String, Object> m = new LinkedHashMap<>();
-        try {
-            boolean done;
-            if (id != null) {
-                NatBlacklist r = new NatBlacklist();
-                r.setId(id);
-                r.setPenaltyStatus("OBSERVING");
-                r.setUpdateTime(LocalDateTime.now());
-                done = blacklistMapper.updateById(r) > 0;
-            } else {
-                done = blacklistMapper.update(null, new UpdateWrapper<NatBlacklist>()
-                        .eq("ent_name", entName)
-                        .set("penalty_status", "OBSERVING")
-                        .set("update_time", LocalDateTime.now())) > 0;
-            }
-            m.put("released", done);
-            m.put("entName", entName);
-            m.put("releasedAt", LocalDateTime.now().toString());
-            return Result.ok(m);
-        } catch (Exception e) {
-            return Result.fail(500, "解除冻结失败，请稍后重试");
+        boolean done;
+        if (id != null) {
+            NatBlacklist r = new NatBlacklist();
+            r.setId(id);
+            r.setPenaltyStatus("OBSERVING");
+            r.setUpdateTime(LocalDateTime.now());
+            done = blacklistMapper.updateById(r) > 0;
+        } else {
+            done = blacklistMapper.update(null, new UpdateWrapper<NatBlacklist>()
+                    .eq("ent_name", entName)
+                    .set("penalty_status", "OBSERVING")
+                    .set("update_time", LocalDateTime.now())) > 0;
         }
+        m.put("released", done);
+        m.put("entName", entName);
+        m.put("releasedAt", LocalDateTime.now().toString());
+        return Result.ok(m);
     }
 
     /** 新增通报记录 */
@@ -119,11 +110,7 @@ public class NationalBlacklistController {
             r.setOrgId(parseLong(body.getOrDefault("orgId", ""), 0L));
         } catch (Exception ignored) {
         }
-        try {
-            blacklistMapper.insert(r);
-        } catch (Exception e) {
-            return Result.fail(500, "通报保存失败，请稍后重试");
-        }
+        blacklistMapper.insert(r);
         return Result.ok(toRow(r));
     }
 

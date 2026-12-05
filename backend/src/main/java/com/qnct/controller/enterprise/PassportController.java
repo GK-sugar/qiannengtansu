@@ -130,22 +130,18 @@ public class PassportController {
     @PostMapping("/submit/{passportNo}")
     public Result<Map<String, Object>> submit(@PathVariable String passportNo) {
         Long orgId = currentOrgId();
-        try {
-            CarbonPassport p = passportMapper.selectOne(
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CarbonPassport>()
-                            .eq(CarbonPassport::getPassportNo, passportNo)
-                            .eq(CarbonPassport::getOrgId, orgId));
-            if (p == null) {
-                return Result.fail(404, "护照申请不存在或无权操作");
-            }
-            if (!"DRAFT".equals(p.getStatus())) {
-                return Result.fail(400, "当前状态 [" + p.getStatus() + "] 不可提交");
-            }
-            p.setStatus("PENDING_GOV");
-            passportMapper.updateById(p);
-            return Result.ok(Map.of("no", passportNo, "status", "PENDING_GOV", "msg", "已提交省厅初审"));
-        } catch (Exception e) {
-            return Result.fail(500, "提交失败：" + e.getMessage());
+        CarbonPassport p = passportMapper.selectOne(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CarbonPassport>()
+                        .eq(CarbonPassport::getPassportNo, passportNo)
+                        .eq(CarbonPassport::getOrgId, orgId));
+        if (p == null) {
+            return Result.fail(404, "护照申请不存在或无权操作");
         }
+        if (!"DRAFT".equals(p.getStatus())) {
+            return Result.fail(400, "当前状态 [" + p.getStatus() + "] 不可提交");
+        }
+        p.setStatus("PENDING_GOV");
+        passportMapper.updateById(p);
+        return Result.ok(Map.of("no", passportNo, "status", "PENDING_GOV", "msg", "已提交省厅初审"));
     }
 }

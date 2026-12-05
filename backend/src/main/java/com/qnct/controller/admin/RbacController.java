@@ -3,6 +3,7 @@ package com.qnct.controller.admin;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.qnct.common.BizException;
 import com.qnct.common.PageResult;
 import com.qnct.common.Result;
 import com.qnct.entity.SysRole;
@@ -13,6 +14,7 @@ import com.qnct.mapper.SysUserMapper;
 import com.qnct.mapper.SysUserRoleMapper;
 import com.qnct.security.UserDetailsServiceImpl;
 import com.qnct.service.PermissionService;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.transaction.annotation.Transactional;
@@ -197,8 +199,8 @@ public class RbacController {
                         + "SELECT ?, id FROM sys_permission WHERE id IN (3001,3002,3003,3004,3005,3006)", role.getId());
             }
             permissionService.clearAll();
-        } catch (Exception e) {
-            return Result.fail(500, "角色保存失败，请检查角色码是否重复");
+        } catch (DuplicateKeyException e) {
+            throw new BizException(409, "角色码已存在，请更换后重试");
         }
         return Result.ok(Map.of("saved", true, "dataScopeNote", "ATTR值说明：ALL全省 / REGION本市 / ORG本企业 / SELF本人"));
     }

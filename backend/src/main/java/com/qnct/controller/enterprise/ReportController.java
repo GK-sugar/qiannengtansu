@@ -10,6 +10,7 @@ import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
 import com.qnct.service.HashChainService;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -161,6 +162,7 @@ public class ReportController {
      * SHA-256 写哈希链（F10）→ 回填 carbon_report 归档记录。
      */
     @PostMapping("/download")
+    @Transactional
     public Result<Map<String, Object>> download(@RequestBody Map<String, String> body) {
         String period = body.getOrDefault("period", "2026-10");
         Long orgId = SecurityUtils.orgId();
@@ -198,20 +200,17 @@ public class ReportController {
         return Result.ok(m);
     }
 
-    /** carbon_report 归档：已有同组织同期记录则回填，否则新建 */
+    /** carbon_report 归档：已有同组织同期记录则回填，否则新建（失败冒泡，与下载主流程同事务回滚） */
     private void archiveReport(Long orgId, String period, List<EntActivityData> rows, long fileId, String sha) {
-        try {
-            int updated = jdbc.update("UPDATE carbon_report SET report_file_id=?, hash_value=?, status='PUBLISHED', "
-                            + "generate_time=NOW(), total_co2e=? WHERE org_id=? AND period=? AND deleted=0",
-                    fileId, sha, sum(rows), orgId, period);
-            if (updated == 0) {
-                String no = "QR-" + period + "-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-                jdbc.update("INSERT INTO carbon_report (report_no,org_id,task_id,report_name,report_type,period,"
-                                + "total_co2e,report_file_id,status,hash_value,generate_time,create_by) "
-                                + "VALUES (?,?,0,?,'CARBON_FOOTPRINT',?,?,?,?,NOW(),?)",
-                        no, orgId, orgId + " " + period + " 碳排放核算报告", period, sum(rows), fileId, "PUBLISHED", sha);
-            }
-        } catch (Exception ignored) {
+        int updated = jdbc.update("UPDATE carbon_report SET report_file_id=?, hash_value=?, status='PUBLISHED', "
+                        + "generate_time=NOW(), total_co2e=? WHERE org_id=? AND period=? AND deleted=0",
+                fileId, sha, sum(rows), orgId, period);
+        if (updated == 0) {
+            String no = "QR-" + period + "-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+            jdbc.update("INSERT INTO carbon_report (report_no,org_id,task_id,report_name,report_type,period,"
+                            + "total_co2e,report_file_id,status,hash_value,generate_time,create_by) "
+                            + "VALUES (?,?,0,?,'CARBON_FOOTPRINT',?,?,?,?,NOW(),?)",
+                    no, orgId, orgId + " " + period + " 碳排放核算报告", period, sum(rows), fileId, "PUBLISHED", sha);
         }
     }
 

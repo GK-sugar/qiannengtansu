@@ -72,13 +72,9 @@ public class CarbonAccountController {
         BigDecimal balance = quota.add(ccer).subtract(actual).setScale(4, RoundingMode.HALF_UP);
         String status = balance.compareTo(BigDecimal.ZERO) > 0 ? "SURPLUS"
                 : balance.compareTo(BigDecimal.ZERO) < 0 ? "DEFICIT" : "BALANCED";
-        try {
-            jdbc.update("INSERT INTO ent_carbon_account (org_id,period_year,quota,actual_emission,ccer_offset,balance,compliance_status) VALUES (?,?,?,?,?,?,?) "
-                            + "ON DUPLICATE KEY UPDATE quota=VALUES(quota), actual_emission=VALUES(actual_emission), ccer_offset=VALUES(ccer_offset), balance=VALUES(balance), compliance_status=VALUES(compliance_status)",
-                    orgId, year, quota, actual, ccer, balance, status);
-        } catch (Exception e) {
-            return Result.fail(500, "碳账户登记失败，请稍后重试");
-        }
+        jdbc.update("INSERT INTO ent_carbon_account (org_id,period_year,quota,actual_emission,ccer_offset,balance,compliance_status) VALUES (?,?,?,?,?,?,?) "
+                        + "ON DUPLICATE KEY UPDATE quota=VALUES(quota), actual_emission=VALUES(actual_emission), ccer_offset=VALUES(ccer_offset), balance=VALUES(balance), compliance_status=VALUES(compliance_status)",
+                orgId, year, quota, actual, ccer, balance, status);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
         out.put("year", year);

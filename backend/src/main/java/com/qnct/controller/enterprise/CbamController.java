@@ -1,11 +1,13 @@
 package com.qnct.controller.enterprise;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.NatTariffRule;
 import com.qnct.mapper.NatTariffRuleMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.util.CarbonMath;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -55,8 +57,8 @@ public class CbamController {
                     orgId, code, str(body.get("name"), "未命名设施"), str(body.get("cnCode")), str(body.get("countryRegion"), "中国"),
                     num(body.get("latitude")), num(body.get("longitude")), num(body.get("capacity")),
                     str(body.get("processRoute")), str(body.get("parentCompany")), str(body.get("verifier")), "REGISTERED");
-        } catch (Exception e) {
-            return Result.fail(500, "安装设施注册失败（编号可能重复），请稍后重试");
+        } catch (DuplicateKeyException e) {
+            throw new BizException(409, "安装设施编号 " + code + " 已存在，请更换后重试");
         }
         return Result.ok(Map.of("saved", true, "installationCode", code));
     }
@@ -119,13 +121,9 @@ public class CbamController {
         boolean exempt = annualExport.compareTo(new BigDecimal("50")) < 0;
         BigDecimal cost = exempt ? BigDecimal.ZERO : CarbonMath.cbamCost(embedded, year, price);
 
-        try {
-            jdbc.update("INSERT INTO ent_cbam_declaration (org_id,installation_id,period_year,cn_code,product_name,export_qty,direct_emission,indirect_emission,embedded_emission,free_allowance_pct,eua_price,certificate_cost,exempt,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    orgId, body.get("installationId"), year, cnCode, str(body.get("productName"), "出口产品"),
-                    exportQty, direct, indirect, embedded, allowance, price, cost, exempt ? 1 : 0, "DRAFT");
-        } catch (Exception e) {
-            return Result.fail(500, "CBAM 申报保存失败，请稍后重试");
-        }
+        jdbc.update("INSERT INTO ent_cbam_declaration (org_id,installation_id,period_year,cn_code,product_name,export_qty,direct_emission,indirect_emission,embedded_emission,free_allowance_pct,eua_price,certificate_cost,exempt,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                orgId, body.get("installationId"), year, cnCode, str(body.get("productName"), "出口产品"),
+                exportQty, direct, indirect, embedded, allowance, price, cost, exempt ? 1 : 0, "DRAFT");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
         out.put("embeddedEmission", embedded);

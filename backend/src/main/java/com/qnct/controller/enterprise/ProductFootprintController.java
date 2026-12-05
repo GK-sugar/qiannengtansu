@@ -77,12 +77,8 @@ public class ProductFootprintController {
         BigDecimal total = result.getTotal();
         BigDecimal perUnit = total.divide(output, 6, RoundingMode.HALF_UP);
 
-        try {
-            jdbc.update("INSERT INTO ent_product_footprint (org_id,product_name,functional_unit,period,output_qty,total_co2e,per_unit,standard,boundary,epd_status) VALUES (?,?,?,?,?,?,?,?,?, 'NONE')",
-                    orgId, productName, unit, period, output, total, perUnit, standard, boundary);
-        } catch (Exception e) {
-            return Result.fail(500, "产品碳足迹保存失败，请稍后重试");
-        }
+        jdbc.update("INSERT INTO ent_product_footprint (org_id,product_name,functional_unit,period,output_qty,total_co2e,per_unit,standard,boundary,epd_status) VALUES (?,?,?,?,?,?,?,?,?, 'NONE')",
+                orgId, productName, unit, period, output, total, perUnit, standard, boundary);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
         out.put("productName", productName);
@@ -101,14 +97,10 @@ public class ProductFootprintController {
     public Result<Map<String, Object>> declareEpd(@PathVariable Long id) {
         Long orgId = SecurityUtils.orgId();
         String epdNo = "EPD-CN-" + java.time.Year.now() + "-" + String.format("%05d", id);
-        try {
-            int n = jdbc.update("UPDATE ent_product_footprint SET epd_no=?, epd_status='DECLARED' WHERE id=? AND org_id=? AND deleted=0",
-                    epdNo, id, orgId);
-            if (n == 0) {
-                return Result.fail(404, "产品碳足迹记录不存在或无权操作");
-            }
-        } catch (Exception e) {
-            return Result.fail(500, "EPD 声明失败，请稍后重试");
+        int n = jdbc.update("UPDATE ent_product_footprint SET epd_no=?, epd_status='DECLARED' WHERE id=? AND org_id=? AND deleted=0",
+                epdNo, id, orgId);
+        if (n == 0) {
+            return Result.fail(404, "产品碳足迹记录不存在或无权操作");
         }
         return Result.ok(Map.of("epdNo", epdNo, "status", "DECLARED",
                 "note", "声明已生成，可提交第三方认证机构核验后置为 VERIFIED"));

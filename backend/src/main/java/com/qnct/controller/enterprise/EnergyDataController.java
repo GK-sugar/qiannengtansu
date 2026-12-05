@@ -74,23 +74,16 @@ public class EnergyDataController {
         BigDecimal factor = data.getFactorValue() == null ? BigDecimal.ZERO : data.getFactorValue();
         data.setEmissionCo2e(data.getQuantity().multiply(factor).setScale(4, java.math.RoundingMode.HALF_UP));
 
-        try {
-            if (data.getId() == null) {
-                mapper.insert(data);
-            } else {
-                // 更新时也强制锁死 orgId，防止跨企业篡改
-                EntActivityData existing = mapper.selectById(data.getId());
-                if (existing != null && !existing.getOrgId().equals(orgId)) {
-                    throw new BizException(403, "无权修改其他企业的数据");
-                }
-                data.setUpdateTime(LocalDateTime.now());
-                mapper.updateById(data);
+        if (data.getId() == null) {
+            mapper.insert(data);
+        } else {
+            // 更新时也强制锁死 orgId，防止跨企业篡改
+            EntActivityData existing = mapper.selectById(data.getId());
+            if (existing != null && !existing.getOrgId().equals(orgId)) {
+                throw new BizException(403, "无权修改其他企业的数据");
             }
-        } catch (BizException be) {
-            return Result.fail(be.getCode(), be.getMessage());
-        } catch (Exception e) {
-            // 数据库真挂了才返回失败，而不是假装成功；不向前端泄露 SQL 细节
-            return Result.fail(500, "数据保存失败，请检查必填字段后重试");
+            data.setUpdateTime(LocalDateTime.now());
+            mapper.updateById(data);
         }
 
         return Result.ok(Map.of(
@@ -103,25 +96,21 @@ public class EnergyDataController {
     @PostMapping("/submit/{id}")
     public Result<Map<String, Object>> submit(@PathVariable Long id) {
         Long orgId = currentOrgId();
-        try {
-            EntActivityData existing = mapper.selectById(id);
-            if (existing == null) {
-                return Result.fail(404, "活动数据不存在");
-            }
-            if (!existing.getOrgId().equals(orgId)) {
-                return Result.fail(403, "无权操作其他企业的数据");
-            }
-            existing.setDataStatus("SUBMITTED");
-            existing.setUpdateTime(LocalDateTime.now());
-            mapper.updateById(existing);
-            // 触发核算任务（演示模式：仅返回引用，后续由定时任务或事件驱动）
-            return Result.ok(Map.of(
-                    "id", id,
-                    "status", "SUBMITTED",
-                    "calcTaskNo", "CALC-" + IdGen.bizNo("T"),
-                    "note", "已提交，等待后台核算引擎 F1~F5 自动汇总"));
-        } catch (Exception e) {
-            return Result.fail(500, "提交失败：" + e.getMessage());
+        EntActivityData existing = mapper.selectById(id);
+        if (existing == null) {
+            return Result.fail(404, "活动数据不存在");
         }
+        if (!existing.getOrgId().equals(orgId)) {
+            return Result.fail(403, "无权操作其他企业的数据");
+        }
+        existing.setDataStatus("SUBMITTED");
+        existing.setUpdateTime(LocalDateTime.now());
+        mapper.updateById(existing);
+        // 触发核算任务（演示模式：仅返回引用，后续由定时任务或事件驱动）
+        return Result.ok(Map.of(
+                "id", id,
+                "status", "SUBMITTED",
+                "calcTaskNo", "CALC-" + IdGen.bizNo("T"),
+                "note", "已提交，等待后台核算引擎 F1~F5 自动汇总"));
     }
 }
