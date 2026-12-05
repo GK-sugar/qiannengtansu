@@ -97,6 +97,15 @@ class NationalFinalIssueControllerTest {
         assertEquals("QN-PP-2026-0100", result.getData().get("passportNo"));
         assertEquals("token-0100", result.getData().get("verifyToken"));
 
+        // nat_final_issue 存 tCO2e，签发服务必须收到 kgCO2e
+        ArgumentCaptor<BigDecimal> totalCaptor = ArgumentCaptor.forClass(BigDecimal.class);
+        ArgumentCaptor<BigDecimal> intensityCaptor = ArgumentCaptor.forClass(BigDecimal.class);
+        verify(passportService).issue(eq(ORG_ID), eq(APPLICATION_ID), eq("精煤（洗选产品）"),
+                eq("ISO 14067 / CBAM"), totalCaptor.capture(), intensityCaptor.capture(),
+                anyString(), eq(USER_ID));
+        assertEquals(0, totalCaptor.getValue().compareTo(new BigDecimal("3842750")));
+        assertEquals(0, intensityCaptor.getValue().compareTo(new BigDecimal("184.2")));
+
         // 已有 PENDING 行只能 update，不能再次 insert 触发 uk_nat_issue_app 冲突
         verify(finalIssueMapper, never()).insert(any(NatFinalIssue.class));
         ArgumentCaptor<NatFinalIssue> captor = ArgumentCaptor.forClass(NatFinalIssue.class);

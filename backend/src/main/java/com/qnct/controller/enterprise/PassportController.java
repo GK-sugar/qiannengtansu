@@ -95,6 +95,14 @@ public class PassportController {
         return Result.ok(out);
     }
 
+    @GetMapping("/products")
+    public Result<List<Map<String, Object>>> products() {
+        return Result.ok(jdbc.queryForList(
+                "SELECT id, product_name, function_unit FROM ent_product "
+                        + "WHERE org_id=? AND deleted=0 AND status='ENABLED' ORDER BY id DESC",
+                currentOrgId()));
+    }
+
     /** 新建护照申请：写入 passport_application（DRAFT），签发前不创建 carbon_passport */
     @PostMapping("/apply")
     @Transactional(rollbackFor = Exception.class)
@@ -110,14 +118,14 @@ public class PassportController {
         Long orgId = currentOrgId();
         Long userId = SecurityUtils.userId();
 
-        Long productId = null;
         List<Long> productIds = jdbc.queryForList(
                 "SELECT id FROM ent_product WHERE org_id=? AND product_name=? AND deleted=0 "
                         + "ORDER BY id DESC LIMIT 1",
                 Long.class, orgId, product);
-        if (!productIds.isEmpty()) {
-            productId = productIds.get(0);
+        if (productIds.isEmpty()) {
+            return Result.fail(400, "请选择企业已有产品");
         }
+        Long productId = productIds.get(0);
 
         String tempNo = "TMP-" + UUID.randomUUID();
         try {

@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -103,29 +102,16 @@ class PassportControllerTest {
     }
 
     @Test
-    void applyWithoutExistingProductStillStoresSnapshot() {
+    void applyRejectsProductNotBelongingToEnterprise() {
         when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("新产品")))
                 .thenReturn(List.of());
-        when(jdbc.queryForObject(contains("SELECT LAST_INSERT_ID()"), eq(Long.class))).thenReturn(5652L);
-        AtomicReference<Object[]> insertArgs = new AtomicReference<>();
-        when(jdbc.update(contains("INSERT INTO passport_application"), any(Object[].class)))
-                .thenAnswer(invocation -> {
-                    Object[] raw = invocation.getArguments();
-                    insertArgs.set(raw.length == 2 && raw[1] instanceof Object[]
-                            ? (Object[]) raw[1]
-                            : java.util.Arrays.copyOfRange(raw, 1, raw.length));
-                    return 1;
-                });
 
         Result<Map<String, Object>> result = controller.apply(
                 Map.of("product", "新产品", "standard", "EU CBAM"));
 
-        assertEquals(0, result.getCode());
-        Object[] args = insertArgs.get();
-        assertNull(args[2]);
-        assertEquals("新产品", args[3]);
-        assertEquals("CBAM", args[4]);
-        assertEquals("EU CBAM", args[5]);
+        assertEquals(400, result.getCode());
+        verify(jdbc, never()).update(contains("INSERT INTO passport_application"), any(Object[].class));
+        verify(passportMapper, never()).insert(any(CarbonPassport.class));
     }
 
     @Test

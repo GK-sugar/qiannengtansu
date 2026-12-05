@@ -85,6 +85,7 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
     {
       path: '#gov-admin', title: '注册与工具', titleEn: 'Administration & Tools', icon: 'Collection',
       children: [
+        { path: '/gov/passport', title: '护照初审', titleEn: 'Passport Review', icon: 'Stamp' },
         { path: '/gov/register', title: '注册审批', titleEn: 'Registration Review', icon: 'UserFilled' },
         { path: '/gov/factors', title: '因子库管理', titleEn: 'Factor Library', icon: 'Collection' },
         { path: '/gov/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }

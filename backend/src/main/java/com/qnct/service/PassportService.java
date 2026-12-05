@@ -39,12 +39,13 @@ public class PassportService {
     }
 
     /**
-     * 签发护照：先落库拿到真实主键，再以该主键作为哈希链 bizId 上链，
-     * 最后把链上 data_hash 回写为护照锚点。链写入失败时整单回滚，避免“有令牌、无存证”的护照。
+     * 签发护照：入参使用 kgCO2e（产品/护照存储基准）。先落库拿到真实主键，
+     * 再以该主键作为哈希链 bizId 上链，最后把链上 data_hash 回写为护照锚点。
+     * 链写入失败时整单回滚，避免“有令牌、无存证”的护照。
      */
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> issue(Long orgId, Long applicationId, String productName, String standard,
-                                     BigDecimal totalCo2e, BigDecimal intensity, String signer, Long operatorId) {
+                                     BigDecimal totalCo2eKg, BigDecimal intensityKg, String signer, Long operatorId) {
         if (applicationId == null) {
             throw new BizException(400, "护照签发缺少关联申请单");
         }
@@ -58,8 +59,8 @@ public class PassportService {
         p.setOrgId(orgId);
         p.setProductName(productName);
         p.setStandard(standard);
-        p.setTotalCo2e(totalCo2e);
-        p.setIntensity(intensity);
+        p.setTotalCo2e(totalCo2eKg);
+        p.setIntensity(intensityKg);
         p.setValidFrom(now.toLocalDate());
         p.setValidTo(now.toLocalDate().plusYears(1));
         p.setVerifyToken(token);
@@ -72,8 +73,8 @@ public class PassportService {
         snap.put("passportNo", no);
         snap.put("productName", productName);
         snap.put("standard", standard);
-        snap.put("totalCo2e", totalCo2e);
-        snap.put("intensity", intensity);
+        snap.put("totalCo2e", totalCo2eKg);
+        snap.put("intensity", intensityKg);
         snap.put("status", "VALID");
 
         // 先落库生成真实护照主键；公开验真按 carbon_passport.id 对账链块，bizId 不能再用固定值

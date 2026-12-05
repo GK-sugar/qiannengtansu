@@ -7,6 +7,7 @@ import com.qnct.entity.NatFinalIssue;
 import com.qnct.mapper.NatFinalIssueMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.PassportService;
+import com.qnct.util.CarbonUnit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -104,10 +105,11 @@ public class NationalFinalIssueController {
         }
 
         // 终审通过：签发防伪护照 → 写入哈希链存证（F10）→ 生成防伪令牌（F11）
+        // nat_final_issue 存 tCO2e，carbon_passport / 哈希链按 kgCO2e 存储
         Map<String, Object> issued = passportService.issue(
                 orgId, applicationId, rec.getProductName(), "ISO 14067 / CBAM",
-                rec.getTotalCo2e(), rec.getIntensity(), "国家应对气候变化战略中心 · 周司长",
-                SecurityUtils.userId());
+                CarbonUnit.tToKg(rec.getTotalCo2e()), CarbonUnit.tToKg(rec.getIntensity()),
+                "国家应对气候变化战略中心 · 周司长", SecurityUtils.userId());
 
         rec.setStatus("APPROVED");
         rec.setPassportNo((String) issued.get("passportNo"));
