@@ -1,7 +1,9 @@
 package com.qnct.controller.gov;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +17,7 @@ import java.util.Map;
  * 抽样计划 → 核查发现 → 整改（CAP）→ 核查声明，全流程挂在工作台任务下；
  * 任务来源复用 gov_inspection_task，发现项落 gov_verification_finding。
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/gov/verification")
 public class GovVerificationController {
@@ -88,7 +91,8 @@ public class GovVerificationController {
             String sql = "SELECT * FROM gov_verification_finding WHERE deleted=0" + scope + " ORDER BY id DESC LIMIT 100";
             return Result.ok(city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city));
         } catch (Exception e) {
-            return Result.ok(List.of());
+            log.warn("[GovVerification] 核查发现项加载失败: {}", e.getMessage(), e);
+            throw new BizException(500, "核查发现项加载失败");
         }
     }
 
@@ -184,7 +188,8 @@ public class GovVerificationController {
             }
             return Result.ok(jdbc.queryForList(sql));
         } catch (Exception e) {
-            return Result.ok(List.of());
+            log.warn("[GovVerification] EPD 核查列表加载失败: {}", e.getMessage(), e);
+            throw new BizException(500, "EPD 核查列表加载失败");
         }
     }
 
