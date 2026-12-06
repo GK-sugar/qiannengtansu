@@ -3,6 +3,7 @@ package com.qnct.controller.enterprise;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
+import com.qnct.dto.ReportDownloadRequest;
 import com.qnct.entity.CarbonReport;
 import com.qnct.entity.EntActivityData;
 import com.qnct.mapper.CarbonReportMapper;
@@ -49,7 +50,8 @@ public class ReportController {
     }
 
     @GetMapping("/{period}")
-    public Result<Map<String, Object>> report(@PathVariable String period) {
+    public Result<Map<String, Object>> report(@PathVariable String period,
+                                              @RequestParam(required = false) Long productId) {
         Long orgId = SecurityUtils.orgId();
         var login = SecurityUtils.current();
         String orgName = login.getOrgName();
@@ -58,7 +60,7 @@ public class ReportController {
         List<EntActivityData> rows = all.stream()
                 .filter(r -> period.equals(r.getPeriod()))
                 .toList();
-        return Result.ok(build(period, orgName, orgId, rows, all));
+        return Result.ok(build(period, orgName, orgId, productId, rows, all));
     }
 
     /** 本企业报告归档列表（证据链等页面选择业务对象用；字面量优先于 /{period}） */
@@ -81,7 +83,7 @@ public class ReportController {
                 orgId, pq.size(), pq.offset()), total == null ? 0 : total);
     }
 
-    private Map<String, Object> build(String period, String orgName, Long orgId,
+    private Map<String, Object> build(String period, String orgName, Long orgId, Long productId,
                                       List<EntActivityData> rows, List<EntActivityData> all) {
         BigDecimal totalKg = sum(rows);
         BigDecimal s1 = sum(rows.stream().filter(r -> "1".equals(r.getScope())).toList());
@@ -117,7 +119,7 @@ public class ReportController {
         addPie(pie, "范围二 · 外购电力", s2);
         addPie(pie, "范围三 · 运输", s3);
 
-        BigDecimal intensity = intensity(orgId, period);
+        BigDecimal intensity = intensity(orgId, productId, period);
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("period", period);
@@ -136,9 +138,10 @@ public class ReportController {
         return m;
     }
 
-    private BigDecimal intensity(Long orgId, String period) {
+    private BigDecimal intensity(Long orgId, Long productId, String period) {
         CarbonReport r = reportMapper.selectOne(new LambdaQueryWrapper<CarbonReport>()
                 .eq(CarbonReport::getOrgId, orgId)
+                .eq(productId != null, CarbonReport::getProductId, productId)
                 .eq(CarbonReport::getPeriod, period)
                 .isNotNull(CarbonReport::getIntensity)
                 .orderByDesc(CarbonReport::getCreateTime)
@@ -171,33 +174,65 @@ public class ReportController {
 
     /**
      * 下载核算报告：服务端渲染 A4 可打印 HTML → 存 sys_file（本地/OSS）→
-     * SHA-256 写哈希链（F10）→ 回填 carbon_report 归档记录。
+     * SHA-256 写哈希链（F10）→ 按 (org_id, product_id, period) 幂等归档 carbon_report。
      */
     @PostMapping("/download")
     @Transactional
-    public Result<Map<String, Object>> download(@RequestBody Map<String, String> body) {
-        String period = body.getOrDefault("period", "2026-10");
+    public Result<Map<String, Object>> download(@RequestBody ReportDownloadRequest req) {
+        String period = req == null || req.period() == null ? "" : req.period().trim();
+        if (period.isEmpty()) {
+            return Result.fail(400, "核算期 period 必填");
+        }
+        Long productId = req.productId();
+        if (productId == null) {
+            return Result.fail(400, "产品 productId 必填");
+        }
+        BigDecimal output = req.output();
+        if (output == null || output.compareTo(BigDecimal.ZERO) <= 0) {
+            return Result.fail(400, "产品产量 output 必须大于 0");
+        }
+        String outputUnit = req.outputUnit() == null || req.outputUnit().isBlank()
+                ? "t" : req.outputUnit().trim();
+
         Long orgId = SecurityUtils.orgId();
         var login = SecurityUtils.current();
         String orgName = login.getOrgName() == null || login.getOrgName().isBlank()
                 ? login.getUsername() : login.getOrgName();
 
+        List<Map<String, Object>> products = jdbc.queryForList(
+                "SELECT id, product_name, function_unit FROM ent_product "
+                        + "WHERE id=? AND org_id=? AND deleted=0",
+                productId, orgId);
+        if (products.isEmpty()) {
+            return Result.fail(400, "产品不存在或不属于当前企业");
+        }
+        String productName = products.get(0).get("product_name") == null
+                ? "未命名产品" : String.valueOf(products.get(0).get("product_name"));
+
         List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
                 .eq(EntActivityData::getOrgId, orgId)).stream()
                 .filter(r -> period.equals(r.getPeriod())).toList();
+        if (rows.isEmpty()) {
+            return Result.fail(400, "当前核算期没有可用于生成报告的活动数据");
+        }
 
-        String html = renderReport(period, orgName, orgId, rows);
-        String fileName = orgName + "_" + period + "_碳排放核算报告.html";
+        BigDecimal totalKg = sum(rows);
+        BigDecimal intensity = totalKg.divide(output, 6, RoundingMode.HALF_UP);
+
+        String html = renderReport(period, orgName, productName, outputUnit, intensity, orgId, rows);
+        String fileName = orgName + "_" + productName + "_" + period + "_碳排放核算报告.html";
         byte[] bytes = FileService.utf8(html);
         var stored = files.store("REPORT_FILE", null, fileName, "html", bytes, orgId, SecurityUtils.userId());
 
-        var block = hashChain.append("REPORT", orgId, "QR-" + period, Map.of(
+        var block = hashChain.append("REPORT", orgId, "QR-" + period + "-P" + productId, Map.of(
                 "period", period, "orgId", orgId, "orgName", orgName,
+                "productId", productId, "productName", productName,
                 "fileId", stored.id(), "fileName", fileName,
-                "sha256", stored.sha256(), "size", stored.size(), "rows", rows.size()),
-                SecurityUtils.userId());
+                "sha256", stored.sha256(), "size", stored.size(),
+                "rows", rows.size()), SecurityUtils.userId());
 
-        archiveReport(orgId, period, rows, stored.id(), stored.sha256());
+        archiveReport(orgId, productId, period, orgName, productName, totalKg, intensity,
+                stored.id(), stored.sha256());
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("fileId", stored.id());
@@ -206,31 +241,53 @@ public class ReportController {
         m.put("sha256", stored.sha256());
         m.put("size", stored.size());
         m.put("rows", rows.size());
+        m.put("productId", productId);
+        m.put("productName", productName);
+        m.put("intensity", intensity);
         m.put("blockSeq", block.getBlockSeq());
         m.put("chainHash", block.getDataHash());
         m.put("note", "报告文件已落库 sys_file 并写入哈希链；下载后可用浏览器「打印 → 另存为 PDF」归档");
         return Result.ok(m);
     }
 
-    /** carbon_report 归档：已有同组织同期记录则回填，否则新建（失败冒泡，与下载主流程同事务回滚） */
-    private void archiveReport(Long orgId, String period, List<EntActivityData> rows, long fileId, String sha) {
-        int updated = jdbc.update("UPDATE carbon_report SET report_file_id=?, hash_value=?, status='PUBLISHED', "
-                        + "generate_time=NOW(), total_co2e=? WHERE org_id=? AND period=? AND deleted=0",
-                fileId, sha, sum(rows), orgId, period);
-        if (updated == 0) {
-            String no = "QR-" + period + "-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
-            jdbc.update("INSERT INTO carbon_report (report_no,org_id,task_id,report_name,report_type,period,"
-                            + "total_co2e,report_file_id,status,hash_value,generate_time,create_by) "
-                            + "VALUES (?,?,0,?,'CARBON_FOOTPRINT',?,?,?,?,NOW(),?)",
-                    no, orgId, orgId + " " + period + " 碳排放核算报告", period, sum(rows), fileId, "PUBLISHED", sha);
-        }
+    /**
+     * carbon_report 归档：唯一键 (org_id, product_id, period) 保证同企业同产品同期只保留一条；
+     * 命中软删除记录时同时恢复 deleted=0。
+     */
+    private void archiveReport(Long orgId, Long productId, String period, String orgName,
+                               String productName, BigDecimal totalKg, BigDecimal intensity,
+                               long fileId, String sha) {
+        String no = "QR-" + period + "-P" + productId + "-"
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        String reportName = orgName + " " + productName + " " + period + " 碳排放核算报告";
+        jdbc.update("""
+                INSERT INTO carbon_report
+                  (report_no,org_id,task_id,product_id,report_name,report_type,period,
+                   total_co2e,intensity,report_file_id,status,hash_value,generate_time,create_by)
+                VALUES (?,?,0,?,?,'CARBON_FOOTPRINT',?,?,?,?,'PUBLISHED',?,NOW(),?)
+                AS new
+                ON DUPLICATE KEY UPDATE
+                  report_file_id=new.report_file_id,
+                  hash_value=new.hash_value,
+                  status='PUBLISHED',
+                  total_co2e=new.total_co2e,
+                  intensity=new.intensity,
+                  report_name=new.report_name,
+                  generate_time=NOW(),
+                  deleted=0
+                """,
+                no, orgId, productId, reportName, period,
+                totalKg, intensity, fileId, sha, SecurityUtils.userId());
     }
 
-    private String renderReport(String period, String orgName, Long orgId, List<EntActivityData> rows) {
+    private String renderReport(String period, String orgName, String productName, String outputUnit,
+                                BigDecimal intensity, Long orgId, List<EntActivityData> rows) {
         BigDecimal total = sum(rows);
         BigDecimal s1 = rows.stream().filter(r -> "1".equals(r.getScope())).map(this::nz).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal s2 = rows.stream().filter(r -> "2".equals(r.getScope())).map(this::nz).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal s3 = rows.stream().filter(r -> "3".equals(r.getScope())).map(this::nz).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String intensityText = intensity.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                + " kgCO₂e/" + FileService.esc(outputUnit);
         StringBuilder detail = new StringBuilder();
         for (EntActivityData r : rows) {
             detail.append("<tr><td>范围").append(FileService.esc(r.getScope())).append("</td><td>")
@@ -241,13 +298,10 @@ public class ReportController {
                     .append(r.getGwp() == null ? "-" : r.getGwp().toPlainString()).append("</td><td class=\"num\">")
                     .append(nz(r.getEmissionCo2e()).toPlainString()).append("</td></tr>");
         }
-        if (detail.length() == 0) {
-            detail.append("<tr><td colspan=\"7\" style=\"text-align:center;color:#888\">本期无活动数据</td></tr>");
-        }
         String genTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         return """
                 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-                <title>%1$s %2$s 碳排放核算报告</title>
+                <title>%11$s %2$s 碳排放核算报告</title>
                 <style>
                   @page { size: A4; margin: 18mm; }
                   body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1a2433; font-size: 13px; line-height: 1.8; }
@@ -263,11 +317,12 @@ public class ReportController {
                   td.num { text-align: right; font-variant-numeric: tabular-nums; }
                   .foot { margin-top: 30px; font-size: 11px; color: #66738a; border-top: 1px solid #d7e0ec; padding-top: 10px; }
                 </style></head><body>
-                <h1>%1$s %2$s 碳排放核算报告</h1>
+                <h1>%11$s %2$s 碳排放核算报告</h1>
                 <div class="sub">QIANNENG CARBON TRACE · 一键核算 · 哈希链存证</div>
-                <div class="meta"><span>企业：%1$s</span><span>核算期：%2$s</span><span>生成时间：%3$s</span><span>记录数：%4$d 条</span></div>
+                <div class="meta"><span>企业：%1$s</span><span>产品：%11$s</span><span>核算期：%2$s</span><span>生成时间：%3$s</span><span>记录数：%4$d 条</span></div>
                 <div class="cards">
                   <div class="card">排放总量<b>%5$.2f tCO₂e</b></div>
+                  <div class="card">碳强度<b>%12$s</b></div>
                   <div class="card">范围一<b>%6$.2f t</b></div>
                   <div class="card">范围二<b>%7$.2f t</b></div>
                   <div class="card">范围三<b>%8$.2f t</b></div>
@@ -278,7 +333,7 @@ public class ReportController {
                 文件 SHA-256 与区块号已写入 sys_hash_chain 存证，可在「审计中心 / 验真页」复核。机构号：%10$d。</div>
                 </body></html>
                 """.formatted(FileService.esc(orgName), FileService.esc(period), genTime, rows.size(),
-                t(total), t(s1), t(s2), t(s3), detail, orgId);
+                t(total), t(s1), t(s2), t(s3), detail, orgId, FileService.esc(productName), intensityText);
     }
 
     private BigDecimal nz(EntActivityData r) {
