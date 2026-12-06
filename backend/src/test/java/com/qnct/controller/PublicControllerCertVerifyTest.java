@@ -1,5 +1,7 @@
 package com.qnct.controller;
 
+import com.qnct.common.BizException;
+import com.qnct.config.RateLimitStore;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,9 +19,12 @@ import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,7 +53,8 @@ class PublicControllerCertVerifyTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new PublicController(passportService, hashChain, jdbc)).build();
+        mvc = MockMvcBuilders.standaloneSetup(
+                new PublicController(passportService, hashChain, jdbc, new RateLimitStore(null))).build();
     }
 
     private Map<String, Object> certRow(String status, String fileSha) {
@@ -73,6 +79,18 @@ class PublicControllerCertVerifyTest {
                 .thenReturn(List.of(certRow(status, fileSha)));
         when(jdbc.queryForObject(contains("FROM sys_hash_chain"), eq(Long.class), any(Object[].class)))
                 .thenReturn(469L);
+    }
+
+    @Test
+    void certAttemptLimitUsesSharedStore() {
+        RateLimitStore store = mock(RateLimitStore.class);
+        when(store.tryConsume(contains("cert-verify:"), eq(10), eq(600L))).thenReturn(false);
+        PublicController controller = new PublicController(passportService, hashChain, jdbc, store);
+
+        BizException error = assertThrows(BizException.class,
+                () -> controller.verifyCert(CERT_NO, CODE));
+
+        assertEquals(429, error.getCode());
     }
 
     @Test

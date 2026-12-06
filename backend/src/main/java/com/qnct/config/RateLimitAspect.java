@@ -3,10 +3,6 @@ package com.qnct.config;
 import com.qnct.common.RateLimitExceededException;
 import com.qnct.security.ClientIpUtils;
 import com.qnct.security.LoginUser;
-import io.github.bucket4j.Bandwidth;
-import io.github.bucket4j.Bucket;
-import io.github.bucket4j.Bucket4j;
-import io.github.bucket4j.Refill;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -20,26 +16,22 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.lang.reflect.Method;
-import java.time.Duration;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * {@link RateLimit} 注解 AOP 实现。
  * <p>
- * 使用 bucket4j 单机内存令牌桶（{@link Bucket}），桶实例缓存在 JVM 本地 {@link ConcurrentHashMap}。
- * 生产如需多实例协同，可替换为 bucket4j-redis 的 {@code RedisBucket}（key 保持一致即可平滑切换）。
+ * 计数委托给 {@link RateLimitStore}：生产启用 Redis 时多实例共享，Redis 不可用时降级为本地 bucket4j。
  */
 @Slf4j
 @Aspect
 @Component
 public class RateLimitAspect {
 
-    /**
-     * 本地桶缓存：key = 前缀 ":" 维度 key；value = bucket4j 本地令牌桶（线程安全）。
-     * 使用 {@link ConcurrentHashMap#computeIfAbsent} 保证并发下同一 key 只创建一次桶。
-     */
-    private final ConcurrentMap<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private final RateLimitStore store;
+
+    public RateLimitAspect(RateLimitStore store) {
+        this.store = store;
+    }
 
     /**
      * 拦截所有 Controller 方法上的 {@link RateLimit}，并 fallback 到类级注解。
@@ -97,27 +89,13 @@ public class RateLimitAspect {
         return pjp.proceed();
     }
 
-    /** 尝试消耗 1 个令牌；不足则抛 {@link RateLimitExceededException}。 */
+    /** 尝试消耗 1 次配额；不足则抛 {@link RateLimitExceededException}。 */
     private void doConsume(String bucketKey, RateLimit ann) {
-        Bucket bucket = buckets.computeIfAbsent(bucketKey, k -> buildBucket(ann));
-        if (!bucket.tryConsume(1)) {
+        if (!store.tryConsume(bucketKey, ann.requests(), ann.seconds())) {
             long retryAfter = Math.max(1L, ann.seconds());
             log.warn("[RateLimit] 限流触发 bucketKey={} requests={}/{}s", bucketKey, ann.requests(), ann.seconds());
             throw new RateLimitExceededException(retryAfter);
         }
-    }
-
-    /** 按注解参数构建 bucket4j 本地桶（匀速填充，窗口内上限 requests 次）。 */
-    private Bucket buildBucket(RateLimit ann) {
-        long capacity = Math.max(1, ann.requests());
-        long seconds = Math.max(1L, ann.seconds());
-        Bandwidth bw = Bandwidth.classic(
-                capacity,
-                Refill.smooth(capacity, Duration.ofSeconds(seconds))
-        );
-        return Bucket4j.builder()
-                .addLimit(bw)
-                .build();
     }
 
     // ---------------------------------------------------------------------

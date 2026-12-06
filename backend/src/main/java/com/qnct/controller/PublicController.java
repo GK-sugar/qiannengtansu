@@ -3,6 +3,7 @@ package com.qnct.controller;
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.config.RateLimit;
+import com.qnct.config.RateLimitStore;
 import com.qnct.security.ClientIpUtils;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
@@ -32,34 +33,22 @@ public class PublicController {
     private final PassportService passportService;
     private final HashChainServiceImpl hashChain;
     private final JdbcTemplate jdbc;
+    private final RateLimitStore rateLimitStore;
 
     /** 单证书维度尝试窗口：10 分钟内最多 10 次，超出返回 429 */
     private static final int CERT_MAX_ATTEMPTS = 10;
-    private static final long CERT_WINDOW_MS = 10 * 60 * 1000L;
-    private final Map<String, long[]> certAttempts = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long CERT_WINDOW_SECONDS = 10 * 60L;
 
-    public PublicController(PassportService passportService, HashChainServiceImpl hashChain, JdbcTemplate jdbc) {
+    public PublicController(PassportService passportService, HashChainServiceImpl hashChain,
+                            JdbcTemplate jdbc, RateLimitStore rateLimitStore) {
         this.passportService = passportService;
         this.hashChain = hashChain;
         this.jdbc = jdbc;
+        this.rateLimitStore = rateLimitStore;
     }
 
     private boolean certAttemptAllowed(String certNo) {
-        long now = System.currentTimeMillis();
-        if (certAttempts.size() > 5000) {
-            certAttempts.entrySet().removeIf(e -> now - e.getValue()[0] > CERT_WINDOW_MS);
-            if (certAttempts.size() > 20000) {
-                certAttempts.clear();
-            }
-        }
-        long[] w = certAttempts.computeIfAbsent(certNo, k -> new long[]{now, 0});
-        synchronized (w) {
-            if (now - w[0] > CERT_WINDOW_MS) {
-                w[0] = now;
-                w[1] = 0;
-            }
-            return ++w[1] <= CERT_MAX_ATTEMPTS;
-        }
+        return rateLimitStore.tryConsume("cert-verify:" + certNo, CERT_MAX_ATTEMPTS, CERT_WINDOW_SECONDS);
     }
 
     @RateLimit(requests = 20, seconds = 60, key = "public_verify")

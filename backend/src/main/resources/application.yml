@@ -137,8 +137,8 @@ management:
       env: ${SPRING_PROFILES_ACTIVE:dev}
   health:
     redis:
-      # Redis 目前无业务使用（Token 为无状态 JWT），健康检查不检测它；
-      # 未启动 Redis 时 health 仍为 UP。将来启用 Redis（如 Token 黑名单）时删掉此行即可。
+      # 生产启用 Redis 后用于限流共享计数；dev 未启动 Redis 时 health 仍为 UP，限流自动降级本地桶。
+      # 将来把 Redis 作为强依赖（如 JWT 黑名单）时删掉此行即可
       enabled: false
 
 logging:
