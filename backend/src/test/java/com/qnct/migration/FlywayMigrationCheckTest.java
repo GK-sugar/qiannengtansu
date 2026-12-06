@@ -175,6 +175,39 @@ class FlywayMigrationCheckTest {
                 assertEquals(0, result.getInt(1), "V36 活动数据 product_id 悬空");
             }
 
+            // V37：collation 统一、task_id 置空、索引清理
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+                            + "AND table_name IN ('cbam_certificate','cbam_verification_report','compliance_calendar',"
+                            + "'energy_benchmark','methodology_library','nat_emission_year','nat_sector_emission',"
+                            + "'policy_document','prov_emission_year','ref_cn_product','sc_scope3_rule','sys_api_key') "
+                            + "AND table_collation <> 'utf8mb4_unicode_ci'")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V37 仍有非 utf8mb4_unicode_ci 表");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM carbon_report WHERE task_id IS NOT NULL")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V37 carbon_report.task_id 未置空");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND ("
+                            + "(table_name='energy_benchmark' AND index_name='idx_industry') OR "
+                            + "(table_name='ent_product' AND index_name='idx_product_org') OR "
+                            + "(table_name='sys_dict_item' AND index_name='idx_dict_item_code') OR "
+                            + "(table_name='sys_hash_chain' AND index_name='idx_chain_biz'))")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V37 冗余前缀索引未删除");
+            }
+
+            // V38：关键外键存在
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(DISTINCT constraint_name) FROM information_schema.table_constraints "
+                            + "WHERE constraint_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'")) {
+                assertTrue(result.next());
+                assertTrue(result.getInt(1) >= 11, "V38 关键外键数量不足");
+            }
+
             String salt = System.getenv("HASH_SALT");
             if (salt == null || salt.isBlank()) {
                 salt = "QNCT-SITE-SALT-2026";

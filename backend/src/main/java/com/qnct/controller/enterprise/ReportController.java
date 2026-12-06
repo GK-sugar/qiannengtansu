@@ -268,7 +268,7 @@ public class ReportController {
                 INSERT INTO carbon_report
                   (report_no,org_id,task_id,product_id,report_name,report_type,period,
                    total_co2e,intensity,report_file_id,status,hash_value,generate_time,create_by)
-                VALUES (?,?,0,?,?,'CARBON_FOOTPRINT',?,?,?,?,'PUBLISHED',?,NOW(),?)
+                VALUES (?,?,NULL,?,?,'CARBON_FOOTPRINT',?,?,?,?,'PUBLISHED',?,NOW(),?)
                 AS new
                 ON DUPLICATE KEY UPDATE
                   report_file_id=new.report_file_id,
