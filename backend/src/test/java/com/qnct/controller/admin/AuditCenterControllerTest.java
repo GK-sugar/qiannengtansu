@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qnct.common.BizException;
 import com.qnct.common.PageResult;
 import com.qnct.common.Result;
 import com.qnct.entity.SysAuditLog;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -104,6 +106,21 @@ class AuditCenterControllerTest {
         assertEquals(0, result.getCode());
         assertEquals(1, result.getData().getRecords().size());
         assertFalse(result.getData().getRecords().get(0).hasSnapshot());
+    }
+
+    @Test
+    void logListRejectsInvalidPageAndSize() {
+        assertEquals(400, assertThrows(BizException.class, () -> controller.logs(0, 10, null, null)).getCode());
+        assertEquals(400, assertThrows(BizException.class, () -> controller.logs(1, 0, null, null)).getCode());
+        assertEquals(400, assertThrows(BizException.class, () -> controller.logs(1, -1, null, null)).getCode());
+    }
+
+    @Test
+    void logListRejectsOversizedPageSize() {
+        BizException error = assertThrows(BizException.class,
+                () -> controller.logs(1, 100_000, null, null));
+        assertEquals(400, error.getCode());
+        assertTrue(error.getMessage().contains("100"));
     }
 
     private SysAuditLog log(Long id, String result) {

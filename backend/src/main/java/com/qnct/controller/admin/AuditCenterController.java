@@ -46,6 +46,9 @@ public class AuditCenterController {
                                                  @RequestParam(defaultValue = "10") long size,
                                                  @RequestParam(required = false) String module,
                                                  @RequestParam(required = false) String kw) {
+        if (page < 1) throw new BizException(400, "page 必须大于等于 1");
+        if (size < 1) throw new BizException(400, "size 必须大于等于 1");
+        if (size > 100) throw new BizException(400, "size 不能超过 100");
         var query = new LambdaQueryWrapper<SysAuditLog>()
                 .eq(module != null && !module.isBlank(), SysAuditLog::getModule, module)
                 .and(kw != null && !kw.isBlank(), wrapper -> wrapper
