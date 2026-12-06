@@ -7,6 +7,8 @@ import com.qnct.security.ClientIpUtils;
 import com.qnct.service.PassportService;
 import com.qnct.service.impl.HashChainServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,6 +26,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/public")
 public class PublicController {
+
+    private static final Logger log = LoggerFactory.getLogger(PublicController.class);
 
     private final PassportService passportService;
     private final HashChainServiceImpl hashChain;
@@ -83,7 +87,8 @@ public class PublicController {
             jdbc.update("INSERT INTO sys_verify_log (passport_id, passport_no, verify_token, result, ip, user_agent) "
                             + "VALUES (NULL, ?, ?, ?, ?, ?)",
                     passportNo, t, pass ? "PASS" : "FAIL", ip, ua);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("公开验真留痕写入失败，passportNo={}", passportNo, e);
         }
     }
 
@@ -141,7 +146,8 @@ public class PublicController {
             blockSeq = jdbc.queryForObject(
                     "SELECT block_seq FROM sys_hash_chain WHERE biz_type='CBAM_CERT' AND biz_id=? "
                             + "ORDER BY block_seq DESC LIMIT 1", Long.class, r.get("id"));
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("CBAM 证书验真：存证区块查询失败，certId={}", r.get("id"), e);
         }
         String message;
         if (revoked) {

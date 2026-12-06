@@ -9,6 +9,8 @@ import com.qnct.mapper.EntLogisticsTripMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.GeoService;
 import com.qnct.util.IdGen;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -31,6 +33,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/enterprise/logistics")
 public class LogisticsController {
+
+    private static final Logger log = LoggerFactory.getLogger(LogisticsController.class);
 
     /** F4 范围三货运排放因子默认值：kgCO2e/(t·km)，来自 IPCC 2006 / 中国交通运输部指南。 */
     private static final double F4_FACTOR_ROAD   = 0.062;
@@ -276,7 +280,8 @@ public class LogisticsController {
         if (t.getRouteJson() != null && !t.getRouteJson().isBlank()) {
             try {
                 routeObj = objectMapper.readValue(t.getRouteJson(), Object.class);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                log.warn("物流运单 route_json 解析失败，tripId={}，按空路线返回", t.getId(), e);
                 routeObj = new ArrayList<>();
             }
         }

@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.qnct.common.Result;
 import com.qnct.entity.NatBlacklist;
 import com.qnct.mapper.NatBlacklistMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -20,6 +22,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/national/blacklist")
 public class NationalBlacklistController {
+
+    private static final Logger log = LoggerFactory.getLogger(NationalBlacklistController.class);
 
     private final NatBlacklistMapper blacklistMapper;
 
@@ -38,8 +42,8 @@ public class NationalBlacklistController {
                     out.add(toRow(r));
                 }
             }
-        } catch (Exception ignored) {
-            // 查询失败时返回真实空列表，不再用演示通报兜底。
+        } catch (Exception e) {
+            log.warn("黑名单查询失败，返回空列表", e);
         }
         return Result.ok(out);
     }
@@ -106,10 +110,7 @@ public class NationalBlacklistController {
         r.setEvidenceNo(body.getOrDefault("evidenceNo", ""));
         r.setCreateTime(LocalDateTime.now());
         r.setUpdateTime(LocalDateTime.now());
-        try {
-            r.setOrgId(parseLong(body.getOrDefault("orgId", ""), 0L));
-        } catch (Exception ignored) {
-        }
+        r.setOrgId(parseLong(body.getOrDefault("orgId", ""), 0L));
         blacklistMapper.insert(r);
         return Result.ok(toRow(r));
     }

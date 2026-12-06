@@ -141,7 +141,8 @@ public class LlmGatewayImpl implements LlmGateway {
             row.setCostTokens(tokens);
             row.setCreateTime(LocalDateTime.now());
             invokeLogMapper.insert(row);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("LLM 调用日志写入失败，不影响本次回答", e);
         }
     }
 

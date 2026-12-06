@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.EntEvidenceChain;
 import com.qnct.security.SecurityUtils;
@@ -45,7 +46,11 @@ public class EvidenceController {
         chain.setMaterialName(str(body.get("materialName")));
         Object amount = body.get("amount");
         if (amount != null) {
-            try { chain.setAmount(new BigDecimal(amount.toString())); } catch (Exception ignored) {}
+            try {
+                chain.setAmount(new BigDecimal(amount.toString()));
+            } catch (NumberFormatException e) {
+                throw new BizException(400, "amount 格式不正确");
+            }
         }
         chain.setRemark(str(body.get("remark")));
         Object sort = body.get("sort");

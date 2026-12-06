@@ -7,6 +7,8 @@ import com.qnct.entity.NatTariffRule;
 import com.qnct.mapper.NatTariffRuleMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.util.CarbonMath;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +27,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/enterprise/cbam")
 public class CbamController {
+
+    private static final Logger log = LoggerFactory.getLogger(CbamController.class);
 
     private final JdbcTemplate jdbc;
     private final NatTariffRuleMapper tariffMapper;
@@ -115,7 +119,8 @@ public class CbamController {
             if (sum != null) {
                 priorExport = sum;
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("CBAM 申报：年度累计出口量查询失败，orgId={} year={}，本次按 0 计算", orgId, year, e);
         }
         BigDecimal annualExport = priorExport.add(exportQty);
         boolean exempt = annualExport.compareTo(new BigDecimal("50")) < 0;

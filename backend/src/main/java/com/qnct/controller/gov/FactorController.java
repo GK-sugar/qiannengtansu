@@ -8,6 +8,8 @@ import com.qnct.entity.EmissionFactor;
 import com.qnct.event.BizNotificationEvent;
 import com.qnct.mapper.EmissionFactorMapper;
 import com.qnct.security.SecurityUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,6 +27,8 @@ import java.util.regex.Pattern;
 @RestController
 @RequestMapping("/api/v1/gov/factors")
 public class FactorController {
+
+    private static final Logger log = LoggerFactory.getLogger(FactorController.class);
 
     private static final Pattern VERSION = Pattern.compile("V(\\d+)\\.(\\d+)", Pattern.CASE_INSENSITIVE);
 
@@ -133,7 +137,8 @@ public class FactorController {
                     .ne(keepId != null, EmissionFactor::getId, keepId)
                     .set(EmissionFactor::getStatus, "ARCHIVED")
                     .set(EmissionFactor::getUpdateTime, LocalDateTime.now()));
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("因子库：归档旧版本失败，factorCode={} keepId={}", factorCode, keepId, e);
         }
     }
 
@@ -167,7 +172,8 @@ public class FactorController {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("因子库：版本号查询失败，factorCode={}，使用默认 V1.1", factorCode, e);
         }
         return "V" + major + "." + (minor + 1);
     }

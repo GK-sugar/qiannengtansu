@@ -8,6 +8,8 @@ import com.qnct.mapper.NatFinalIssueMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.PassportService;
 import com.qnct.util.CarbonUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +29,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/national/issuance")
 public class NationalFinalIssueController {
+
+    private static final Logger log = LoggerFactory.getLogger(NationalFinalIssueController.class);
 
     private final NatFinalIssueMapper finalIssueMapper;
     private final PassportService passportService;
@@ -51,8 +55,8 @@ public class NationalFinalIssueController {
                     out.add(toRow(r));
                 }
             }
-        } catch (Exception ignored) {
-            // 查询失败时返回真实空列表，不再用演示申请兜底。
+        } catch (Exception e) {
+            log.warn("终审待办查询失败，返回空列表", e);
         }
         return Result.ok(out);
     }
@@ -156,8 +160,8 @@ public class NationalFinalIssueController {
                     out.add(toRow(r));
                 }
             }
-        } catch (Exception ignored) {
-            // 查询失败时返回真实空列表，不再生成演示护照号或区块号。
+        } catch (Exception e) {
+            log.warn("已签发护照查询失败，返回空列表", e);
         }
         return Result.ok(out);
     }
