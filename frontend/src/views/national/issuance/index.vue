@@ -80,7 +80,7 @@
             </div>
           </div>
 
-          <div class="sub-title">{{ t('待签发核查报告', 'Pending Verifier Reports') }}（{{ pendingReports.length }}）</div>
+          <div class="sub-title">{{ t('待签发核查报告', 'Pending Verifier Reports') }}（{{ pendingTotal }}）</div>
           <el-table :data="pendingReports" size="small" v-loading="cbamPendingLoading" :empty-text="t('暂无待签发报告，请先登记核查报告', 'No pending reports. Please register a verifier report first')">
             <el-table-column prop="report_no" :label="t('报告编号', 'Report No.')" width="170">
               <template #default="{ row }"><b class="mono">{{ row.report_no }}</b></template>
@@ -100,8 +100,11 @@
               </template>
             </el-table-column>
           </el-table>
+          <el-pagination v-if="pendingTotal > pendingSize" class="pagination" layout="total, prev, pager, next"
+                         :total="pendingTotal" :current-page="pendingPage" :page-size="pendingSize"
+                         @current-change="onPendingPage" />
 
-          <div class="sub-title">{{ t('已签发证书', 'Issued Certificates') }}（{{ certs.length }}）</div>
+          <div class="sub-title">{{ t('已签发证书', 'Issued Certificates') }}（{{ certTotal }}）</div>
           <el-table :data="certs" size="small" v-loading="certLoading" :empty-text="t('暂无 CBAM 证书', 'No CBAM certificates')">
             <el-table-column prop="cert_no" :label="t('证书编号', 'Certificate No.')" width="200">
               <template #default="{ row }"><b class="mono">{{ row.cert_no }}</b></template>
@@ -130,6 +133,9 @@
               </template>
             </el-table-column>
           </el-table>
+          <el-pagination v-if="certTotal > certSize" class="pagination" layout="total, prev, pager, next"
+                         :total="certTotal" :current-page="certPage" :page-size="certSize"
+                         @current-change="onCertPage" />
         </el-tab-pane>
       </el-tabs>
     </div>
@@ -332,6 +338,9 @@ interface CertRow {
 }
 const certs = ref<CertRow[]>([])
 const certLoading = ref(false)
+const certPage = ref(1)
+const certSize = ref(10)
+const certTotal = ref(0)
 const certError = ref(false)
 const downloadingId = ref<number | null>(null)
 
@@ -347,6 +356,9 @@ interface PendingReport {
   conclusion?: string
 }
 const pendingReports = ref<PendingReport[]>([])
+const pendingPage = ref(1)
+const pendingSize = ref(10)
+const pendingTotal = ref(0)
 const cbamPendingLoading = ref(false)
 const orgs = ref<{ id: number; name: string; city?: string }[]>([])
 const reportVisible = ref(false)
@@ -555,11 +567,16 @@ async function loadCerts() {
   certLoading.value = true
   certError.value = false
   try {
-    const data = unwrapData<CertRow[]>(await request.get('/v1/national/cbam/cert/list'))
+    const res: any = await request.get('/v1/national/cbam/cert/list', {
+      params: { page: certPage.value, size: certSize.value }
+    })
+    const data = res?.data
     if (!Array.isArray(data)) throw new Error(t('证书响应格式不正确', 'Certificate response format is incorrect'))
     certs.value = data
+    certTotal.value = Number(res?.total ?? data.length)
   } catch {
     certs.value = []
+    certTotal.value = 0
     certError.value = true
   } finally {
     certLoading.value = false
@@ -569,14 +586,29 @@ async function loadCerts() {
 async function loadPendingReports() {
   cbamPendingLoading.value = true
   try {
-    const data = unwrapData<PendingReport[]>(await request.get('/v1/national/cbam/cert/pending'))
+    const res: any = await request.get('/v1/national/cbam/cert/pending', {
+      params: { page: pendingPage.value, size: pendingSize.value }
+    })
+    const data = res?.data
     if (!Array.isArray(data)) throw new Error(t('待签发响应格式不正确', 'Pending issuance response format is incorrect'))
     pendingReports.value = data
+    pendingTotal.value = Number(res?.total ?? data.length)
   } catch {
     pendingReports.value = []
+    pendingTotal.value = 0
   } finally {
     cbamPendingLoading.value = false
   }
+}
+
+function onCertPage(next: number) {
+  certPage.value = next
+  void loadCerts()
+}
+
+function onPendingPage(next: number) {
+  pendingPage.value = next
+  void loadPendingReports()
 }
 
 async function loadOrgs() {
@@ -756,5 +788,6 @@ onMounted(async () => {
 .verify-line { font-size: 12.5px; color: var(--qn-text); &.dim { color: var(--qn-text-3); font-size: 11.5px; word-break: break-all; } }
 .verify-note { margin-top: 4px; font-size: 11.5px; color: var(--qn-text-3); line-height: 1.7; }
 .lan-tip { color: #64748b; padding-top: 4px; border-top: 1px dashed var(--qn-border); }
+.pagination { margin-top: 14px; justify-content: flex-end; }
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: 1fr 1fr; } }
 </style>

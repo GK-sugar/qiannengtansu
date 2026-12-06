@@ -1,6 +1,7 @@
 package com.qnct.controller.national;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.entity.NatMutualScan;
 import com.qnct.mapper.NatMutualScanMapper;
@@ -45,10 +46,19 @@ public class NationalMonitorController {
     }
 
     @GetMapping("/scans")
-    public Result<List<Map<String, Object>>> scans() {
+    public Result<List<Map<String, Object>>> scans(@RequestParam(required = false) Integer page,
+                                                   @RequestParam(required = false) Integer size) {
+        if (!PageQuery.requested(page, size)) {
+            List<NatMutualScan> rows = scanMapper.selectList(new LambdaQueryWrapper<NatMutualScan>()
+                    .orderByDesc(NatMutualScan::getScanTime).last("LIMIT 60"));
+            return Result.ok(rows.stream().map(this::toRow).toList());
+        }
+        PageQuery pq = PageQuery.of(page, size);
+        Long total = scanMapper.selectCount(new LambdaQueryWrapper<>());
         List<NatMutualScan> rows = scanMapper.selectList(new LambdaQueryWrapper<NatMutualScan>()
-                .orderByDesc(NatMutualScan::getScanTime).last("LIMIT 60"));
-        return Result.ok(rows.stream().map(this::toRow).toList());
+                .orderByDesc(NatMutualScan::getScanTime)
+                .last("LIMIT " + pq.size() + " OFFSET " + pq.offset()));
+        return Result.okPage(rows.stream().map(this::toRow).toList(), total == null ? 0 : total);
     }
 
     private Map<String, Object> toRow(NatMutualScan scan) {

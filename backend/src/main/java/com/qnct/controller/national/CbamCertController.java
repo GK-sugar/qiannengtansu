@@ -1,5 +1,6 @@
 package com.qnct.controller.national;
 
+import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.entity.CbamCertificate;
 import com.qnct.mapper.CbamCertificateMapper;
@@ -50,11 +51,20 @@ public class CbamCertController {
 
     /** 待签发：CBAM 报告中 review_by 已填（表示已审核通过）且尚未签发证书的 */
     @GetMapping("/pending")
-    public Result<List<Map<String, Object>>> pending() {
-        return Result.ok(jdbc.queryForList(
-                "SELECT r.*, o.name AS org_name FROM cbam_verification_report r LEFT JOIN sys_org o ON o.id=r.org_id "
-                        + "LEFT JOIN cbam_certificate c ON c.report_id=r.id "
-                        + "WHERE c.id IS NULL AND r.review_by IS NOT NULL AND r.deleted=0 ORDER BY r.report_no DESC LIMIT 50"));
+    public Result<List<Map<String, Object>>> pending(@RequestParam(required = false) Integer page,
+                                                     @RequestParam(required = false) Integer size) {
+        String select = "SELECT r.*, o.name AS org_name ";
+        String from = "FROM cbam_verification_report r LEFT JOIN sys_org o ON o.id=r.org_id "
+                + "LEFT JOIN cbam_certificate c ON c.report_id=r.id "
+                + "WHERE c.id IS NULL AND r.review_by IS NOT NULL AND r.deleted=0";
+        String order = " ORDER BY r.report_no DESC";
+        if (!PageQuery.requested(page, size)) {
+            return Result.ok(jdbc.queryForList(select + from + order + " LIMIT 50"));
+        }
+        PageQuery pq = PageQuery.of(page, size);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class);
+        return Result.okPage(jdbc.queryForList(
+                select + from + order + " LIMIT ? OFFSET ?", pq.size(), pq.offset()), total == null ? 0 : total);
     }
 
     /** 企业下拉（报告登记用） */
@@ -220,18 +230,32 @@ public class CbamCertController {
 
     /** 证书列表（按 org 过滤） */
     @GetMapping("/list")
-    public Result<List<Map<String, Object>>> list(@RequestParam(required = false) Long orgId) {
-        StringBuilder sql = new StringBuilder(
-                "SELECT c.id, c.cert_no, c.org_id, c.org_name, c.period_year, c.volume_co2e, "
-                        + "c.cn_code, c.product_name, c.status, c.issue_time, c.verify_hash "
-                        + "FROM cbam_certificate c WHERE c.deleted=0");
+    public Result<List<Map<String, Object>>> list(@RequestParam(required = false) Long orgId,
+                                                  @RequestParam(required = false) Integer page,
+                                                  @RequestParam(required = false) Integer size) {
+        StringBuilder where = new StringBuilder(" WHERE c.deleted=0");
         List<Object> args = new ArrayList<>();
-        if (orgId != null) { sql.append(" AND c.org_id=?"); args.add(orgId); }
-        sql.append(" ORDER BY c.issue_time DESC LIMIT 200");
-        List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
+        if (orgId != null) { where.append(" AND c.org_id=?"); args.add(orgId); }
+        String select = "SELECT c.id, c.cert_no, c.org_id, c.org_name, c.period_year, c.volume_co2e, "
+                + "c.cn_code, c.product_name, c.status, c.issue_time, c.verify_hash "
+                + "FROM cbam_certificate c";
+        String order = " ORDER BY c.issue_time DESC";
+        List<Object> dataArgs = new ArrayList<>(args);
+        Long total = null;
+        if (!PageQuery.requested(page, size)) {
+            dataArgs.add(200);
+            select += where + order + " LIMIT ?";
+        } else {
+            PageQuery pq = PageQuery.of(page, size);
+            total = jdbc.queryForObject("SELECT COUNT(*) FROM cbam_certificate c" + where + "", Long.class, args.toArray());
+            dataArgs.add(pq.size());
+            dataArgs.add(pq.offset());
+            select += where + order + " LIMIT ? OFFSET ?";
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList(select, dataArgs.toArray());
         // verify_code 不返回（安全）
         for (Map<String, Object> r : rows) r.remove("verify_code");
-        return Result.ok(rows);
+        return total == null ? Result.ok(rows) : Result.okPage(rows, total);
     }
 
     /** 吊销 */

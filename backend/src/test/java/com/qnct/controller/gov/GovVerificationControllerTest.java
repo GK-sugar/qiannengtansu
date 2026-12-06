@@ -43,7 +43,7 @@ class GovVerificationControllerTest {
         when(jdbc.queryForList(contains("FROM ent_product_footprint f")))
                 .thenReturn(List.of(Map.of("id", 1, "epd_status", "DECLARED")));
 
-        Result<List<Map<String, Object>>> result = controller().epdList(null);
+        Result<List<Map<String, Object>>> result = controller().epdList(null, null, null);
 
         assertEquals(0, result.getCode());
         assertEquals(1, result.getData().size());
@@ -104,7 +104,7 @@ class GovVerificationControllerTest {
         when(jdbc.queryForList(contains("FROM ent_product_footprint f")))
                 .thenThrow(new RuntimeException("boom"));
 
-        BizException e = assertThrows(BizException.class, () -> controller().epdList(null));
+        BizException e = assertThrows(BizException.class, () -> controller().epdList(null, null, null));
 
         assertEquals(500, e.getCode());
         assertTrue(e.getMessage().contains("EPD 核查列表加载失败"));

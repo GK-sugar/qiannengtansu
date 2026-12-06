@@ -1,6 +1,7 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.BizException;
+import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
 import com.qnct.security.SecurityUtils;
@@ -42,15 +43,18 @@ public class SealController {
 
     /** 意见书待回传/已回传清单（真实库表联查） */
     @GetMapping("/letters")
-    public Result<List<Map<String, Object>>> letters() {
+    public Result<List<Map<String, Object>>> letters(@RequestParam(required = false) Integer page,
+                                                     @RequestParam(required = false) Integer size) {
         String city = DataScopeContext.regionCity();
-        String sql = """
+        String select = """
                 SELECT l.id, l.letter_no AS no, o.name AS company,
                        COALESCE(p.period, DATE_FORMAT(l.create_time, '%Y-%m')) AS period,
                        COALESCE(u.real_name, '李处长') AS reviewer,
                        DATE_FORMAT(COALESCE(t.review_time, l.create_time), '%Y-%m-%d %H:%i') AS time,
                        l.stamped_file_id AS fileId, l.hash_value AS hash,
                        f.file_name AS fileName, l.stamp_time AS stampTime, l.content
+                """;
+        String from = """
                 FROM gov_approval_letter l
                 LEFT JOIN sys_org o ON o.id = l.org_id
                 LEFT JOIN gov_review_task t ON t.id = l.review_task_id
@@ -58,11 +62,22 @@ public class SealController {
                 LEFT JOIN sys_file f ON f.id = l.stamped_file_id AND f.deleted = 0
                 LEFT JOIN passport_application a ON a.id = l.application_id
                 LEFT JOIN data_package p ON p.id = a.data_package_id
-                """ + (city == null ? "" : " WHERE o.city = ?") + """
-                ORDER BY COALESCE(t.review_time, l.create_time) DESC
-                LIMIT 50
-                """;
-        List<Map<String, Object>> raw = city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city);
+                """ + (city == null ? "" : " WHERE o.city = ?");
+        String order = " ORDER BY COALESCE(t.review_time, l.create_time) DESC";
+        Object[] scopeArgs = city == null ? new Object[]{} : new Object[]{city};
+        Long total;
+        List<Map<String, Object>> raw;
+        if (!PageQuery.requested(page, size)) {
+            raw = jdbc.queryForList(select + from + order + " LIMIT 50", scopeArgs);
+            total = null;
+        } else {
+            PageQuery pq = PageQuery.of(page, size);
+            total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, scopeArgs);
+            Object[] dataArgs = city == null
+                    ? new Object[]{pq.size(), pq.offset()}
+                    : new Object[]{city, pq.size(), pq.offset()};
+            raw = jdbc.queryForList(select + from + order + " LIMIT ? OFFSET ?", dataArgs);
+        }
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : raw) {
             Map<String, Object> m = new LinkedHashMap<>(r);
@@ -71,7 +86,7 @@ public class SealController {
             m.put("hash", r.get("hash") == null ? "" : String.valueOf(r.get("hash")).substring(0, Math.min(16, String.valueOf(r.get("hash")).length())));
             out.add(m);
         }
-        return Result.ok(out);
+        return total == null ? Result.ok(out) : Result.okPage(out, total);
     }
 
     /** 生成意见书正文（服务端真实数据渲染，可打印/下载，生成事件上链） */

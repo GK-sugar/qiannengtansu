@@ -10,7 +10,7 @@
     <div class="page-card">
       <div class="page-card-title">
         <h3>{{ t('待处理审批意见书', 'Pending Letters') }}</h3>
-        <el-tag size="small" round type="warning">{{ pendingCount }} {{ t('份待回传', 'pending') }}</el-tag>
+        <el-tag size="small" round type="warning">{{ total }} {{ t('份意见书', 'letters') }}</el-tag>
         <el-tag size="small" round type="success" class="src-tag">{{ t('数据来自 gov_approval_letter', 'from gov_approval_letter') }}</el-tag>
       </div>
       <el-table :data="docs" size="small" v-loading="loading" :empty-text="t('暂无真实审批意见书', 'No opinion letters')">
@@ -42,6 +42,9 @@
           </template>
         </el-table-column>
       </el-table>
+      <el-pagination v-if="total > pageSize" class="pagination" layout="total, prev, pager, next"
+                     :total="total" :current-page="page" :page-size="pageSize"
+                     @current-change="onPageChange" />
       <div class="flow-tip">
         <el-icon><InfoFilled /></el-icon>
         {{ t('下载后请在打印窗口选择「另存为 PDF」，完成纸质盖章扫描后再上传；上传文件由后端存入 sys_file，SHA-256 写入哈希链（F10）并回写意见书记录，点击文件名可下载盖章件。', 'After download, "Save as PDF" in print dialog; upload scanned sealed copy; SHA-256 stored in hash chain (F10).') }}
@@ -52,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Download, InfoFilled, Upload } from '@element-plus/icons-vue'
 import request from '@/utils/request'
@@ -76,7 +79,9 @@ const docs = ref<Doc[]>([])
 const loading = ref(false)
 const uploading = ref(false)
 const loadError = ref('')
-const pendingCount = computed(() => docs.value.filter((doc) => !doc.returned).length)
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
 const fileInput = ref<HTMLInputElement>()
 const uploadRow = ref<Doc | null>(null)
 
@@ -84,7 +89,9 @@ async function loadDocs() {
   loading.value = true
   loadError.value = ''
   try {
-    const response: any = await request.get('/v1/gov/seal/letters')
+    const response: any = await request.get('/v1/gov/seal/letters', {
+      params: { page: page.value, size: pageSize.value }
+    })
     const rows = response?.data
     if (!Array.isArray(rows)) throw new Error(t('后端未返回真实意见书列表', 'Backend returned no opinion letters'))
     docs.value = rows.map((item: any) => ({
@@ -99,12 +106,19 @@ async function loadDocs() {
       fileHash: item.hash ? String(item.hash).slice(0, 16) : undefined,
       fileId: item.fileId ? Number(item.fileId) : undefined
     }))
+    total.value = Number(response?.total ?? rows.length)
   } catch (error: any) {
     docs.value = []
+    total.value = 0
     loadError.value = t('审批意见书加载失败：', 'Failed to load opinion letters: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
   }
+}
+
+function onPageChange(next: number) {
+  page.value = next
+  void loadDocs()
 }
 onMounted(loadDocs)
 
@@ -254,4 +268,5 @@ async function onFilePicked(event: Event) {
   :deep(.el-icon) { margin-top: 2px; color: var(--qn-primary); flex: none; }
 }
 .hidden-input { display: none; }
+.pagination { margin-top: 14px; justify-content: flex-end; }
 </style>

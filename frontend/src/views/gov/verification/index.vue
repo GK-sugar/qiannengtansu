@@ -50,7 +50,7 @@
           <div class="page-card-title">
             <h3>{{ t('EPD 声明核查', 'EPD Declaration Verification') }}</h3>
             <div class="filters">
-              <el-select v-model="epdFilter" size="small" :placeholder="t('状态筛选', 'Filter by status')" clearable style="width:140px">
+              <el-select v-model="epdFilter" size="small" :placeholder="t('状态筛选', 'Filter by status')" clearable style="width:140px" @change="onEpdFilterChange">
                 <el-option :label="t('待核查 DECLARED', 'Pending DECLARED')" value="DECLARED" />
                 <el-option :label="t('已通过 VERIFIED', 'Verified')" value="VERIFIED" />
                 <el-option :label="t('已驳回 REJECTED', 'Rejected')" value="REJECTED" />
@@ -82,6 +82,9 @@
             </el-table-column>
             <template #empty><el-empty :description="t('暂无 EPD 声明', 'No EPD declarations')" :image-size="70" /></template>
           </el-table>
+          <el-pagination v-if="epdTotal > epdSize" class="pagination" layout="total, prev, pager, next"
+                         :total="epdTotal" :current-page="epdPage" :page-size="epdSize"
+                         @current-change="onEpdPage" />
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -289,6 +292,9 @@ async function closeFinding(id: number) {
 const epdList = ref<any[]>([])
 const epdLoading = ref(false)
 const epdFilter = ref('')
+const epdPage = ref(1)
+const epdSize = ref(20)
+const epdTotal = ref(0)
 const epdDetailVisible = ref(false)
 const epdCurrent = ref<any>(null)
 const epdApproveVisible = ref(false)
@@ -313,12 +319,25 @@ function epdTag(s: string): any {
 async function loadEpd() {
   epdLoading.value = true
   try {
-    const r: any = await request.get('/v1/gov/verification/epd-list', { params: { status: epdFilter.value || undefined } })
-    epdList.value = Array.isArray(r?.data) ? r.data : []
+    const r: any = await request.get('/v1/gov/verification/epd-list', {
+      params: { status: epdFilter.value || undefined, page: epdPage.value, size: epdSize.value }
+    })
+    const rows = Array.isArray(r?.data) ? r.data : []
+    epdList.value = rows
+    epdTotal.value = Number(r?.total ?? rows.length)
   } catch (e: any) {
     epdList.value = []
+    epdTotal.value = 0
     ElMessage.error(t('EPD 核查列表加载失败', 'Failed to load EPD list') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   } finally { epdLoading.value = false }
+}
+function onEpdFilterChange() {
+  epdPage.value = 1
+  void loadEpd()
+}
+function onEpdPage(next: number) {
+  epdPage.value = next
+  void loadEpd()
 }
 function showEpdDetail(row: any) { epdCurrent.value = row; epdDetailVisible.value = true }
 function onEpdApprove(row: any) {

@@ -198,26 +198,39 @@ public class GovVerificationController {
     /** 待核查 EPD 声明列表（DECLARED 状态 + 已签发状态回显） */
     @GetMapping("/epd-list")
     public Result<List<Map<String, Object>>> epdList(
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
         try {
             String city = DataScopeContext.regionCity();
-            String sql = "SELECT f.id, f.product_name, f.functional_unit, f.period, f.output_qty, "
+            String select = "SELECT f.id, f.product_name, f.functional_unit, f.period, f.output_qty, "
                     + "f.total_co2e, f.per_unit, f.standard, f.boundary, f.epd_no, f.epd_status, "
                     + "f.org_id, o.name AS org_name, o.city, f.create_time "
-                    + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
-                    + "WHERE f.deleted=0 AND f.epd_status != 'DRAFT' "
-                    + "AND f.epd_status != 'NONE' "
-                    + (status != null && !status.isBlank() ? " AND f.epd_status=? " : "")
-                    + (city == null ? "" : " AND o.city=? ")
-                    + "ORDER BY f.create_time DESC LIMIT 100";
-            if (status != null && !status.isBlank() && city != null) {
-                return Result.ok(jdbc.queryForList(sql, status, city));
-            } else if (status != null && !status.isBlank()) {
-                return Result.ok(jdbc.queryForList(sql, status));
-            } else if (city != null) {
-                return Result.ok(jdbc.queryForList(sql, city));
+                    + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 ";
+            StringBuilder where = new StringBuilder(
+                    " WHERE f.deleted=0 AND f.epd_status != 'DRAFT' AND f.epd_status != 'NONE'");
+            List<Object> args = new ArrayList<>();
+            if (status != null && !status.isBlank()) {
+                where.append(" AND f.epd_status=?");
+                args.add(status);
             }
-            return Result.ok(jdbc.queryForList(sql));
+            if (city != null) {
+                where.append(" AND o.city=?");
+                args.add(city);
+            }
+            String order = " ORDER BY f.create_time DESC";
+            if (!PageQuery.requested(page, size)) {
+                String sql = select + where + order + " LIMIT 100";
+                return Result.ok(args.isEmpty() ? jdbc.queryForList(sql) : jdbc.queryForList(sql, args.toArray()));
+            }
+            PageQuery pq = PageQuery.of(page, size);
+            Long total = jdbc.queryForObject("SELECT COUNT(*) FROM ent_product_footprint f "
+                    + "JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 " + where, Long.class, args.toArray());
+            List<Object> dataArgs = new ArrayList<>(args);
+            dataArgs.add(pq.size());
+            dataArgs.add(pq.offset());
+            return Result.okPage(jdbc.queryForList(select + where + order + " LIMIT ? OFFSET ?",
+                    dataArgs.toArray()), total == null ? 0 : total);
         } catch (Exception e) {
             log.warn("[GovVerification] EPD 核查列表加载失败: {}", e.getMessage(), e);
             throw new BizException(500, "EPD 核查列表加载失败");
