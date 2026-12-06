@@ -50,7 +50,7 @@
 |------|----------|
 | Scope 3 分摊口径 | 按物料类型 + 规则默认因子估算，未接入供应商级实测排放 |
 | 煤质校验口径 | 化验单缺项按「缺失（不通过）」处理，避免漏检放行 |
-| 中英切换 | 菜单/顶栏/品牌/角色/时钟、Element Plus 组件文案，以及 **views 下全部 50 个页面正文** + 4 个公共组件（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout 均已中英切换（持久化到 localStorage；企业 18 / 省厅 9 / 核查 4 / 国家 6 / 超管 6 / 公共 7 全部经浏览器英文模式实测无 UI 残留；后端入库的公司名、车牌、地址、Scope 3 类别名等数据值按库中原样展示，不属于界面文案） |
+| 中英切换 | 菜单/顶栏/品牌/角色/时钟、Element Plus 组件文案，以及 **views 下全部 50 个页面正文** + 4 个公共组件（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout 均已中英切换（持久化到 localStorage；状态枚举、日期、图表与模板文案由 Vitest 词典/状态字典/模板覆盖扫描回归；后端入库的公司名、车牌、地址、Scope 3 类别名等数据值按库中原样展示，不属于界面文案） |
 | RBAC 权限生效 | 菜单 + 接口级已生效；默认按端授予接口权限，可在权限树中细化。权限变更后接口下一次请求生效，已登录用户的前端菜单需重新登录刷新 |
 | 国家级异常处置 | 当前仅处理跨国扫码 `DISCREPANCY`，由国家级直接处置；省厅派单联动已列入后期优化 |
 | AI 会话历史 | 按浏览器 tab 的 `sessionId` 写入 `ai_conversation/ai_message`，刷新可恢复；关闭 tab 后开始新会话，跨 tab 会话列表未实现 |
@@ -225,6 +225,8 @@
 JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 7（可选）· 端口 8082（后端）/ 5175（前端）
 
 > 生产环境建议锁定 MySQL 8.1.x（本项目 Flyway 10.22 已兼容 8.4，但生产按已在 CI 验证的小版本锁定更稳）。
+>
+> **生产账号安全**：使用 `prod` profile 启动时，如果 `enterprise / gov / agency / national / superadmin` 仍启用且密码仍是 README 公布的演示默认值，后端会拒绝启动。上线前请改密（BCrypt）或禁用账号：`UPDATE sys_user SET status='DISABLED' WHERE username IN ('enterprise','gov','agency','national','superadmin');`
 
 > MySQL 不可用时认证和业务查询直接失败，不再返回演示账号或假数据；外部能力未配 Key 时：AI 走知识库降级、地图走 Canvas 兜底、OSS 走本地磁盘，**化验单识别会明确返回 503「服务未配置」**。
 
