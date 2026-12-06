@@ -6,6 +6,8 @@ import com.qnct.mapper.CbamCertificateMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
 import com.qnct.service.HashChainService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,8 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/national/cbam/cert")
 public class CbamCertController {
+
+    private static final Logger log = LoggerFactory.getLogger(CbamCertController.class);
 
     @Qualifier("jdbcTemplate")
     private final JdbcTemplate jdbc;
@@ -93,7 +97,8 @@ public class CbamCertController {
             String agencyName = null;
             try {
                 agencyName = jdbc.queryForObject("SELECT name FROM sys_org WHERE id=?", String.class, agencyId);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                log.warn("CBAM 登记：核查机构名称读取失败，agencyId={}，使用默认名称", agencyId, e);
             }
             if (agencyName == null) agencyName = "第三方核查机构";
             Long seq = jdbc.queryForObject(
@@ -153,7 +158,8 @@ public class CbamCertController {
         if (orgName == null || orgName.isBlank()) {
             try {
                 orgName = jdbc.queryForObject("SELECT name FROM sys_org WHERE id=?", String.class, orgId);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                log.warn("CBAM 签发：企业名称读取失败，orgId={}，使用占位名称", orgId, e);
             }
         }
         c.setOrgName(orgName == null || orgName.isBlank() ? "org_" + orgId : orgName);
@@ -202,8 +208,9 @@ public class CbamCertController {
                 out.put("cached", true);
                 out.put("msg", "证书文件已存在，可直接下载");
                 return Result.ok(out);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
                 // 登记文件丢失则重新渲染
+                log.warn("CBAM 证书文件元数据读取失败，certId={} fileId={}，将重新渲染", id, fileIdObj, e);
             }
         }
         CbamCertificate c = mapper.selectById(id);

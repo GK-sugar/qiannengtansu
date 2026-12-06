@@ -2,6 +2,8 @@ package com.qnct.controller.enterprise;
 
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,6 +23,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/enterprise/carbon-account")
 public class CarbonAccountController {
+
+    private static final Logger log = LoggerFactory.getLogger(CarbonAccountController.class);
 
     private final JdbcTemplate jdbc;
 
@@ -162,7 +166,8 @@ public class CarbonAccountController {
             if (!rows.isEmpty() && rows.get(0).get("config_value") != null) {
                 return new BigDecimal(rows.get(0).get("config_value").toString());
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("碳账户：CEA 参考价配置读取失败，使用默认 90 元/t", e);
         }
         return new BigDecimal("90");
     }
@@ -182,7 +187,8 @@ public class CarbonAccountController {
                 out.put("deadline", deadline.toString());
                 out.put("daysLeft", daysLeft);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("碳账户：履约截止日历读取失败，本次不展示截止节点", e);
         }
         return out;
     }
@@ -203,7 +209,8 @@ public class CarbonAccountController {
                     "SELECT period, COALESCE(SUM(emission_co2e),0)/1000 AS emission FROM ent_activity_data "
                             + "WHERE org_id=? AND period LIKE ? AND deleted=0 GROUP BY period ORDER BY period", orgId, year + "%");
             list.addAll(rows);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("碳账户：月度排放序列读取失败，orgId={} year={}", orgId, year, e);
         }
         return list;
     }
