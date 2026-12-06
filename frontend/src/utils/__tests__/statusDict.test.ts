@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { autoLabel, dictLabel, statusTagType } from '../statusDict'
+import { setLocale } from '../i18n'
 
 describe('statusDict', () => {
+  afterEach(() => setLocale('zh'))
+
   it('maps known enum codes and keeps unknown codes readable', () => {
     expect(dictLabel('RECTIFY_STATUS', 'PENDING')).toBe('待整改')
     expect(dictLabel('RECTIFY_STATUS', 'UNKNOWN_CODE')).toBe('UNKNOWN_CODE')
@@ -10,6 +13,14 @@ describe('statusDict', () => {
 
   it('autoLabel resolves codes across groups', () => {
     expect(autoLabel('PENDING_PROVINCE')).toBe('待省级初审')
+  })
+
+  it('returns English labels in English mode', () => {
+    setLocale('en')
+    expect(dictLabel('RECTIFY_STATUS', 'PENDING')).toBe('Pending rectification')
+    expect(dictLabel('RISK_LEVEL', 'HIGH')).toBe('High risk')
+    expect(dictLabel('TRANSPORT_MODE', 'RAIL')).toBe('Rail')
+    expect(autoLabel('PENDING_PROVINCE')).toBe('Pending provincial review')
   })
 
   it('statusTagType returns a valid Element Plus tag type', () => {

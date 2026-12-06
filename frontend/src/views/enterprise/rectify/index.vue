@@ -17,20 +17,20 @@
             <template #default="{ row }"><span class="mono">{{ row.no }}</span></template>
           </el-table-column>
           <el-table-column prop="source" :label="t('来源', 'Source')" width="94">
-            <template #default="{ row }"><el-tag size="small" :type="row.source === t('初审退回', 'First Review Rejected') ? 'warning' : 'danger'" round>{{ row.source }}</el-tag></template>
+            <template #default="{ row }"><el-tag size="small" :type="row.source === '初审退回' ? 'warning' : 'danger'" round>{{ sourceText(row.source) }}</el-tag></template>
           </el-table-column>
           <el-table-column prop="topic" :label="t('事项', 'Issue')" min-width="180" show-overflow-tooltip />
           <el-table-column :label="t('风险', 'Risk')" width="70">
-            <template #default="{ row }"><span :class="'risk risk-' + row.risk">{{ row.risk }}</span></template>
+            <template #default="{ row }"><span :class="'risk risk-' + row.risk">{{ riskText(row.risk) }}</span></template>
           </el-table-column>
           <el-table-column :label="t('状态', 'Status')" width="84">
             <template #default="{ row }">
-              <el-tag size="small" :type="row.status === t('已闭环', 'Closed') ? 'success' : row.status === t('整改中', 'In Progress') ? 'primary' : 'danger'" round>{{ row.status }}</el-tag>
+              <el-tag size="small" :type="row.status === STATUS_CLOSED ? 'success' : row.status === STATUS_IN_PROGRESS ? 'primary' : 'danger'" round>{{ statusText(row.status) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column :label="t('操作', 'Action')" width="100">
             <template #default="{ row }">
-              <el-button v-if="row.status === t('待整改', 'Pending')" link type="primary" size="small" @click="openGenerate(row)">{{ t('生成计划', 'Generate Plan') }}</el-button>
+              <el-button v-if="row.status === STATUS_PENDING" link type="primary" size="small" @click="openGenerate(row)">{{ t('生成计划', 'Generate Plan') }}</el-button>
               <el-button v-else link type="info" size="small" @click="onSelect(row)">{{ t('查看事项', 'View') }}</el-button>
             </template>
           </el-table-column>
@@ -43,7 +43,7 @@
           <h3>{{ t('整改计划 · ', 'Plan · ') }}{{ current?.no || t('未选择', 'Not selected') }}</h3>
           <div class="title-actions">
             <el-button size="small" plain :disabled="!current || current.status !== t('待整改', 'Pending')" :loading="genLoading" @click="openGenerate(current)">{{ t('AI 生成计划', 'AI Generate') }}</el-button>
-            <el-button size="small" type="primary" :disabled="!currentPlan.length || current?.status === t('已闭环', 'Closed')" :loading="saving" @click="savePlan">{{ t('提交计划与预算', 'Submit Plan & Budget') }}</el-button>
+            <el-button size="small" type="primary" :disabled="!currentPlan.length || current?.status === STATUS_CLOSED" :loading="saving" @click="savePlan">{{ t('提交计划与预算', 'Submit Plan & Budget') }}</el-button>
           </div>
         </div>
         <el-alert v-if="planError" type="error" :closable="false" show-icon :title="planError" class="list-error" />
@@ -60,7 +60,7 @@
               <div class="pi-meta">
                 <span class="meta-tag"><el-icon><User /></el-icon>{{ p.dept }}</span>
                 <span class="meta-tag"><el-icon><Calendar /></el-icon>{{ p.deadline }}</span>
-                <span :class="['pri', 'pri-' + p.pri]">{{ t('优先级 ', 'Priority ') }}{{ p.pri }}</span>
+                <span :class="['pri', 'pri-' + p.pri]">{{ t('优先级 ', 'Priority ') }}{{ priText(p.pri) }}</span>
               </div>
             </div>
             <el-switch v-model="p.done" :disabled="current?.status === t('已闭环', 'Closed')" />
@@ -121,9 +121,28 @@ interface PlanItem { measure: string; dept: string; deadline: string; pri: strin
 interface BudgetRow { cat: string; basis: string; qty: number; price: number; unit?: string }
 interface EstimateResult { subtotal?: number; reserve?: number; total?: number; [key: string]: unknown }
 
-const pendingStatus = t('待整改', 'Pending')
-const closedStatus = t('已闭环', 'Closed')
-const inProgressStatus = t('整改中', 'In Progress')
+const STATUS_PENDING = '待整改'
+const STATUS_CLOSED = '已闭环'
+const STATUS_IN_PROGRESS = '整改中'
+
+function riskText(value: string) {
+  const map: Record<string, string> = { '高': t('高', 'High'), '中': t('中', 'Medium'), '低': t('低', 'Low') }
+  return map[value] || value || '—'
+}
+function priText(value: string) {
+  return riskText(value)
+}
+function statusText(value: string) {
+  const map: Record<string, string> = {
+    [STATUS_PENDING]: t('待整改', 'Pending'),
+    [STATUS_IN_PROGRESS]: t('整改中', 'In Progress'),
+    [STATUS_CLOSED]: t('已闭环', 'Closed')
+  }
+  return map[value] || value || '—'
+}
+function sourceText(value: string) {
+  return value === '初审退回' ? t('初审退回', 'First Review Rejected') : value
+}
 
 const items = ref<Issue[]>([])
 const current = ref<Issue | null>(null)
@@ -140,7 +159,7 @@ const estimateResult = ref<EstimateResult | null>(null)
 
 const currentPlan = computed(() => (current.value ? plans.value[current.value.no] ?? [] : []))
 const currentBudget = computed(() => (current.value ? budgets.value[current.value.no] ?? [] : []))
-const totalDays = computed(() => currentPlan.value.reduce((sum, p) => sum + parseInt(p.deadline || '0', 10) * (p.pri === t('高', 'High') ? 1 : 0.3), 0).toFixed(0))
+const totalDays = computed(() => currentPlan.value.reduce((sum, p) => sum + parseInt(p.deadline || '0', 10) * (p.pri === '高' ? 1 : 0.3), 0).toFixed(0))
 const deptCount = computed(() => new Set(currentPlan.value.map(p => p.dept)).size)
 const donePct = computed(() => (currentPlan.value.length ? Math.round((currentPlan.value.filter(p => p.done).length / currentPlan.value.length) * 100) : 0))
 const money = (value?: number) => value == null ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })
@@ -176,7 +195,7 @@ function onSelect(row: Issue | null) {
 }
 
 async function openGenerate(row: Issue | null) {
-  if (!row || row.status !== pendingStatus) return
+  if (!row || row.status !== STATUS_PENDING) return
   current.value = row
   genLoading.value = true
   planError.value = ''
@@ -234,7 +253,7 @@ async function estimateBudget() {
 
 async function savePlan() {
   if (!current.value || !currentPlan.value.length) return
-  if (current.value.status === closedStatus) return
+  if (current.value.status === STATUS_CLOSED) return
   saving.value = true
   planError.value = ''
   try {
@@ -248,7 +267,7 @@ async function savePlan() {
       budget: currentBudget.value
     })
     if (res?.code !== 0 || !res?.data?.submitted) throw new Error(res?.message || t('后端未确认整改提交结果', 'Backend did not confirm submit'))
-    issue.status = inProgressStatus
+    issue.status = STATUS_IN_PROGRESS
     const block = res.data?.blockSeq ? t('，存证区块 #', ', block #') + res.data.blockSeq : ''
     ElMessage.success(t('整改计划与预算已提交', 'Plan & budget submitted') + block)
   } catch (e: any) {

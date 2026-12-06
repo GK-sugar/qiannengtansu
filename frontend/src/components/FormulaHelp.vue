@@ -19,11 +19,11 @@
       <div v-for="f in FORMULAS" :key="f.code" class="fh-item">
         <div class="fh-head">
           <span class="fh-code">{{ f.code }}</span>
-          <span class="fh-name">{{ f.name }}</span>
-          <span class="fh-where">{{ f.where }}</span>
+          <span class="fh-name">{{ formulaName(f) }}</span>
+          <span class="fh-where">{{ formulaWhere(f) }}</span>
         </div>
         <div class="fh-expr">{{ f.expr }}</div>
-        <div class="fh-desc">{{ f.desc }}</div>
+        <div class="fh-desc">{{ formulaDesc(f) }}</div>
       </div>
     </div>
   </el-drawer>
@@ -32,10 +32,20 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { InfoFilled, QuestionFilled } from '@element-plus/icons-vue'
-import { FORMULAS } from '@/utils/formulas'
-import { t } from '@/utils/i18n'
+import { FORMULAS, type FormulaItem } from '@/utils/formulas'
+import { locale, t } from '@/utils/i18n'
 
 const open = ref(false)
+
+function formulaName(f: FormulaItem) {
+  return locale.value === 'en' ? (f.nameEn || f.name) : f.name
+}
+function formulaWhere(f: FormulaItem) {
+  return locale.value === 'en' ? (f.whereEn || f.where) : f.where
+}
+function formulaDesc(f: FormulaItem) {
+  return locale.value === 'en' ? (f.descEn || f.desc) : f.desc
+}
 </script>
 
 <style scoped lang="scss">

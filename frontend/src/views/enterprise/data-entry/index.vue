@@ -70,7 +70,7 @@
           <el-table-column prop="total" :label="t('排放(tCO₂e)', 'Emission (tCO₂e)')" sortable />
           <el-table-column prop="status" :label="t('状态', 'Status')" width="90">
             <template #default="{ row }">
-              <el-tag :type="statusTagType(row.status)" size="small" round>{{ row.status }}</el-tag>
+              <el-tag :type="statusTagType(row.status)" size="small" round>{{ statusText(row.status) }}</el-tag>
             </template>
           </el-table-column>
           <template #empty>
@@ -371,13 +371,17 @@ function statusTagType(status: string) {
   return status === '已提交' ? 'success' : 'warning'
 }
 
+function statusText(status: string) {
+  return status === '已提交' ? t('已提交', 'Submitted') : t('草稿', 'Draft')
+}
+
 function exportRecords() {
   if (!filteredRecords.value.length) {
     ElMessage.warning(t('当前没有可导出的填报记录', 'No records to export'))
     return
   }
   const head = [t('核算期', 'Period'), t('原煤', 'Coal'), t('电力', 'Power'), t('运输', 'Freight'), t('排放(tCO₂e)', 'Emission (tCO₂e)'), t('状态', 'Status')]
-  const body = filteredRecords.value.map((r) => [r.period, r.coal, r.power, r.freight, r.total, r.status])
+  const body = filteredRecords.value.map((r) => [r.period, r.coal, r.power, r.freight, r.total, statusText(r.status)])
   const csv = '\uFEFF' + [head, ...body].map((row) => row.map((cell) => String(cell)).join(',')).join('\r\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const anchor = document.createElement('a')

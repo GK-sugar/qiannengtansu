@@ -81,7 +81,7 @@ const error = ref('')
 const result = ref<CertVerifyResult | null>(null)
 
 function statusText(s?: string) {
-  return ({ ISSUED: '已签发', REVOKED: '已吊销', PENDING: '待签发', EXPIRED: '已过期' } as Record<string, string>)[s || ''] || s || '—'
+  return ({ ISSUED: t('已签发', 'Issued'), REVOKED: t('已吊销', 'Revoked'), PENDING: t('待签发', 'Pending issuance'), EXPIRED: t('已过期', 'Expired') } as Record<string, string>)[s || ''] || s || '—'
 }
 function fmt(v?: string) {
   return v ? String(v).replace('T', ' ').slice(0, 19) : '—'

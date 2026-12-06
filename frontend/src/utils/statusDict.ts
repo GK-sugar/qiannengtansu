@@ -15,7 +15,77 @@
  *   - 新增枚举组/值时：改这里 + 通知后端加字典表 seed
  */
 
+import { locale } from './i18n'
+
 type DictMap = Record<string, Record<string, string>>
+
+/** 中文 label → 英文 label（覆盖 dict 中全部内置枚举；后端动态字典命中同义词时同样适用） */
+const EN_LABELS: Record<string, string> = {
+  待省级初审: 'Pending provincial review',
+  待国家终审: 'Pending national review',
+  已通过: 'Approved',
+  已驳回: 'Rejected',
+  草稿: 'Draft',
+  省审中: 'Provincial review',
+  复核中: 'Under review',
+  终审中: 'Final review',
+  已发证: 'Issued',
+  已退回: 'Returned',
+  已过期: 'Expired',
+  已吊销: 'Revoked',
+  待整改: 'Pending rectification',
+  整改中: 'Rectifying',
+  已完成: 'Completed',
+  已关闭: 'Closed',
+  高风险: 'High risk',
+  中风险: 'Medium risk',
+  低风险: 'Low risk',
+  重大违规: 'Major violation',
+  一般违规: 'General violation',
+  轻微违规: 'Minor violation',
+  核查通过: 'Passed',
+  核查退回: 'Returned',
+  待核查: 'Pending verification',
+  已核准: 'Approved',
+  待接收: 'Pending acceptance',
+  进行中: 'In progress',
+  已逾期: 'Overdue',
+  已取消: 'Canceled',
+  待审核: 'Pending review',
+  生效中: 'Effective',
+  合规: 'Compliant',
+  过渡期预警: 'Transition warning',
+  违规: 'Violation',
+  待核: 'Pending',
+  待签发: 'Pending issuance',
+  已签发: 'Issued',
+  有效: 'Active',
+  已禁用: 'Disabled',
+  启用: 'Enabled',
+  禁用: 'Disabled',
+  公路: 'Road',
+  铁路: 'Rail',
+  水运: 'Water',
+  航空: 'Air',
+  能源消耗: 'Energy',
+  原辅材料: 'Materials',
+  运输: 'Transport',
+  工艺排放: 'Process',
+  废弃物: 'Waste',
+  'CBAM 碳边境调节': 'CBAM',
+  '欧盟新电池法案': 'EU Battery Act',
+  产品环境声明: 'EPD',
+  通用出海合规包: 'General Export Package',
+  产品碳足迹: 'Product Footprint',
+  已排期: 'Scheduled',
+  运输中: 'In transit',
+  已签收: 'Delivered'
+}
+
+function localize(zh: string): string {
+  if (locale.value !== 'en') return zh
+  return EN_LABELS[zh] ?? zh
+}
 
 /** ============== 各业务域字典 ============== */
 export const dict: DictMap = {
@@ -152,7 +222,7 @@ export function dictLabel(group: string, code: unknown): string {
   if (code == null) return '—'
   const map = dict[group]
   if (!map) return String(code)
-  return map[String(code)] ?? String(code)
+  return localize(map[String(code)] ?? String(code))
 }
 
 /**
@@ -164,7 +234,7 @@ export function autoLabel(code: unknown): string {
   if (code == null) return '—'
   const s = String(code)
   for (const key of Object.keys(dict)) {
-    if (dict[key][s]) return dict[key][s]
+    if (dict[key][s]) return localize(dict[key][s])
   }
   return s
 }

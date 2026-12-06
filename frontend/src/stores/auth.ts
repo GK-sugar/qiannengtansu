@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import request from '@/utils/request'
 import { loadDictsFromBackend } from '@/utils/statusDict'
+import { t } from '@/utils/i18n'
 import type { AuthUser, RoleKey } from '@/types/auth'
 
 const TOKEN_KEY = 'qnct_token'
@@ -57,9 +58,9 @@ export const useAuthStore = defineStore('auth', {
     async realLogin(username: string, password: string) {
       const response = await request.post('/v1/auth/login', { username, password }) as any
       const result = response?.data ?? response
-      if (!result?.token) throw new Error('登录失败：未获取到令牌')
+      if (!result?.token) throw new Error(t('登录失败：未获取到令牌', 'Sign-in failed: no token returned'))
       const raw = result?.user ?? result?.info ?? {}
-      if (!isRoleKey(raw.roleKey)) throw new Error('登录失败：用户角色无效')
+      if (!isRoleKey(raw.roleKey)) throw new Error(t('登录失败：用户角色无效', 'Sign-in failed: invalid user role'))
       const user: AuthUser = {
         key: raw.roleKey,
         id: raw.id,

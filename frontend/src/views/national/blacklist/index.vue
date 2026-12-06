@@ -37,7 +37,7 @@
         <el-table-column :label="t('处置状态', 'Disposal Status')" width="120">
           <template #default="{ row }"><el-tag :type="statusType(row.penaltyStatus)" size="small" round>{{ statusText(row.penaltyStatus) }}</el-tag></template>
         </el-table-column>
-        <el-table-column prop="source" :label="t('证据来源', 'Evidence Source')" width="110"><template #default="{ row }"><span class="dim">{{ row.source || '—' }}</span></template></el-table-column>
+        <el-table-column prop="source" :label="t('证据来源', 'Evidence Source')" width="110"><template #default="{ row }"><span class="dim">{{ sourceText(row.source) }}</span></template></el-table-column>
         <el-table-column :label="t('通报时间', 'Notification Time')" width="150"><template #default="{ row }">{{ fmt(row.createTime) }}</template></el-table-column>
         <el-table-column :label="t('处置操作', 'Disposal Action')" width="200" fixed="right">
           <template #default="{ row }">
@@ -122,6 +122,12 @@ function statusType(status: string) {
 
 function statusText(status: string) {
   return status === 'FROZEN' ? t('已冻结', 'Frozen') : status === 'OBSERVING' ? t('观察期', 'Under Observation') : status === 'NOTIFIED' ? t('已通报', 'Notified') : t('未知', 'Unknown')
+}
+
+function sourceText(source?: string) {
+  if (!source) return '—'
+  if (source === '数据核查') return t('数据核查', 'Data Verification')
+  return source
 }
 
 async function load() {

@@ -90,7 +90,9 @@
       <el-table :data="findings" size="small" stripe max-height="380">
         <el-table-column prop="category" :label="t('类别', 'Category')" width="90" />
         <el-table-column prop="content" :label="t('内容', 'Content')" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="risk" :label="t('风险', 'Risk')" width="70" />
+        <el-table-column :label="t('风险', 'Risk')" width="70">
+          <template #default="{ row }">{{ riskText(row.risk) }}</template>
+        </el-table-column>
         <el-table-column prop="status" :label="t('状态', 'Status')" width="85">
           <template #default="{ row }">
             <el-tag size="small" :type="row.status === 'CLOSED' ? 'success' : 'warning'">{{ row.status === 'CLOSED' ? t('已闭环', 'Closed') : t('待整改', 'Pending Rectification') }}</el-tag>
@@ -118,7 +120,7 @@
           <el-form-item :label="t('内容', 'Content')"><el-input v-model="finding.content" type="textarea" :rows="3" /></el-form-item>
           <el-form-item :label="t('风险', 'Risk')">
             <el-select v-model="finding.risk" style="width:40%">
-              <el-option :label="t('高', 'High')" :value="t('高', 'High')" /><el-option :label="t('中', 'Medium')" :value="t('中', 'Medium')" /><el-option :label="t('低', 'Low')" :value="t('低', 'Low')" />
+              <el-option :label="t('高', 'High')" value="高" /><el-option :label="t('中', 'Medium')" value="中" /><el-option :label="t('低', 'Low')" value="低" />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('责任人', 'Owner')"><el-input v-model="finding.owner" /></el-form-item>
@@ -191,6 +193,15 @@ const drawer = ref(false)
 const addVisible = ref(false)
 const current = ref<any>(null)
 const finding = reactive<any>({ category: 'FINDING', content: '', risk: '中', owner: '', deadline: '' })
+
+function riskText(risk: unknown) {
+  const value = String(risk ?? '')
+  const map: Record<string, string> = {
+    '高': t('高', 'High'), '中': t('中', 'Medium'), '低': t('低', 'Low'),
+    HIGH: t('高', 'High'), MEDIUM: t('中', 'Medium'), LOW: t('低', 'Low')
+  }
+  return map[value] || value || '—'
+}
 
 async function loadAll() {
   loading.value = true

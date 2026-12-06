@@ -446,7 +446,9 @@ watch(industryRank, async () => { await nextTick(renderPie) })
 const pad = (value: number) => String(value).padStart(2, '0')
 function tickClock() {
   const date = new Date()
-  dateText.value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} 星期${'日一二三四五六'[date.getDay()]}`
+  dateText.value = locale.value === 'en'
+    ? date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+    : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} 星期${'日一二三四五六'[date.getDay()]}`
   timeText.value = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 const resize = () => { mapChart?.resize(); pieChart?.resize(); spotChart?.resize() }

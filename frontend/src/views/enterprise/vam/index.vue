@@ -25,12 +25,12 @@
               <el-option :label="t('现有矿井（2027-04-01 起）', 'Existing Mine (from 2027-04-01)')" value="EXISTING" />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('抽采量', 'Drainage Volume')"><el-input-number v-model="form.drainageVolume" :min="0" :step="10" style="width:60%" /><span class="unit">万m³</span></el-form-item>
+          <el-form-item :label="t('抽采量', 'Drainage Volume')"><el-input-number v-model="form.drainageVolume" :min="0" :step="10" style="width:60%" /><span class="unit">{{ t('万m³', '10⁴ m³') }}</span></el-form-item>
           <el-form-item :label="t('甲烷浓度', 'CH₄ Conc.')"><el-input-number v-model="form.ch4Conc" :min="0" :max="100" :step="0.5" style="width:60%" /><span class="unit">%</span></el-form-item>
           <el-form-item :label="t('抽采纯量', 'Pure Flow')"><el-input-number v-model="form.pureFlow" :min="0" :step="1" style="width:60%" /><span class="unit">m³/min</span></el-form-item>
-          <el-form-item :label="t('利用量', 'Utilization')"><el-input-number v-model="form.utilizationVolume" :min="0" :step="5" style="width:60%" /><span class="unit">万m³</span></el-form-item>
-          <el-form-item :label="t('销毁量', 'Destroyed')"><el-input-number v-model="form.destroyedVolume" :min="0" :step="1" style="width:60%" /><span class="unit">万m³</span></el-form-item>
-          <el-form-item :label="'VAM ' + t('通风瓦斯', 'Ventilation Air Methane')"><el-input-number v-model="form.vamVolume" :min="0" :step="10" style="width:60%" /><span class="unit">万m³</span></el-form-item>
+          <el-form-item :label="t('利用量', 'Utilization')"><el-input-number v-model="form.utilizationVolume" :min="0" :step="5" style="width:60%" /><span class="unit">{{ t('万m³', '10⁴ m³') }}</span></el-form-item>
+          <el-form-item :label="t('销毁量', 'Destroyed')"><el-input-number v-model="form.destroyedVolume" :min="0" :step="1" style="width:60%" /><span class="unit">{{ t('万m³', '10⁴ m³') }}</span></el-form-item>
+          <el-form-item :label="'VAM ' + t('通风瓦斯', 'Ventilation Air Methane')"><el-input-number v-model="form.vamVolume" :min="0" :step="10" style="width:60%" /><span class="unit">{{ t('万m³', '10⁴ m³') }}</span></el-form-item>
           <el-form-item :label="'VAM ' + t('浓度', 'Conc.')"><el-input-number v-model="form.vamConc" :min="0" :max="5" :step="0.05" style="width:60%" /><span class="unit">%</span></el-form-item>
           <el-form-item>
             <el-button type="primary" :loading="saving" @click="onSave">{{ t('保存并校验', 'Save & Verify') }}</el-button>

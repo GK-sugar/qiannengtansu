@@ -198,7 +198,7 @@ function renderLine() {
     legend: { top: 0, textStyle: { color: '#93a1b5' } },
     grid: { left: 10, right: 40, top: 34, bottom: 8, containLabel: true },
     xAxis: { type: 'category', data: allYears, axisLabel: { color: '#93a1b5' } },
-    yAxis: { type: 'value', name: macro.unit || '亿吨 CO2e', nameTextStyle: { color: '#93a1b5' }, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
+    yAxis: { type: 'value', name: t(macro.unit || '亿吨 CO2e', '100M t CO2e'), nameTextStyle: { color: '#93a1b5' }, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#93a1b5' } },
     series: macro.history.length ? [
       { name: t('历史实际', 'Actual History'), type: 'line', smooth: true, data: macro.history, itemStyle: { color: '#00b581' }, areaStyle: { color: 'rgba(0,181,129,0.10)' } },
       { name: t('基准情景', 'Baseline Scenario'), type: 'line', smooth: true, data: allBaseline, itemStyle: { color: '#00d1ff' }, lineStyle: { type: 'dashed' } },

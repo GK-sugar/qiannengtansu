@@ -124,7 +124,7 @@ const newTask = reactive({
   title: '',
   orgId: '',
   executorId: '',
-  type: '数据核查',
+  type: '',
   planStart: '',
   planEnd: '',
   address: '',

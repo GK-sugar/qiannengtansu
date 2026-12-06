@@ -178,6 +178,7 @@ interface SealResult {
 
 interface ReportRow {
   scope: string
+  scopeNo?: string | number
   source: string
   ad: string
   ef: string
@@ -214,7 +215,8 @@ const rows = computed<ReportRow[]>(() => {
   let next: Omit<ReportRow, 'share'>[]
   if (calcResult.value?.items?.length) {
     next = calcResult.value.items.map((item) => ({
-      scope: '范围' + (item.scope || '—'),
+      scope: t('范围', 'Scope ') + (item.scope || '—'),
+      scopeNo: item.scope,
       source: item.activityName,
       ad: `${item.quantity ?? '—'} ${item.unit || ''}`.trim(),
       ef: String(item.factorValue ?? '—'),
@@ -223,7 +225,8 @@ const rows = computed<ReportRow[]>(() => {
     }))
   } else {
     next = activityRows.value.map((item) => ({
-      scope: '范围' + (item.scope || '—'),
+      scope: t('范围', 'Scope ') + (item.scope || '—'),
+      scopeNo: item.scope,
       source: item.activityName,
       ad: `${item.quantity ?? '—'} ${item.unit || ''}`.trim(),
       ef: String(item.factorValue ?? '—'),
@@ -258,7 +261,7 @@ function scopeSum(scope: 1 | 2 | 3): number {
   const key = `scope${scope}` as const
   if (calcResult.value?.[key] != null) return Number(calcResult.value[key]) / 1000
   if (report.value?.[key] != null) return Number(report.value[key])
-  return Number(rows.value.filter((row) => row.scope === `范围${scope}`)
+  return Number(rows.value.filter((row) => String(row.scopeNo) === String(scope))
     .reduce((sum, row) => sum + (row.emission || 0), 0).toFixed(2))
 }
 

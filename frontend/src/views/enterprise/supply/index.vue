@@ -267,8 +267,8 @@ async function onWarn(row: Supplier) {
     const response: any = await request.post('/v1/enterprise/supply/tasks', {
       partnerId: row.id,
       taskType: 'DATA_COLLECT',
-      title: '资质更新提醒：' + row.name,
-      content: '请更新资质证照、合同附件与本期物料流转数据。'
+      title: t('资质更新提醒：', 'Qualification update reminder: ') + row.name,
+      content: t('请更新资质证照、合同附件与本期物料流转数据。', 'Please update qualification certificates, contract attachments and material flow data for this period.')
     })
     if (!response?.data?.saved || response.data.id == null) {
       throw new Error(t('后端未返回已持久化的协同任务', 'Backend did not confirm task'))

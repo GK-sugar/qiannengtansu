@@ -86,7 +86,7 @@ async function loadDocs() {
   try {
     const response: any = await request.get('/v1/gov/seal/letters')
     const rows = response?.data
-    if (!Array.isArray(rows)) throw new Error('后端未返回真实意见书列表')
+    if (!Array.isArray(rows)) throw new Error(t('后端未返回真实意见书列表', 'Backend returned no opinion letters'))
     docs.value = rows.map((item: any) => ({
       id: Number(item.id),
       no: item.no,
@@ -101,7 +101,7 @@ async function loadDocs() {
     }))
   } catch (error: any) {
     docs.value = []
-    loadError.value = '审批意见书加载失败：' + (error?.message || '请稍后重试')
+    loadError.value = t('审批意见书加载失败：', 'Failed to load opinion letters: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
   }
@@ -181,7 +181,7 @@ function fallbackDownload(row: Doc, html: string) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = `${row.no}-意见书.html`
+  anchor.download = `${row.no}-${t('意见书', 'Opinion Letter')}.html`
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
   ElMessage.warning(t('打印窗口不可用，已下载意见书文件；打开后可用浏览器「另存为 PDF」', 'Print unavailable; file downloaded, "Save as PDF" in browser'))
@@ -192,7 +192,7 @@ function downloadStamped(row: Doc) {
     ElMessage.info(t('尚未上传可下载的盖章件', 'No stamped file uploaded yet'))
     return
   }
-  downloadFileById(row.fileId, row.fileName || `${row.no}-盖章件.pdf`)
+  downloadFileById(row.fileId, row.fileName || `${row.no}-${t('盖章件', 'Stamped Copy')}.pdf`)
     .then(() => ElMessage.success(t('盖章扫描件已下载', 'Stamped file downloaded')))
     .catch(() => ElMessage.error(t('盖章件下载失败，请确认登录状态', 'Download failed, check login')))
 }

@@ -6,6 +6,9 @@ describe('page i18n dictionary', () => {
     expect(translateZh('保存')).toBe('Save')
     expect(translateZh('待终审清单')).toBe('Final review queue')
     expect(translateZh('范围二')).toBe('Scope 2')
+    expect(translateZh('待省级初审')).toBe('Pending provincial review')
+    expect(translateZh('已签收')).toBe('Delivered')
+    expect(translateZh('高风险')).toBe('High risk')
   })
 
   it('keeps dynamic suffix after a colon prefix', () => {

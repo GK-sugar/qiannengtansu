@@ -443,7 +443,7 @@ async function loadPending() {
   pendingError.value = false
   try {
     const data = unwrapData<Row[]>(await request.get('/v1/national/issuance/pending'))
-    if (!Array.isArray(data)) throw new Error('待终审响应格式不正确')
+    if (!Array.isArray(data)) throw new Error(t('待终审响应格式不正确', 'Invalid pending-review response'))
     pending.value = data.map((row) => normalizeRow(row))
   } catch {
     pending.value = []
@@ -458,7 +458,7 @@ async function loadIssued() {
   issuedError.value = false
   try {
     const data = unwrapData<Row[]>(await request.get('/v1/national/issuance/issued'))
-    if (!Array.isArray(data)) throw new Error('已签发响应格式不正确')
+    if (!Array.isArray(data)) throw new Error(t('已签发响应格式不正确', 'Invalid issued list response'))
     issuedList.value = data.map((row) => normalizeRow(row))
   } catch {
     issuedList.value = []

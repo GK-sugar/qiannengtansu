@@ -79,12 +79,12 @@ const statusMeta: Record<string, { text: string; type: 'info' | 'warning' | 'pri
   REVIEWING: { text: t('复核中', 'Reviewing'), type: 'primary' },
   PASSED: { text: t('已通过', 'Passed'), type: 'success' },
   ACCEPTED: { text: t('已接收', 'Accepted'), type: 'success' },
-  待接收: { text: '待接收', type: 'info' },
-  已退回: { text: '已退回', type: 'danger' },
-  待复核: { text: '待复核', type: 'warning' },
-  复核中: { text: '复核中', type: 'primary' },
-  已通过: { text: '已通过', type: 'success' },
-  已接收: { text: '已接收', type: 'success' }
+  待接收: { text: t('待接收', 'Awaiting Accept'), type: 'info' },
+  已退回: { text: t('已退回', 'Returned'), type: 'danger' },
+  待复核: { text: t('待复核', 'Pending Review'), type: 'warning' },
+  复核中: { text: t('复核中', 'Reviewing'), type: 'primary' },
+  已通过: { text: t('已通过', 'Passed'), type: 'success' },
+  已接收: { text: t('已接收', 'Accepted'), type: 'success' }
 }
 const pendingCount = computed(() => list.value.filter((r) => ['SUBMITTED', '待接收', 'PENDING', '待复核'].includes(r.status)).length)
 const reviewingCount = computed(() => list.value.filter((r) => ['REVIEWING', '复核中'].includes(r.status)).length)

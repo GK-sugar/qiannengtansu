@@ -68,15 +68,15 @@ const policies = ref<any[]>([])
 const calendar = ref<any[]>([])
 
 function categoryText(category: string) {
-  return ({ GENERAL: '通则', INDUSTRY: '行业标准', FOOTPRINT: '产品足迹' } as Record<string, string>)[category] || category
+  return ({ GENERAL: t('通则', 'General'), INDUSTRY: t('行业标准', 'Industry'), FOOTPRINT: t('产品足迹', 'Product Footprint') } as Record<string, string>)[category] || category
 }
 
 function policyCategoryText(category: string) {
-  return ({ MARKET: '碳市场', CBAM: 'CBAM', CARBON_FOOTPRINT: '碳足迹', MRV: 'MRV' } as Record<string, string>)[category] || category
+  return ({ MARKET: t('碳市场', 'Carbon Market'), CBAM: 'CBAM', CARBON_FOOTPRINT: t('碳足迹', 'Carbon Footprint'), MRV: 'MRV' } as Record<string, string>)[category] || category
 }
 
 function periodText(period: string) {
-  return ({ MONTHLY: '月度', QUARTERLY: '季度', ANNUAL: '年度' } as Record<string, string>)[period] || period
+  return ({ MONTHLY: t('月度', 'Monthly'), QUARTERLY: t('季度', 'Quarterly'), ANNUAL: t('年度', 'Annual') } as Record<string, string>)[period] || period
 }
 
 async function load() {
