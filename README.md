@@ -286,7 +286,7 @@ mvn -DskipTests package          # → target\qnct-backend.jar
 ```bash
 cd frontend
 npm install
-npm run dev        # http://127.0.0.1:5175
+npm run dev        # http://localhost:5175 或 http://127.0.0.1:5175（dev profile 默认均放行）
 ```
 
 Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`，产物 `frontend/dist`，由 Nginx 托管并将 `/api` 反代到 8082。
