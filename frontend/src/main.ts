@@ -1,13 +1,22 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
-import 'element-plus/dist/index.css'
+import { ElLoading } from 'element-plus'
+import {
+  ArrowDown, Back, Bell, Calendar, ChatDotRound, Check, Checked, CircleCheck,
+  CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
+  Document, Download, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
+  Medal, MoreFilled, Plus, Promotion, QuestionFilled, Refresh, Right, Search, Upload,
+  UploadFilled, User, Warning
+} from '@element-plus/icons-vue'
+// 组件样式由 ElementPlusResolver 按需注入；服务式 API 的样式需显式引入
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
+import 'element-plus/es/components/loading/style/css'
 import App from './App.vue'
 import router from './router'
 import './styles/index.scss'
 import { dictLabel, autoLabel, statusTagType, loadDictsFromBackend } from './utils/statusDict'
-import { epLocale, locale } from './utils/i18n'
+import { locale } from './utils/i18n'
 import { applyDomI18n, installDomI18n } from './utils/domI18n'
 import { watch } from 'vue'
 
@@ -15,8 +24,8 @@ const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
-app.use(ElementPlus, { locale: epLocale.value })
-// Element Plus 的响应式语言切换由 App.vue 的 <el-config-provider :locale="epLocale"> 负责
+app.use(ElLoading)
+// Element Plus 组件由 unplugin-vue-components 按需解析；语言切换由 App.vue 的 <el-config-provider> 负责
 
 // ========== 全局字典工具（2026-12-02：统一前端英文枚举→中文 label）==========
 // 模板里直接用：{{ $dict('REGISTER_STATUS', row.status) }}  或  {{ $auto(row.status) }}
@@ -34,7 +43,14 @@ declare module 'vue' {
 }
 
 // 全局注册 Element Plus 图标（模板中直接 <el-icon><HomeFilled/></el-icon> 使用）
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
+const icons = {
+  ArrowDown, Back, Bell, Calendar, ChatDotRound, Check, Checked, CircleCheck,
+  CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
+  Document, Download, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
+  Medal, MoreFilled, Plus, Promotion, QuestionFilled, Refresh, Right, Search, Upload,
+  UploadFilled, User, Warning
+}
+for (const [key, component] of Object.entries(icons)) {
   app.component(key, component)
 }
 

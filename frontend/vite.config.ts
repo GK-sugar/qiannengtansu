@@ -1,5 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import { fileURLToPath, URL } from 'node:url'
 import os from 'node:os'
 
@@ -27,7 +29,7 @@ const lanEndpoint: Plugin = {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [vue(), lanEndpoint],
+  plugins: [vue(), Components({ resolvers: [ElementPlusResolver()], dts: false }), lanEndpoint],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
@@ -51,7 +53,7 @@ export default defineConfig({
     }
   },
   build: {
-    chunkSizeWarningLimit: 2500,
+    chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks(id) {
