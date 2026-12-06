@@ -11,8 +11,11 @@ import com.qnct.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -56,22 +59,38 @@ public class FactorController {
     }
 
     @PostMapping
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> save(@RequestBody EmissionFactor factor) {
+        if (factor.getFactorCode() == null || factor.getFactorCode().isBlank()) {
+            throw new BizException(400, "因子编码 factorCode 不能为空");
+        }
+        if (factor.getFactorValue() == null || factor.getFactorValue().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BizException(400, "因子值必须大于 0");
+        }
+        if (factor.getVersion() == null || factor.getVersion().isBlank()) {
+            factor.setVersion(nextVersion(factor.getFactorCode()));
+        }
+        Long duplicates = mapper.selectCount(new LambdaQueryWrapper<EmissionFactor>()
+                .eq(EmissionFactor::getFactorCode, factor.getFactorCode())
+                .eq(EmissionFactor::getVersion, factor.getVersion()));
+        if (duplicates != null && duplicates > 0) {
+            throw new BizException(409, "因子版本已存在：" + factor.getFactorCode() + " " + factor.getVersion());
+        }
+
         LocalDateTime now = LocalDateTime.now();
         factor.setStatus(factor.getStatus() == null ? "PENDING" : factor.getStatus());
         factor.setCreateTime(now);
         factor.setUpdateTime(now);
         Long auditBy = "EFFECTIVE".equals(factor.getStatus()) ? SecurityUtils.userId() : null;
         try {
-            if (factor.getVersion() == null || factor.getVersion().isBlank()) {
-                factor.setVersion(nextVersion(factor.getFactorCode()));
-            }
             if ("EFFECTIVE".equals(factor.getStatus())) {
                 archiveOthers(factor.getFactorCode(), null);
                 factor.setAuditBy(auditBy);
                 factor.setAuditTime(now);
             }
             mapper.insert(factor);
+        } catch (DuplicateKeyException e) {
+            throw new BizException(409, "因子版本已存在：" + factor.getFactorCode() + " " + factor.getVersion());
         } catch (Exception e) {
             log.error("因子保存失败，factorCode={}", factor.getFactorCode(), e);
             throw new BizException(500, "因子保存失败，请稍后重试");
@@ -82,6 +101,7 @@ public class FactorController {
 
     /** 激活指定版本（同编码其余版本自动归档） */
     @PostMapping("/{id}/activate")
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> activate(@PathVariable Long id) {
         EmissionFactor target = require(id);
         archiveOthers(target.getFactorCode(), target.getId());
@@ -101,6 +121,7 @@ public class FactorController {
 
     /** 回滚：把同编码上一历史版本重新置为 EFFECTIVE */
     @PostMapping("/{id}/rollback")
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> rollback(@PathVariable Long id) {
         EmissionFactor target = require(id);
         EmissionFactor previous;
@@ -139,7 +160,8 @@ public class FactorController {
                     .set(EmissionFactor::getStatus, "ARCHIVED")
                     .set(EmissionFactor::getUpdateTime, LocalDateTime.now()));
         } catch (Exception e) {
-            log.warn("因子库：归档旧版本失败，factorCode={} keepId={}", factorCode, keepId, e);
+            log.error("因子库：归档旧版本失败，factorCode={} keepId={}", factorCode, keepId, e);
+            throw new BizException(500, "因子归档失败，请稍后重试");
         }
     }
 
