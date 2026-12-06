@@ -37,6 +37,10 @@ request.interceptors.response.use(
     const isLogin = !!error?.config?.url?.includes('/auth/login')
     // 后端错误字段名为 msg（兼容老接口的 message/detail）
     const msg = data?.msg || data?.message || data?.detail || error?.message || '请求失败'
+    // 页面普遍用 error.message 展示业务文案；统一为后端 msg，避免变成 axios 的状态码文案
+    if (error && typeof error === 'object') {
+      error.message = msg
+    }
     if (status === 401 && !isLogin) {
       localStorage.removeItem('qnct_token')
       window.location.href = '/login'
