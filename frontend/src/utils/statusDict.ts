@@ -131,6 +131,9 @@ export const dict: DictMap = {
   // 核查/审核结论（agency_review / nat_final_issue.conclusion / passport_application.conclusion）
   VERIFY_CONCLUSION: {
     PASSED: '核查通过',
+    PASS: '通过',
+    AUTO_PASS: '自动通过',
+    ALERT: '有预警',
     REJECTED: '核查退回',
     REJECT: '核查退回',
     PENDING: '待核查',
@@ -274,11 +277,12 @@ export function statusTagType(group: string, code: unknown): 'success' | 'warnin
   const successCodes = new Set([
     'APPROVED', 'ISSUED', 'VALID', 'COMPLETED', 'CLOSED', 'DONE',
     'ENDED', 'DELIVERED', 'COMPLIANT', 'PASSED', 'EFFECTIVE', 'ACTIVE', 'ENABLED',
-    'SUCCESS', 'PASS',
+    'SUCCESS', 'PASS', 'AUTO_PASS',
   ])
   const warningCodes = new Set([
     'PENDING', 'PENDING_PROVINCE', 'PENDING_NATIONAL', 'PENDING_GOV', 'PENDING_AGENCY',
     'PASSED', 'DOING', 'WARNING', 'MEDIUM', 'RECTIFYING', 'PLANNED', 'IN_TRANSIT',
+    'ALERT',
   ])
   const dangerCodes = new Set([
     'REJECTED', 'REVOKED', 'DISABLED', 'EXPIRED', 'VIOLATION', 'HIGH',

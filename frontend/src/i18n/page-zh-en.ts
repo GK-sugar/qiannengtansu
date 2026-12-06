@@ -183,7 +183,7 @@ export const PAGE_ZH_EN: Record<string, string> = {
   '证书编号与验真码不匹配或证书状态异常': 'Certificate number / verify code mismatch or abnormal certificate status',
   '证书已吊销：': 'Certificate revoked: ',
   '请填写证书上的 6 位验真码': 'Enter the 6-digit verify code printed on the certificate',
-  '当前任务接口未返回本期值、基准值和阈值，因此不在前端推算或展示演示波动率。': 'The task API did not return current values, baselines and thresholds, so fluctuation is not calculated or shown.',
+  '评分按本期与上一期活动数据逐项波动率计算：波动未超 ±20% 的项计为合规，评分为合规项占比；无历史基准时显示 —。': 'Score = share of activity indicators within the ±20% F6 threshold; “—” when no baseline data exists.',
   // ===== 国家终审与发证 =====
   '终审与发证中心': 'Final Review & Issuance Center',
   '待终审申请': 'Applications pending final review',

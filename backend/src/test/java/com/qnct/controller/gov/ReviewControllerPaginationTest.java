@@ -1,8 +1,10 @@
 package com.qnct.controller.gov;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
 import com.qnct.service.LlmGateway;
+import com.qnct.service.ReviewScoringService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,13 +32,15 @@ class ReviewControllerPaginationTest {
     private JdbcTemplate jdbc;
     @Mock
     private LlmGateway llm;
+    @Mock
+    private ReviewScoringService scoring;
 
     private ReviewController controller;
 
     @BeforeEach
     void setUp() {
         DataScopeContext.set(DataScopeContext.Scope.ALL, 1L, 1L, "admin", null);
-        controller = new ReviewController(llm, jdbc);
+        controller = new ReviewController(llm, jdbc, scoring, new ObjectMapper());
     }
 
     @AfterEach

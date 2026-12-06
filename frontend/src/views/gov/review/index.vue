@@ -45,7 +45,7 @@
         <el-table-column :label="t('操作', 'Actions')" width="180" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openDetail(row)">{{ t('审查', 'Review') }}</el-button>
-            <el-button v-if="row.status === 'PENDING'" link type="success" size="small" :loading="passingNo === row.no" @click="pass(row)">{{ t('通过', 'Approve') }}</el-button>
+            <el-button v-if="row.status === 'PENDING' || row.status === 'ALERT'" link type="success" size="small" :loading="passingNo === row.no" @click="pass(row)">{{ t('通过', 'Approve') }}</el-button>
             <el-button v-else-if="row.flag" link type="warning" size="small" @click="goDispatch">{{ t('去派单', 'Dispatch') }}</el-button>
           </template>
         </el-table-column>
@@ -69,7 +69,7 @@
         </el-descriptions>
         <div class="formula-box">
           <div class="fb-title">F6 {{ t('波动率判定', 'Volatility Check') }}</div>
-          <div class="fb-note">{{ t('当前任务接口未返回本期值、基准值和阈值，因此不在前端推算或展示演示波动率。', 'No value/baseline/threshold, skip demo volatility.') }}</div>
+          <div class="fb-note">{{ current.scoreNote || t('评分按本期与上一期活动数据逐项波动率计算：波动未超 ±20% 的项计为合规，评分为合规项占比；无历史基准时显示 —。', 'Score = share of activity indicators within the ±20% F6 threshold; “—” when no baseline data exists.') }}</div>
         </div>
         <el-alert v-if="reasonLoading" type="info" show-icon :closable="false" :title="t('正在获取后端预警说明…', 'Fetching backend warning…')" />
         <el-alert v-else-if="reasonError" type="error" show-icon :closable="false" :title="reasonError" />
@@ -78,7 +78,7 @@
       </template>
       <template #footer>
         <div v-if="current" class="detail-actions">
-          <el-button type="success" :loading="passingNo === current.no" :disabled="current.status !== 'PENDING'" @click="pass(current)">{{ t('初审通过', 'Approve') }}</el-button>
+          <el-button type="success" :loading="passingNo === current.no" :disabled="current.status !== 'PENDING' && current.status !== 'ALERT'" @click="pass(current)">{{ t('初审通过', 'Approve') }}</el-button>
           <el-button v-if="current.flag" type="warning" plain @click="goDispatch">{{ t('前往核查派单', 'Go to dispatch') }}</el-button>
           <el-button @click="detailVisible = false">{{ t('关闭', 'Close') }}</el-button>
         </div>
@@ -101,6 +101,7 @@ interface ReviewRow {
   org: string
   period: string
   score: number | null
+  scoreNote?: string
   status: string
   flag: string
   city?: string
