@@ -214,7 +214,10 @@ async function loadFindings() {
   try {
     const r: any = await request.get('/v1/gov/verification/findings', { params: { taskId: current.value?.id } })
     findings.value = Array.isArray(r?.data) ? r.data : []
-  } catch { findings.value = [] }
+  } catch (e: any) {
+    findings.value = []
+    ElMessage.error(t('核查发现项加载失败', 'Failed to load findings') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+  }
 }
 async function saveFinding() {
   if (!finding.content.trim()) { ElMessage.warning(t('请填写内容', 'Enter content')); return }
@@ -273,8 +276,10 @@ async function loadEpd() {
   try {
     const r: any = await request.get('/v1/gov/verification/epd-list', { params: { status: epdFilter.value || undefined } })
     epdList.value = Array.isArray(r?.data) ? r.data : []
-  } catch { epdList.value = [] }
-  finally { epdLoading.value = false }
+  } catch (e: any) {
+    epdList.value = []
+    ElMessage.error(t('EPD 核查列表加载失败', 'Failed to load EPD list') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+  } finally { epdLoading.value = false }
 }
 function showEpdDetail(row: any) { epdCurrent.value = row; epdDetailVisible.value = true }
 function onEpdApprove(row: any) {
