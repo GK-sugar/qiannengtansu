@@ -96,6 +96,20 @@ class FlywayMigrationCheckTest {
                 assertTrue(result.next());
                 assertEquals(0, result.getInt(1), "flyway_schema_history 中存在失败记录");
             }
+
+            // V31：发现项必须带 org_id 且建立市州范围索引，EPD（task_id 为 NULL）发现项才能被 REGION 统计
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE table_schema = DATABASE() "
+                            + "AND table_name = 'gov_verification_finding' AND column_name = 'org_id'")) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1), "V31 未创建 gov_verification_finding.org_id");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE table_schema = DATABASE() "
+                            + "AND table_name = 'gov_verification_finding' AND index_name = 'idx_finding_org'")) {
+                assertTrue(result.next());
+                assertTrue(result.getInt(1) >= 1, "V31 未创建 idx_finding_org 索引");
+            }
         }
     }
 

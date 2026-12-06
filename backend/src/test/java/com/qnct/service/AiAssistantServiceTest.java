@@ -60,4 +60,20 @@ class AiAssistantServiceTest {
                 "/enterprise/dashboard", "zh");
         assertTrue(f13.text().contains("F13 CBAM 关税影响"));
     }
+
+    @Test
+    void englishFallbackHasNoChineseResidue() {
+        when(llm.live()).thenReturn(false);
+        AiAssistantService.Reply help = service.answer(enterprise, "what can you do?", List.of(),
+                "/enterprise/dashboard", "en");
+        assertTrue(help.text().contains("I'm Xiaotan"));
+        assertFalse(help.text().matches("(?s).*[\\u4e00-\\u9fa5].*"),
+                "英文模式降级回答不能出现中文正文");
+
+        AiAssistantService.Reply data = service.answer(enterprise, "latest emission data", List.of(),
+                "/enterprise/dashboard", "en");
+        assertTrue(data.text().contains("[Live data]"));
+        assertFalse(data.text().matches("(?s).*[\\u4e00-\\u9fa5].*"),
+                "英文模式数据库实况标签必须为英文");
+    }
 }

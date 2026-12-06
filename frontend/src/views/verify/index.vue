@@ -257,7 +257,7 @@ watch(() => route.params.token, loadVerify)
 .si-row { position: relative; display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; }
 .si-name { flex: 1; color: #c5d6e8; }
 .si-val { color: #fff; font-weight: 700; }
-.si-val i { font-style: normal; font-size: 10.5px; color: #6686a3; }
+.si-val i { font-style: normal; font-size: 10.5px; color: #8aa6c2; }
 .si-pct { width: 46px; text-align: right; color: #7ee7c4; font-weight: 700; }
 .total-row { margin-top: 16px; padding: 13px 16px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: linear-gradient(90deg, rgba(0,181,129,0.16), rgba(0,209,255,0.08)); border: 1px solid rgba(0,209,255,0.25);
   span { font-size: 12px; color: #9cc9bb; }
@@ -293,6 +293,6 @@ watch(() => route.params.token, loadVerify)
   .vp-card { padding: 16px; }
   .vp-stamp { flex-direction: column; align-items: flex-start; }
 }
-.total-row b small { font-size: 11px; font-weight: 500; color: #64748b; margin-left: 4px; }
-.total-row b .total-t { color: #009c6d; }
+.total-row b small { font-size: 11px; font-weight: 500; color: #9fb3c8; margin-left: 4px; }
+.total-row b .total-t { color: #4ce6b8; }
 </style>

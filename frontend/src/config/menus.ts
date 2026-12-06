@@ -169,3 +169,14 @@ export function findMenuTitle(role: RoleKey | undefined, path: string): string {
   }
   return ''
 }
+
+/** 不区分角色，按路径取当前语言的页面标题（路由 document.title 兜底用） */
+export function anyMenuTitle(path: string): string {
+  for (const list of Object.values(ROLE_MENUS)) {
+    for (const m of list) {
+      if (m.path === path) return menuTitle(m)
+      for (const c of m.children ?? []) if (c.path === path) return menuTitle(c)
+    }
+  }
+  return ''
+}

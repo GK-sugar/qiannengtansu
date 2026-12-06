@@ -76,7 +76,7 @@ public class AiAssistantService {
     public Reply answer(LoginUser user, String message, List<Map<String, String>> history,
                         String pagePath, String locale) {
         List<PageInfo> allowed = pagesFor(user.getRoleKey());
-        String db = dbSnapshot(user);
+        String db = dbSnapshot(user, locale);
         String rag = rag(message);
         PageInfo current = allowed.stream().filter(p -> p.path().equals(pagePath)).findFirst().orElse(null);
         String system = systemPrompt(user, allowed, db, rag, current, pagePath, locale);
@@ -227,15 +227,16 @@ public class AiAssistantService {
     }
 
     /* ---------------- 数据库实况（按角色 + 数据范围） ---------------- */
-    private String dbSnapshot(LoginUser user) {
+    private String dbSnapshot(LoginUser user, String locale) {
         StringBuilder sb = new StringBuilder();
+        boolean en = "en".equalsIgnoreCase(locale);
         try {
             switch (user.getRoleKey() == null ? "" : user.getRoleKey()) {
-                case "enterprise" -> enterpriseSnapshot(user.getOrgId(), sb);
-                case "gov" -> govSnapshot(sb);
-                case "agency" -> agencySnapshot(sb);
-                case "national" -> nationalSnapshot(sb);
-                case "admin" -> adminSnapshot(sb);
+                case "enterprise" -> enterpriseSnapshot(user.getOrgId(), sb, en);
+                case "gov" -> govSnapshot(sb, en);
+                case "agency" -> agencySnapshot(sb, en);
+                case "national" -> nationalSnapshot(sb, en);
+                case "admin" -> adminSnapshot(sb, en);
                 default -> { }
             }
         } catch (Exception e) {
@@ -244,7 +245,7 @@ public class AiAssistantService {
         return sb.toString();
     }
 
-    private void enterpriseSnapshot(Long orgId, StringBuilder sb) {
+    private void enterpriseSnapshot(Long orgId, StringBuilder sb, boolean en) {
         if (orgId == null) return;
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
@@ -256,107 +257,165 @@ public class AiAssistantService {
                     if (r.get("period") == null || r.get("total") == null) continue;
                     sum.merge(String.valueOf(r.get("period")), toDecimal(r.get("total")), BigDecimal::add);
                 }
-                sb.append("近期排放(tCO2e)：");
+                sb.append(en ? "Recent emissions (tCO2e): " : "近期排放(tCO2e)：");
                 int n = 0;
                 for (Map.Entry<String, BigDecimal> e : sum.entrySet()) {
                     if (n++ >= 6) break;
                     sb.append(e.getKey()).append('=')
                             .append(e.getValue().divide(BigDecimal.valueOf(1000), 1, RoundingMode.HALF_UP))
-                            .append("；");
+                            .append(en ? "; " : "；");
                 }
                 String latest = String.valueOf(rows.get(0).get("period"));
-                List<Map<String, Object>> acts = jdbc.queryForList(
-                        "SELECT activity_name, quantity, unit, emission_co2e FROM ent_activity_data " +
-                                "WHERE org_id = ? AND period = ? ORDER BY emission_co2e DESC LIMIT 5", orgId, latest);
-                if (!acts.isEmpty()) {
-                    sb.append("最新期 ").append(latest).append(" 主要活动：");
-                    for (Map<String, Object> a : acts) {
-                        sb.append(a.get("activity_name")).append(' ').append(a.get("quantity"))
-                                .append(a.get("unit")).append("（")
-                                .append(toDecimal(a.get("emission_co2e")).divide(BigDecimal.valueOf(1000), 1, RoundingMode.HALF_UP))
-                                .append("t）").append('；');
+                // 英文模式只给汇总：活动名是业务中文数据，拼接会造成中英混排
+                if (!en) {
+                    List<Map<String, Object>> acts = jdbc.queryForList(
+                            "SELECT activity_name, quantity, unit, emission_co2e FROM ent_activity_data " +
+                                    "WHERE org_id = ? AND period = ? ORDER BY emission_co2e DESC LIMIT 5", orgId, latest);
+                    if (!acts.isEmpty()) {
+                        sb.append("最新期 ").append(latest).append(" 主要活动：");
+                        for (Map<String, Object> a : acts) {
+                            sb.append(a.get("activity_name")).append(' ').append(a.get("quantity"))
+                                    .append(a.get("unit")).append("（")
+                                    .append(toDecimal(a.get("emission_co2e")).divide(BigDecimal.valueOf(1000), 1, RoundingMode.HALF_UP))
+                                    .append("t）").append('；');
+                        }
                     }
                 }
             } else {
-                sb.append("该企业暂无活动数据。");
+                sb.append(en ? "No activity data yet." : "该企业暂无活动数据。");
             }
         } catch (Exception e) {
             log.debug("企业排放上下文失败：{}", e.getMessage());
         }
         try {
-            sb.append("有效护照 ").append(count(
-                    "SELECT COUNT(*) FROM carbon_passport WHERE org_id = ? AND status = 'VALID'", orgId)).append(" 张；");
-            sb.append("待处理预警 ").append(count(
-                    "SELECT COUNT(*) FROM gov_anomaly_alert WHERE org_id = ? AND status = 'PENDING'", orgId)).append(" 条；");
-            sb.append("证据链记录 ").append(count(
-                    "SELECT COUNT(*) FROM ent_evidence_chain WHERE org_id = ? AND deleted = 0", orgId)).append(" 条；");
-            sb.append("出海数据包 ").append(count(
-                    "SELECT COUNT(*) FROM data_package WHERE org_id = ? AND deleted = 0", orgId)).append(" 个。");
+            if (en) {
+                sb.append("Valid passports: ").append(count(
+                        "SELECT COUNT(*) FROM carbon_passport WHERE org_id = ? AND status = 'VALID'", orgId)).append("; ");
+                sb.append("Pending alerts: ").append(count(
+                        "SELECT COUNT(*) FROM gov_anomaly_alert WHERE org_id = ? AND status = 'PENDING'", orgId)).append("; ");
+                sb.append("Evidence records: ").append(count(
+                        "SELECT COUNT(*) FROM ent_evidence_chain WHERE org_id = ? AND deleted = 0", orgId)).append("; ");
+                sb.append("Export packages: ").append(count(
+                        "SELECT COUNT(*) FROM data_package WHERE org_id = ? AND deleted = 0", orgId)).append('.');
+            } else {
+                sb.append("有效护照 ").append(count(
+                        "SELECT COUNT(*) FROM carbon_passport WHERE org_id = ? AND status = 'VALID'", orgId)).append(" 张；");
+                sb.append("待处理预警 ").append(count(
+                        "SELECT COUNT(*) FROM gov_anomaly_alert WHERE org_id = ? AND status = 'PENDING'", orgId)).append(" 条；");
+                sb.append("证据链记录 ").append(count(
+                        "SELECT COUNT(*) FROM ent_evidence_chain WHERE org_id = ? AND deleted = 0", orgId)).append(" 条；");
+                sb.append("出海数据包 ").append(count(
+                        "SELECT COUNT(*) FROM data_package WHERE org_id = ? AND deleted = 0", orgId)).append(" 个。");
+            }
         } catch (Exception e) {
             log.debug("企业统计上下文失败：{}", e.getMessage());
         }
     }
 
-    private void govSnapshot(StringBuilder sb) {
+    private void govSnapshot(StringBuilder sb, boolean en) {
         try {
             String city = DataScopeContext.regionCity();
             boolean scoped = city != null && !city.isBlank();
-            String area = scoped ? "本市州" : "全省";
+            String area = en ? (scoped ? "This city: " : "Province-wide: ") : (scoped ? "本市州" : "全省");
             String citySql = scoped ? " AND o.city = ?" : "";
             Object[] cityArg = scoped ? new Object[]{city} : new Object[]{};
-            sb.append(area).append("待处理异常预警 ").append(count(
-                    "SELECT COUNT(*) FROM gov_anomaly_alert a JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0 "
-                            + "WHERE a.status = 'PENDING'" + citySql, cityArg)).append(" 条；");
-            sb.append(area).append("待初审任务 ").append(count(
-                    "SELECT COUNT(*) FROM gov_review_task t JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0 "
-                            + "WHERE t.status = 'PENDING'" + citySql, cityArg)).append(" 条；");
-            sb.append(area).append("待核查/进行中执法任务 ").append(count(
-                    "SELECT COUNT(*) FROM gov_inspection_task t JOIN sys_org o ON o.id = t.org_id AND o.deleted = 0 "
-                            + "WHERE t.status IN ('PENDING','DOING') AND t.deleted = 0" + citySql, cityArg)).append(" 个；");
-            sb.append(area).append("待省级注册初审 ").append(scoped
-                    ? count("SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_PROVINCE' AND city = ?", city)
-                    : count("SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_PROVINCE'")).append(" 件；");
-            sb.append(area).append("有效护照 ").append(count(
-                    "SELECT COUNT(*) FROM carbon_passport p JOIN sys_org o ON o.id = p.org_id AND o.deleted = 0 "
-                            + "WHERE p.status = 'VALID'" + citySql, cityArg)).append(" 张。");
+            if (en) {
+                sb.append(area).append("pending anomaly alerts ").append(count(
+                        "SELECT COUNT(*) FROM gov_anomaly_alert a JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0 "
+                                + "WHERE a.status = 'PENDING'" + citySql, cityArg)).append("; ");
+                sb.append(area).append("reviews pending ").append(count(
+                        "SELECT COUNT(*) FROM gov_review_task t JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0 "
+                                + "WHERE t.status = 'PENDING'" + citySql, cityArg)).append("; ");
+                sb.append(area).append("inspection tasks pending/in progress ").append(count(
+                        "SELECT COUNT(*) FROM gov_inspection_task t JOIN sys_org o ON o.id = t.org_id AND o.deleted = 0 "
+                                + "WHERE t.status IN ('PENDING','DOING') AND t.deleted = 0" + citySql, cityArg)).append("; ");
+                sb.append(area).append("provincial registration applications ").append(scoped
+                        ? count("SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_PROVINCE' AND city = ?", city)
+                        : count("SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_PROVINCE'")).append("; ");
+                sb.append(area).append("valid passports ").append(count(
+                        "SELECT COUNT(*) FROM carbon_passport p JOIN sys_org o ON o.id = p.org_id AND o.deleted = 0 "
+                                + "WHERE p.status = 'VALID'" + citySql, cityArg)).append('.');
+            } else {
+                sb.append(area).append("待处理异常预警 ").append(count(
+                        "SELECT COUNT(*) FROM gov_anomaly_alert a JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0 "
+                                + "WHERE a.status = 'PENDING'" + citySql, cityArg)).append(" 条；");
+                sb.append(area).append("待初审任务 ").append(count(
+                        "SELECT COUNT(*) FROM gov_review_task t JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0 "
+                                + "WHERE t.status = 'PENDING'" + citySql, cityArg)).append(" 条；");
+                sb.append(area).append("待核查/进行中执法任务 ").append(count(
+                        "SELECT COUNT(*) FROM gov_inspection_task t JOIN sys_org o ON o.id = t.org_id AND o.deleted = 0 "
+                                + "WHERE t.status IN ('PENDING','DOING') AND t.deleted = 0" + citySql, cityArg)).append(" 个；");
+                sb.append(area).append("待省级注册初审 ").append(scoped
+                        ? count("SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_PROVINCE' AND city = ?", city)
+                        : count("SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_PROVINCE'")).append(" 件；");
+                sb.append(area).append("有效护照 ").append(count(
+                        "SELECT COUNT(*) FROM carbon_passport p JOIN sys_org o ON o.id = p.org_id AND o.deleted = 0 "
+                                + "WHERE p.status = 'VALID'" + citySql, cityArg)).append(" 张。");
+            }
         } catch (Exception e) {
             log.debug("省厅统计上下文失败：{}", e.getMessage());
         }
     }
 
-    private void agencySnapshot(StringBuilder sb) {
+    private void agencySnapshot(StringBuilder sb, boolean en) {
         try {
-            sb.append("待复核/复核中任务 ").append(count(
-                    "SELECT COUNT(*) FROM agency_review WHERE status IN ('PENDING','REVIEWING')")).append(" 个；");
-            sb.append("已提交/核查中数据包 ").append(count(
-                    "SELECT COUNT(*) FROM data_package WHERE status IN ('SUBMITTED','REVIEWING') AND deleted = 0")).append(" 个；");
-            sb.append("已完成复核 ").append(count(
-                    "SELECT COUNT(*) FROM agency_review WHERE status = 'DONE'")).append(" 个。");
+            if (en) {
+                sb.append("Reviews pending/in progress: ").append(count(
+                        "SELECT COUNT(*) FROM agency_review WHERE status IN ('PENDING','REVIEWING')")).append("; ");
+                sb.append("Data packages submitted/reviewing: ").append(count(
+                        "SELECT COUNT(*) FROM data_package WHERE status IN ('SUBMITTED','REVIEWING') AND deleted = 0")).append("; ");
+                sb.append("Reviews completed: ").append(count(
+                        "SELECT COUNT(*) FROM agency_review WHERE status = 'DONE'")).append('.');
+            } else {
+                sb.append("待复核/复核中任务 ").append(count(
+                        "SELECT COUNT(*) FROM agency_review WHERE status IN ('PENDING','REVIEWING')")).append(" 个；");
+                sb.append("已提交/核查中数据包 ").append(count(
+                        "SELECT COUNT(*) FROM data_package WHERE status IN ('SUBMITTED','REVIEWING') AND deleted = 0")).append(" 个；");
+                sb.append("已完成复核 ").append(count(
+                        "SELECT COUNT(*) FROM agency_review WHERE status = 'DONE'")).append(" 个。");
+            }
         } catch (Exception e) {
             log.debug("核查机构统计上下文失败：{}", e.getMessage());
         }
     }
 
-    private void nationalSnapshot(StringBuilder sb) {
+    private void nationalSnapshot(StringBuilder sb, boolean en) {
         try {
-            sb.append("待国家注册终审 ").append(count(
-                    "SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_NATIONAL'")).append(" 件；");
-            sb.append("累计注册通过 ").append(count(
-                    "SELECT COUNT(*) FROM sys_register_apply WHERE status = 'APPROVED'")).append(" 件；");
-            sb.append("全国有效护照 ").append(count(
-                    "SELECT COUNT(*) FROM carbon_passport WHERE status = 'VALID'")).append(" 张。");
+            if (en) {
+                sb.append("National registration final reviews pending: ").append(count(
+                        "SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_NATIONAL'")).append("; ");
+                sb.append("Registrations approved: ").append(count(
+                        "SELECT COUNT(*) FROM sys_register_apply WHERE status = 'APPROVED'")).append("; ");
+                sb.append("Valid passports nationwide: ").append(count(
+                        "SELECT COUNT(*) FROM carbon_passport WHERE status = 'VALID'")).append('.');
+            } else {
+                sb.append("待国家注册终审 ").append(count(
+                        "SELECT COUNT(*) FROM sys_register_apply WHERE status = 'PENDING_NATIONAL'")).append(" 件；");
+                sb.append("累计注册通过 ").append(count(
+                        "SELECT COUNT(*) FROM sys_register_apply WHERE status = 'APPROVED'")).append(" 件；");
+                sb.append("全国有效护照 ").append(count(
+                        "SELECT COUNT(*) FROM carbon_passport WHERE status = 'VALID'")).append(" 张。");
+            }
         } catch (Exception e) {
             log.debug("国家级统计上下文失败：{}", e.getMessage());
         }
     }
 
-    private void adminSnapshot(StringBuilder sb) {
+    private void adminSnapshot(StringBuilder sb, boolean en) {
         try {
-            sb.append("系统用户 ").append(count("SELECT COUNT(*) FROM sys_user")).append(" 个；");
-            sb.append("接入机构 ").append(count("SELECT COUNT(*) FROM sys_org")).append(" 家；");
-            sb.append("哈希链区块 ").append(count("SELECT COUNT(*) FROM sys_hash_chain")).append(" 个；");
-            sb.append("今日接口调用 ").append(count(
-                    "SELECT COUNT(*) FROM sys_api_invoke_log WHERE create_time >= CURDATE()")).append(" 次。");
+            if (en) {
+                sb.append("System users: ").append(count("SELECT COUNT(*) FROM sys_user")).append("; ");
+                sb.append("Organizations: ").append(count("SELECT COUNT(*) FROM sys_org")).append("; ");
+                sb.append("Hash chain blocks: ").append(count("SELECT COUNT(*) FROM sys_hash_chain")).append("; ");
+                sb.append("API calls today: ").append(count(
+                        "SELECT COUNT(*) FROM sys_api_invoke_log WHERE create_time >= CURDATE()")).append('.');
+            } else {
+                sb.append("系统用户 ").append(count("SELECT COUNT(*) FROM sys_user")).append(" 个；");
+                sb.append("接入机构 ").append(count("SELECT COUNT(*) FROM sys_org")).append(" 家；");
+                sb.append("哈希链区块 ").append(count("SELECT COUNT(*) FROM sys_hash_chain")).append(" 个；");
+                sb.append("今日接口调用 ").append(count(
+                        "SELECT COUNT(*) FROM sys_api_invoke_log WHERE create_time >= CURDATE()")).append(" 次。");
+            }
         } catch (Exception e) {
             log.debug("超管统计上下文失败：{}", e.getMessage());
         }
@@ -470,7 +529,8 @@ public class AiAssistantService {
         }
         if (!db.isBlank() && containsAny(q, "排放", "数据", "预警", "护照", "注册", "任务", "统计", "多少",
                 "几条", "几张", "待处理", "pending", "emission", "passport", "alert", "data")) {
-            return (en ? "From the live database (within your permissions):\n" : "根据数据库实况（当前账号权限范围内）：\n") + db
+            return (en ? "From the live database (within your permissions):" : "根据数据库实况（当前账号权限范围内）：")
+                    + dataTail(db, en)
                     + (en ? "\nAsk me for a specific period or scope if you need more detail."
                           : "\n如需更细的明细或趋势，请告诉我具体范围或时间。");
         }
@@ -513,11 +573,10 @@ public class AiAssistantService {
     }
 
     private String dataTail(String db, boolean en) {
-        // 数据库实况快照由中文业务字段拼成，英文模式不再拼接，避免中英混排
-        if (en) {
+        if (db == null || db.isBlank()) {
             return "";
         }
-        return db == null || db.isBlank() ? "" : "\n\n【数据库实况】" + db;
+        return en ? "\n\n[Live data] " + db : "\n\n【数据库实况】" + db;
     }
 
     private String pickTitle(PageInfo page, boolean en) {

@@ -54,12 +54,11 @@ public class GovVerificationController {
                     + "WHERE t.deleted=0" + (city == null ? "" : " AND o.city=?");
             Map<String, Object> t = city == null ? jdbc.queryForMap(taskSql) : jdbc.queryForMap(taskSql, city);
             m.putAll(t);
-            String findingScope = "f.task_id IN (SELECT t.id FROM gov_inspection_task t "
-                    + "JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 WHERE t.deleted=0"
-                    + (city == null ? "" : " AND o.city=?") + ")";
+            // org_id 在 V31 统一回填，任务类与 EPD（task_id 为 NULL）发现项都能按市州过滤
+            String findingScope = city == null ? "" : " AND f.org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)";
             String findingSql = "SELECT COUNT(*) finding_total, SUM(f.status='OPEN') open_count, "
                     + "SUM(f.status='CLOSED') closed_count FROM gov_verification_finding f "
-                    + "WHERE f.deleted=0 AND " + findingScope;
+                    + "WHERE f.deleted=0" + findingScope;
             Map<String, Object> f = city == null ? jdbc.queryForMap(findingSql) : jdbc.queryForMap(findingSql, city);
             m.putAll(f);
         } catch (Exception e) {
@@ -75,8 +74,7 @@ public class GovVerificationController {
                                                       @RequestParam(required = false) String status) {
         try {
             String city = DataScopeContext.regionCity();
-            String scope = city == null ? "" : " AND task_id IN (SELECT t.id FROM gov_inspection_task t "
-                    + "JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 WHERE t.deleted=0 AND o.city=?)";
+            String scope = city == null ? "" : " AND org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)";
             if (taskId != null) {
                 String sql = "SELECT * FROM gov_verification_finding WHERE task_id=? AND deleted=0" + scope
                         + " ORDER BY id DESC";
@@ -102,23 +100,36 @@ public class GovVerificationController {
             return Result.fail(400, "内容 content 不能为空");
         }
         Long taskId = body.get("taskId") != null ? ((Number) body.get("taskId")).longValue() : null;
-        // 市州隔离：先查 task 属于哪个 org → org 属于哪个 city
+        String entName = body.get("entName") == null ? null : body.get("entName").toString().trim();
+        // 市州隔离：任务类按任务归属、无任务发现项按企业名定位；两者都写入 org_id 供范围查询
         String city = DataScopeContext.regionCity();
-        if (city != null && taskId != null) {
+        Long orgId = null;
+        if (taskId != null) {
             List<Map<String, Object>> owner = jdbc.queryForList(
-                    "SELECT o.city FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                    "SELECT t.org_id, o.city FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
                             + "WHERE t.id=? AND t.deleted=0", taskId);
             if (owner.isEmpty() || owner.get(0).get("city") == null) {
                 return Result.fail(404, "核查任务不存在");
             }
-            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
+            if (city != null && !city.equals(String.valueOf(owner.get(0).get("city")))) {
                 return Result.fail(403, "无权跨市州操作");
             }
+            orgId = ((Number) owner.get(0).get("org_id")).longValue();
+        } else if (entName != null && !entName.isBlank()) {
+            List<Map<String, Object>> orgs = jdbc.queryForList(
+                    "SELECT id, city FROM sys_org WHERE name=? AND deleted=0 ORDER BY id LIMIT 1", entName);
+            if (orgs.isEmpty()) {
+                return Result.fail(404, "企业不存在：" + entName);
+            }
+            if (city != null && !city.equals(String.valueOf(orgs.get(0).get("city")))) {
+                return Result.fail(403, "无权跨市州操作");
+            }
+            orgId = ((Number) orgs.get(0).get("id")).longValue();
         }
         String category = body.get("category") == null ? "FINDING" : body.get("category").toString();
         String risk = body.get("risk") == null ? "中" : body.get("risk").toString();
-        jdbc.update("INSERT INTO gov_verification_finding (task_id,task_no,ent_name,category,content,risk,owner,deadline,status) VALUES (?,?,?,?,?,?,?,?, 'OPEN')",
-                body.get("taskId"), body.get("taskNo"), body.get("entName"), category, content, risk,
+        jdbc.update("INSERT INTO gov_verification_finding (task_id,org_id,task_no,ent_name,category,content,risk,owner,deadline,status) VALUES (?,?,?,?,?,?,?,?,?, 'OPEN')",
+                taskId, orgId, body.get("taskNo"), entName, category, content, risk,
                 body.get("owner"), body.get("deadline"));
         return Result.ok(Map.of("saved", true, "category", category));
     }
@@ -130,8 +141,8 @@ public class GovVerificationController {
         if (city != null) {
             List<Map<String, Object>> owner = jdbc.queryForList(
                     "SELECT o.city FROM gov_verification_finding f "
-                            + "JOIN gov_inspection_task t ON t.id=f.task_id AND t.deleted=0 "
-                            + "JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                            + "LEFT JOIN gov_inspection_task t ON t.id=f.task_id AND t.deleted=0 "
+                            + "LEFT JOIN sys_org o ON o.id=COALESCE(f.org_id,t.org_id) AND o.deleted=0 "
                             + "WHERE f.id=? AND f.deleted=0", id);
             if (owner.isEmpty()) return Result.fail(404, "发现项不存在");
             if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
@@ -205,9 +216,9 @@ public class GovVerificationController {
         int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='VERIFIED' WHERE id=? AND deleted=0 AND epd_status='DECLARED'", eid);
         if (n == 0) return Result.fail(409, "状态已变化，请刷新后重试");
         // 自动记一条核查结论到 gov_verification_finding（category=EPD_ISSUANCE 代表 EPD 整改场景），与状态变更同事务
-        jdbc.update("INSERT INTO gov_verification_finding (task_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
-                        + "SELECT NULL,CONCAT('EPD-', CAST(f.id AS CHAR)),o.name,'EPD_ISSUANCE','EPD_APPROVED',?, '低', NULL, NULL, 'CLOSED' "
-                        + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=?",
+        jdbc.update("INSERT INTO gov_verification_finding (task_id,org_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
+                        + "SELECT NULL,f.org_id,CONCAT('EPD-', CAST(f.id AS CHAR)),o.name,'EPD_ISSUANCE','EPD_APPROVED',?, '低', NULL, NULL, 'CLOSED' "
+                        + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=? AND f.deleted=0",
                 comment == null ? "EPD 声明审核通过，可进入签发环节" : comment,
                 eid);
         return Result.ok(Map.of("approved", true, "id", id, "status", "VERIFIED"));
@@ -240,9 +251,9 @@ public class GovVerificationController {
         int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='REJECTED' WHERE id=? AND deleted=0 AND epd_status='DECLARED'", eid);
         if (n == 0) return Result.fail(409, "状态已变化，请刷新后重试");
         // 驳回时自动生成一条 OPEN 状态的整改发现项（EPD_ISSUANCE），与状态变更同事务
-        jdbc.update("INSERT INTO gov_verification_finding (task_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
-                        + "SELECT NULL,CONCAT('EPD-REJECT-', CAST(f.id AS CHAR)),o.name,'EPD_ISSUANCE','EPD_REJECTED',?, '高', NULL, NULL, 'OPEN' "
-                        + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=?",
+        jdbc.update("INSERT INTO gov_verification_finding (task_id,org_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
+                        + "SELECT NULL,f.org_id,CONCAT('EPD-REJECT-', CAST(f.id AS CHAR)),o.name,'EPD_ISSUANCE','EPD_REJECTED',?, '高', NULL, NULL, 'OPEN' "
+                        + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=? AND f.deleted=0",
                 reason, eid);
         return Result.ok(Map.of("rejected", true, "id", id, "reason", reason, "status", "REJECTED"));
     }

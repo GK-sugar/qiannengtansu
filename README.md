@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V30 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
+- 数据库设计：Flyway V1~V31 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -116,7 +116,7 @@
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | ✅ 菜单/框架 + views 50 页 + 公共组件中英切换（数据值按库中原样展示） |
 | FR-14 | 自动化测试 | 🟡 后端 32 类 134 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V30 + Docker Compose + README |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V31 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -183,7 +183,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V30 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V31 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置/基础排放因子
 │   ├─ V3__demo_seed.sql                     5 端演示账号 + 演示业务记录（活动/护照/化验/供应链/物流）
@@ -212,7 +212,8 @@
 │   ├─ V27__drop_schema_version.sql          删除历史版本表 qnct_schema_version（与线上库对齐）
 │   ├─ V28__passport_issue_backfill.sql      终审签发护照持久化回填（补齐 carbon_passport + 链块核对）
 │   ├─ V29__passport_application_snapshot.sql 护照申请保留产品名/标准快照列
-│   └─ V30__passport_review_flow.sql         护照申请自动流转 + 单位注释修正 + 省厅初审菜单/接口权限
+│   ├─ V30__passport_review_flow.sql         护照申请自动流转 + 单位注释修正 + 省厅初审菜单/接口权限
+│   └─ V31__finding_org_scope.sql            核查发现项补 org_id 并回填（EPD 发现项纳入市州数据范围）
 ├─ sql/                             运维脚本（cleanup_demo_data / update_emission_factor_yearly）+ snapshot 整库快照
 ├─ README.md                        唯一文档入口（含文档汇总 / 需求状态 / 审计状态）
 ├─ deploy/                                   docker-compose.yml + nginx.conf + .env.example
@@ -236,7 +237,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 ```
 
-> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V30 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 70 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V31 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 70 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
 > `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
 >
@@ -292,14 +293,14 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 实跑结论 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V30` | Flyway 迁移（**29 个脚本顺序执行**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V31` | Flyway 迁移（**30 个脚本顺序执行**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 | `sql/snapshot/qnct_full_20261205.sql` | 整库备份归档（70 表 + `flyway_schema_history`） | 不参与初始化；需要恢复时手工导入 |
 
 `sql/` 只保留两个人工运维脚本 + 一个整库快照归档，不再承担建库、建表或种子数据初始化。
 
-Flyway V1~V30 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -332,9 +333,12 @@ Flyway V1~V30 迁移内容（按实际文件名，后端首次启动自动执行
 | V28 | `V28__passport_issue_backfill.sql` | 终审签发护照持久化回填：为可确定申请单的历史 APPROVED 记录补建 `carbon_passport` 行（t→kg 换算），仅挂接真实链块，不伪造存证 |
 | V29 | `V29__passport_application_snapshot.sql` | `passport_application` 增加 `product_name` / `standard` 快照列，保留企业申请时填写的产品与适用标准 |
 | V30 | `V30__passport_review_flow.sql` | 核查任务支持待领取（agency_id 可空）；修正足迹表单位注释；新增省厅「护照初审」菜单与接口权限 |
+| V31 | `V31__finding_org_scope.sql` | `gov_verification_finding` 增加 `org_id` 并按任务/企业名回填；EPD 审批/驳回（task_id 为 NULL）的发现项纳入 REGION 数据范围与 summary 统计 |
 > **预留未接线表（保留）**：`ent_facility`（设施档案）、`sc_supplier_contract`（供应链合同）。这些表暂无代码读写，作为后续功能底座保留；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
 
 启动后端时，Flyway 自动检测版本并依次执行（幂等，已执行过的不重复）。
+
+> **迁移日志**：V25 等权限种子使用 `INSERT IGNORE`，MySQL 会返回非致命的重复键告警；`application.yml` 已将 `DefaultSqlScriptExecutor` 收敛到 error 级别，避免启动日志噪声，迁移结果与幂等性不变。MySQL 8.4 由 Flyway 10.22 支持，生产仍建议按 CI 已验证的 8.0/8.1 小版本锁定部署。
 
 ## 演示账号
 
@@ -472,7 +476,7 @@ docker compose --env-file .env up -d --build
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `443:443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
-- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V30，Docker 与单独 jar 的初始化路径完全一致。
+- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V31，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 备份与恢复演练
@@ -526,7 +530,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V30；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V31；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏**：Canvas 先绘保底，高德脚本加载 + 底图双重门控成功后升级真实底图，失败自动回退 Canvas。
 

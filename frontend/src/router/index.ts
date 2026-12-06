@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import type { RouteRecordRaw } from 'vue-router'
+import type { RouteLocationNormalized, RouteRecordRaw } from 'vue-router'
+import { watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { UI } from '@/utils/i18n'
+import { locale } from '@/utils/i18n'
+import { documentTitleFor } from '@/utils/docTitle'
 
 /**
  * 路由设计（五端 + 公开页）
@@ -17,35 +19,35 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'Login',
     component: () => import('@/views/login/index.vue'),
-    meta: { public: true, title: '登录 · 黔能碳溯' }
+    meta: { public: true, title: '登录', titleEn: 'Sign in' }
   },
   // 公开注册页：企业 / 核查机构申请须省级初审 + 国家终审（省/国家级账号不开放注册）
   {
     path: '/register',
     name: 'Register',
     component: () => import('@/views/register/index.vue'),
-    meta: { public: true, title: '机构注册 · 黔能碳溯' }
+    meta: { public: true, title: '机构注册', titleEn: 'Register' }
   },
   // 公开验真页（扫码 /verify/:token 免登录进入）
   {
     path: '/verify/:token',
     name: 'Verify',
     component: () => import('@/views/verify/index.vue'),
-    meta: { public: true, title: '碳足迹护照 · 验真', wide: true }
+    meta: { public: true, title: '碳足迹护照 · 验真', titleEn: 'Carbon Footprint Passport · Verification', wide: true }
   },
   // CBAM 证书公开验真（编号 + 验真码）
   {
     path: '/verify-cert',
     name: 'VerifyCert',
     component: () => import('@/views/verify-cert/index.vue'),
-    meta: { public: true, title: 'CBAM 证书验真 · 黔能碳溯' }
+    meta: { public: true, title: 'CBAM 证书验真', titleEn: 'CBAM Certificate Verification' }
   },
   // 移动执法 H5 打卡（核查员手机打开，免登录 / 带任务令牌）
   {
     path: '/checkin/:taskId',
     name: 'Checkin',
     component: () => import('@/views/checkin/index.vue'),
-    meta: { public: true, title: '执法打卡', wide: true }
+    meta: { public: true, title: '执法打卡', titleEn: 'Inspection Check-in', wide: true }
   },
   // ============ 企业端 ============
   {
@@ -90,7 +92,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'factors', name: 'GovFactors', component: () => import('@/views/gov/factors/index.vue'), meta: { title: '因子库管理' } },
       { path: 'seal', name: 'GovSeal', component: () => import('@/views/gov/seal/index.vue'), meta: { title: '意见书回传' } },
       { path: 'standards', name: 'GovStandards', component: () => import('@/views/standards/index.vue'), meta: { title: '标准与政策库' } },
-      { path: 'city/:name', name: 'GovCityDetail', component: () => import('@/views/gov/city-detail/index.vue'), meta: { title: '市州碳排放详情' } }
+      { path: 'city/:name', name: 'GovCityDetail', component: () => import('@/views/gov/city-detail/index.vue'), meta: { title: '市州碳排放详情', titleEn: 'City Emission Details' } }
     ]
   },
   // 态势大屏：独立全屏路由（无侧边栏）
@@ -144,9 +146,9 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/profile',
     component: () => import('@/layout/MainLayout.vue'),
-    meta: { roles: ['enterprise', 'gov', 'agency', 'national', 'admin'], title: '个人信息' },
+    meta: { roles: ['enterprise', 'gov', 'agency', 'national', 'admin'], title: '个人信息', titleEn: 'Profile' },
     children: [
-      { path: '', name: 'Profile', component: () => import('@/views/profile/index.vue'), meta: { title: '个人信息' } }
+      { path: '', name: 'Profile', component: () => import('@/views/profile/index.vue'), meta: { title: '个人信息', titleEn: 'Profile' } }
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/login' }
@@ -159,9 +161,14 @@ const router = createRouter({
 })
 
 // 全局守卫：未登录 → 登录页；角色不符 → 登录页（演示模式按 localStorage 用户判断）
+function applyDocumentTitle(to: RouteLocationNormalized) {
+  const meta = to.meta as { title?: string; titleEn?: string }
+  document.title = documentTitleFor(to.path, meta)
+}
+
 router.beforeEach((to) => {
+  applyDocumentTitle(to)
   const auth = useAuthStore()
-  document.title = (to.meta.title ? to.meta.title + ' · ' : '') + UI.brandName()
   if (to.meta.public) return true
   if (!auth.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
@@ -181,6 +188,12 @@ router.beforeEach((to) => {
     }
   }
   return true
+})
+
+// 语言切换不重新导航时，同步刷新已渲染页面的浏览器标题
+watch(locale, () => {
+  const current = router.currentRoute.value
+  if (current?.matched?.length) applyDocumentTitle(current)
 })
 
 export default router
