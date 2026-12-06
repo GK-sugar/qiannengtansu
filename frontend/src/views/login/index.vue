@@ -402,9 +402,9 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   color: #6f87a5;
   a { color: #4ce6b8; cursor: pointer; }
-  .re-tip { font-size: 11px; color: #4d6583; width: 100%; text-align: center; margin-top: 2px; }
+  .re-tip { font-size: 11px; color: #8aa6c2; width: 100%; text-align: center; margin-top: 2px; }
 }
-.quick-divider { margin: 20px 0 14px; :deep(.el-divider__text) { font-size: 11px; color: #5f7695; letter-spacing: 1px; background: #0a1a2e; border-radius: 10px; } }
+.quick-divider { margin: 20px 0 14px; :deep(.el-divider__text) { font-size: 11px; color: #8aa6c2; letter-spacing: 1px; background: #0a1a2e; border-radius: 10px; } }
 .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .quick-btn {
   display: flex;

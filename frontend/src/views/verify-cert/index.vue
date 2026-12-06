@@ -3,7 +3,7 @@
     <div class="vc-orb a"></div>
     <div class="vc-orb b"></div>
 
-    <div class="vc-shell">
+    <div class="vc-shell" role="main">
       <div class="vc-head">
         <img src="@/assets/logo/logo-mark.svg" class="vc-logo" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
         <div>
@@ -144,5 +144,9 @@ onMounted(() => {
 @media (max-width: 640px) {
   .vc-form { grid-template-columns: 1fr; }
   .vc-shell { padding: 24px 20px; }
+}
+.vc-form :deep(.el-button--primary) {
+  background: #007a55;
+  border-color: #007a55;
 }
 </style>

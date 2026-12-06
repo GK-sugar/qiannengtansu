@@ -3,7 +3,7 @@
     <div class="reg-orb orb-a"></div>
     <div class="reg-orb orb-b"></div>
 
-    <div class="reg-shell">
+    <div class="reg-shell" role="main">
       <aside class="reg-aside">
         <div class="brand">
           <img src="@/assets/logo/logo-mark.svg" class="brand-logo" :alt="t('黔能碳溯', 'Qian-Neng Carbon Trace')" />
@@ -528,5 +528,16 @@ async function doQuery() {
   .reg-aside { position: static; }
   .grid-2 { grid-template-columns: 1fr; }
   .query-row { grid-template-columns: 1fr; }
+}
+:deep(.el-radio-button) {
+  --el-radio-button-checked-bg-color: #007a55;
+  --el-radio-button-checked-border-color: #007a55;
+  --el-radio-button-checked-text-color: #fff;
+}
+:deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  background: #007a55;
+  border-color: #007a55;
+  color: #fff;
+  box-shadow: -1px 0 0 0 #007a55;
 }
 </style>
