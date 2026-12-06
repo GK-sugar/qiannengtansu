@@ -43,6 +43,9 @@ spring:
     schemas: ${MYSQL_DB:qnct}
     validate-on-migrate: true
     clean-disabled: true
+    # 生产纪律：禁止乱序执行迁移；迁移脚本不使用 Flyway 占位符（注释里的 ${...} 原样保留）
+    out-of-order: false
+    placeholder-replacement: false
   # 默认排除 Redis 自动配置，避免 dev 环境无 Redis 时启动失败；
   # application-prod.yml 显式 spring.data.redis.host + app.redis.enabled=true 启用
   autoconfigure:

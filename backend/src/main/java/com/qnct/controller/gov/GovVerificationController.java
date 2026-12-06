@@ -183,26 +183,33 @@ public class GovVerificationController {
     public Result<Map<String, Object>> epdApprove(@RequestBody Map<String, Object> body) {
         Object id = body.get("id");
         if (id == null) return Result.fail(400, "id 不能为空");
+        long eid = ((Number) id).longValue();
         String comment = body.get("comment") == null ? null : body.get("comment").toString();
         String city = DataScopeContext.regionCity();
-        if (city != null) {
-            List<Map<String, Object>> owner = jdbc.queryForList(
-                    "SELECT o.city FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
-                            + "WHERE f.id=? AND f.deleted=0", ((Number) id).longValue());
-            if (owner.isEmpty()) return Result.fail(404, "EPD 声明不存在");
-            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
-                return Result.fail(403, "无权跨市州操作");
-            }
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT f.epd_status, o.city FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
+                        + "WHERE f.id=? AND f.deleted=0", eid);
+        if (rows.isEmpty()) return Result.fail(404, "EPD 声明不存在");
+        if (city != null && !city.equals(String.valueOf(rows.get(0).get("city")))) {
+            return Result.fail(403, "无权跨市州操作");
         }
-        int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='VERIFIED' WHERE id=? AND deleted=0",
-                ((Number) id).longValue());
-        if (n == 0) return Result.fail(404, "EPD 声明不存在");
+        String status = rows.get(0).get("epd_status") == null ? "" : String.valueOf(rows.get(0).get("epd_status"));
+        // 幂等：已通过的重复审批直接返回成功，不再重复写核查记录
+        if ("VERIFIED".equals(status)) {
+            return Result.ok(Map.of("approved", true, "id", id, "status", "VERIFIED", "already", true));
+        }
+        if (!"DECLARED".equals(status)) {
+            return Result.fail(409, "当前状态 " + status + " 不允许审核通过（仅 DECLARED 可审核）");
+        }
+        // 带状态条件更新：并发重复提交只有一次能生效，避免写两条 EPD_APPROVED 记录
+        int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='VERIFIED' WHERE id=? AND deleted=0 AND epd_status='DECLARED'", eid);
+        if (n == 0) return Result.fail(409, "状态已变化，请刷新后重试");
         // 自动记一条核查结论到 gov_verification_finding（category=EPD_ISSUANCE 代表 EPD 整改场景），与状态变更同事务
         jdbc.update("INSERT INTO gov_verification_finding (task_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
                         + "SELECT NULL,CONCAT('EPD-', CAST(f.id AS CHAR)),o.name,'EPD_ISSUANCE','EPD_APPROVED',?, '低', NULL, NULL, 'CLOSED' "
                         + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=?",
                 comment == null ? "EPD 声明审核通过，可进入签发环节" : comment,
-                ((Number) id).longValue());
+                eid);
         return Result.ok(Map.of("approved", true, "id", id, "status", "VERIFIED"));
     }
 
@@ -212,25 +219,31 @@ public class GovVerificationController {
     public Result<Map<String, Object>> epdReject(@RequestBody Map<String, Object> body) {
         Object id = body.get("id");
         if (id == null) return Result.fail(400, "id 不能为空");
+        long eid = ((Number) id).longValue();
         String reason = body.get("reason") == null ? "省厅核查不通过" : body.get("reason").toString();
         String city = DataScopeContext.regionCity();
-        if (city != null) {
-            List<Map<String, Object>> owner = jdbc.queryForList(
-                    "SELECT o.city FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
-                            + "WHERE f.id=? AND f.deleted=0", ((Number) id).longValue());
-            if (owner.isEmpty()) return Result.fail(404, "EPD 声明不存在");
-            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
-                return Result.fail(403, "无权跨市州操作");
-            }
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT f.epd_status, o.city FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
+                        + "WHERE f.id=? AND f.deleted=0", eid);
+        if (rows.isEmpty()) return Result.fail(404, "EPD 声明不存在");
+        if (city != null && !city.equals(String.valueOf(rows.get(0).get("city")))) {
+            return Result.fail(403, "无权跨市州操作");
         }
-        int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='REJECTED' WHERE id=? AND deleted=0",
-                ((Number) id).longValue());
-        if (n == 0) return Result.fail(404, "EPD 声明不存在");
+        String status = rows.get(0).get("epd_status") == null ? "" : String.valueOf(rows.get(0).get("epd_status"));
+        // 幂等：已驳回的重复操作直接返回，不再重复生成整改项
+        if ("REJECTED".equals(status)) {
+            return Result.ok(Map.of("rejected", true, "id", id, "reason", reason, "status", "REJECTED", "already", true));
+        }
+        if (!"DECLARED".equals(status)) {
+            return Result.fail(409, "当前状态 " + status + " 不允许驳回（仅 DECLARED 可驳回）");
+        }
+        int n = jdbc.update("UPDATE ent_product_footprint SET epd_status='REJECTED' WHERE id=? AND deleted=0 AND epd_status='DECLARED'", eid);
+        if (n == 0) return Result.fail(409, "状态已变化，请刷新后重试");
         // 驳回时自动生成一条 OPEN 状态的整改发现项（EPD_ISSUANCE），与状态变更同事务
         jdbc.update("INSERT INTO gov_verification_finding (task_id,task_no,ent_name,category,finding_type,content,risk,owner,deadline,status) "
                         + "SELECT NULL,CONCAT('EPD-REJECT-', CAST(f.id AS CHAR)),o.name,'EPD_ISSUANCE','EPD_REJECTED',?, '高', NULL, NULL, 'OPEN' "
                         + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=?",
-                reason, ((Number) id).longValue());
+                reason, eid);
         return Result.ok(Map.of("rejected", true, "id", id, "reason", reason, "status", "REJECTED"));
     }
 }

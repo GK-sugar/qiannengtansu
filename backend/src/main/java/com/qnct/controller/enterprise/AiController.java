@@ -13,6 +13,8 @@ import com.qnct.mapper.GovAnomalyAlertMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.LlmGateway;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -34,6 +36,8 @@ import java.util.TreeMap;
 @RestController
 @RequestMapping("/api/v1/enterprise/ai")
 public class AiController {
+
+    private static final Logger log = LoggerFactory.getLogger(AiController.class);
 
     private final LlmGateway llm;
     private final EntActivityDataMapper activityMapper;
@@ -132,7 +136,8 @@ public class AiController {
                 sb.append(scored.get(i).line()).append('；');
             }
             return sb.toString();
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("AI 知识库检索失败，本次问答不携带知识库上下文", e);
             return "";
         }
     }
@@ -182,7 +187,8 @@ public class AiController {
                                 .append("(排放").append(a.getEmissionCo2e().divide(BigDecimal.valueOf(1000), 1, RoundingMode.HALF_UP))
                                 .append("t,范围").append(a.getScope()).append(')').append('；'));
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("AI 上下文：近期活动排放读取失败，orgId={}", orgId, e);
         }
         try {
             List<EmissionFactor> factors = factorMapper.selectList(
@@ -194,13 +200,15 @@ public class AiController {
                 factors.forEach(f -> sb.append(f.getFactorName()).append('=').append(f.getFactorValue())
                         .append(f.getUnit()).append('；'));
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("AI 上下文：排放因子读取失败，orgId={}", orgId, e);
         }
         try {
             Long pending = alertMapper.selectCount(
                     new QueryWrapper<GovAnomalyAlert>().eq("status", "PENDING").eq("org_id", orgId));
             sb.append("【待处理预警】").append(pending == null ? 0 : pending).append(" 条");
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.warn("AI 上下文：待处理预警统计失败，orgId={}", orgId, e);
         }
         return sb.toString();
     }

@@ -6,6 +6,8 @@ import com.qnct.entity.SysDictItem;
 import com.qnct.mapper.GovAnomalyAlertMapper;
 import com.qnct.mapper.SysDictItemMapper;
 import com.qnct.service.McoalComplianceService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -28,6 +30,8 @@ import java.util.Map;
  */
 @Service
 public class McoalComplianceServiceImpl implements McoalComplianceService {
+
+    private static final Logger log = LoggerFactory.getLogger(McoalComplianceServiceImpl.class);
 
     /** 默认阈值（与《商品煤质量管理暂行办法》一致：灰分 ≤30%、硫分 ≤1.0%；水分无国标，按贸易惯例 15%） */
     private static final BigDecimal DEFAULT_NCV_MIN = new BigDecimal("18.0");
@@ -96,7 +100,8 @@ public class McoalComplianceServiceImpl implements McoalComplianceService {
                 else if (name.contains("水分")) itemMap.put("moisture", val);
             }
         } catch (Exception e) {
-            // 没有子表也没关系
+            // 子表可能无数据；查询失败需留痕，但不阻断主流程
+            log.warn("煤质校验：读取化验明细失败，reportId={}", labReportId, e);
         }
 
         // 3) 没有明细时，尝试解析 ocr_result_json
@@ -110,7 +115,9 @@ public class McoalComplianceServiceImpl implements McoalComplianceService {
                     // 简单字符串提取
                     extractFromJson(json, itemMap);
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                log.warn("煤质校验：读取 OCR 结果失败，reportId={}", labReportId, e);
+            }
         }
 
         BigDecimal ncv = itemMap.get("ncv");
@@ -150,7 +157,10 @@ public class McoalComplianceServiceImpl implements McoalComplianceService {
                 alert.setCreateTime(LocalDateTime.now());
                 try {
                     alertMapper.insert(alert);
-                } catch (Exception ignored) {}
+                } catch (Exception e) {
+                    // 预警未落库属于合规链路故障，必须进错误日志
+                    log.error("煤质校验：FR-09 异常预警写入失败，reportId={} orgId={}", labReportId, orgId, e);
+                }
             }
         }
 
@@ -187,7 +197,9 @@ public class McoalComplianceServiceImpl implements McoalComplianceService {
             if (!items.isEmpty() && items.get(0).getItemValue() != null) {
                 return new BigDecimal(items.get(0).getItemValue().trim());
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            log.warn("煤质校验：读取阈值字典失败，code={}，使用默认值 {}", code, def, e);
+        }
         return def;
     }
 
@@ -210,7 +222,9 @@ public class McoalComplianceServiceImpl implements McoalComplianceService {
                 String val = extractNum(json, "\"moisture\"");
                 if (val != null) out.put("moisture", new BigDecimal(val));
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            log.warn("煤质校验：OCR JSON 解析失败，将忽略明细", e);
+        }
     }
 
     private String extractNum(String json, String key) {

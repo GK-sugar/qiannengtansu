@@ -3,6 +3,8 @@ package com.qnct.controller.enterprise;
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.CreditScoreService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,6 +22,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/enterprise/esg")
 public class EsgController {
+
+    private static final Logger log = LoggerFactory.getLogger(EsgController.class);
 
     private final JdbcTemplate jdbc;
     private final CreditScoreService credit;
@@ -60,7 +64,8 @@ public class EsgController {
             e.put("yearEmission", round(total, 2));
             e.put("scopes", scopes);
             e.put("available", total > 0);
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 环境维度：活动排放聚合失败，orgId={} year={}", orgId, y, ex);
         }
         try {
             List<Map<String, Object>> acct = jdbc.queryForList(
@@ -72,7 +77,8 @@ public class EsgController {
                 e.put("ccerOffset", toBig(acct.get(0).get("ccer_offset")));
                 e.put("complianceStatus", acct.get(0).get("compliance_status"));
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 环境维度：碳账户查询失败，orgId={} year={}", orgId, y, ex);
         }
         try {
             BigDecimal cbam = jdbc.queryForObject(
@@ -81,7 +87,8 @@ public class EsgController {
             if (cbam != null && cbam.compareTo(BigDecimal.ZERO) > 0) {
                 e.put("cbamPurchased", cbam);
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 环境维度：CBAM 证书汇总失败，orgId={}", orgId, ex);
         }
         return e;
     }
@@ -103,7 +110,8 @@ public class EsgController {
                     "SELECT COUNT(*) FROM sc_collab_task WHERE org_id=? AND deleted=0", Long.class, orgId);
             s.put("collabTasks", tasks == null ? 0 : tasks);
             s.put("available", true);
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 社会维度：供应链/物流统计失败，orgId={}", orgId, ex);
         }
         try {
             Long rectifyTotal = jdbc.queryForObject(
@@ -114,7 +122,8 @@ public class EsgController {
             s.put("rectifyTotal", rectifyTotal == null ? 0 : rectifyTotal);
             s.put("rectifyClosed", rectifyClosed == null ? 0 : rectifyClosed);
             s.put("available", true);
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 社会维度：整改闭环统计失败，orgId={}", orgId, ex);
         }
         return s;
     }
@@ -126,13 +135,15 @@ public class EsgController {
         try {
             g.putAll(credit.profileForOrg(orgId, 30_000_000L));
             g.put("available", true);
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 治理维度：信誉档案聚合失败，orgId={}", orgId, ex);
         }
         try {
             Long pendingAlerts = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM gov_anomaly_alert WHERE org_id=? AND status='PENDING'", Long.class, orgId);
             g.put("pendingAlerts", pendingAlerts == null ? 0 : pendingAlerts);
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 治理维度：预警统计失败，orgId={}", orgId, ex);
         }
         try {
             Long passports = jdbc.queryForObject(
@@ -141,7 +152,8 @@ public class EsgController {
             Long reports = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM carbon_report WHERE org_id=? AND deleted=0", Long.class, orgId);
             g.put("reportCount", reports == null ? 0 : reports);
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            log.warn("ESG 治理维度：护照/报告统计失败，orgId={}", orgId, ex);
         }
         return g;
     }
