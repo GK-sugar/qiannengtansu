@@ -39,3 +39,6 @@ data/ceads/generated/
 .qoder/
 # OpenCode 本地工作目录
 .opencode/
+# Playwright 报告与失败产物
+frontend/test-results/
+frontend/playwright-report/
