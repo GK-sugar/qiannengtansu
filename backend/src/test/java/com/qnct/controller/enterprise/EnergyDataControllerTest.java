@@ -82,6 +82,28 @@ class EnergyDataControllerTest {
                 (EntActivityData data) -> data.getOrgId() == ORG_ID && data.getProductId() == PRODUCT_ID));
     }
 
+    @Test
+    void repeatedSaveUpdatesExistingRowInsteadOfInserting() {
+        when(jdbc.queryForObject(contains("FROM ent_product"), eq(Long.class), eq(PRODUCT_ID), eq(ORG_ID)))
+                .thenReturn(1L);
+        when(jdbc.queryForList(contains("FROM ent_activity_data"), eq(Long.class),
+                eq(ORG_ID), eq("2026-10"), eq(PRODUCT_ID), eq("电力（外购）"), eq("2")))
+                .thenReturn(java.util.List.of(9001L));
+        EntActivityData existing = new EntActivityData();
+        existing.setId(9001L);
+        existing.setOrgId(ORG_ID);
+        existing.setDataStatus("DRAFT");
+        when(mapper.selectById(9001L)).thenReturn(existing);
+
+        Result<Map<String, Object>> result = controller.save(row(PRODUCT_ID));
+
+        assertEquals(0, result.getCode());
+        assertEquals(9001L, result.getData().get("id"));
+        verify(mapper).updateById(org.mockito.ArgumentMatchers.argThat(
+                (EntActivityData data) -> data.getId() == 9001L && data.getOrgId() == ORG_ID));
+        verify(mapper, never()).insert(any(EntActivityData.class));
+    }
+
     private EntActivityData row(Long productId) {
         EntActivityData row = new EntActivityData();
         row.setPeriod("2026-10");

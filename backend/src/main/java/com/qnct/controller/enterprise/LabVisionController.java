@@ -89,6 +89,26 @@ public class LabVisionController {
         String sampleDate = str(fields.get("sampleDate"), LocalDate.now().toString());
         BigDecimal ncv = num(fields.get("ncv"));
 
+        // 同一企业同一化验单号只允许确认一次；重复确认直接回显已有结果，不再新增报告/明细
+        List<Map<String, Object>> existing = jdbc.queryForList(
+                "SELECT id FROM lab_report WHERE org_id=? AND report_no=? AND deleted=0 "
+                        + "ORDER BY id DESC LIMIT 1 FOR UPDATE", orgId, reportNo);
+        if (!existing.isEmpty()) {
+            long existingId = ((Number) existing.get(0).get("id")).longValue();
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("confirmed", true);
+            out.put("already", true);
+            out.put("reportId", existingId);
+            out.put("reportNo", reportNo);
+            out.put("labNo", reportNo);
+            out.put("ncv", ncv);
+            out.put("syncedToActivity", false);
+            out.put("period", LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM")));
+            out.put("compliance", compliancePayload(existingId));
+            out.put("toCalc", "该化验单已确认入库，未重复写入");
+            return Result.ok(out);
+        }
+
         String reportJson;
         try {
             reportJson = objectMapper.writeValueAsString(fields);
@@ -173,22 +193,28 @@ public class LabVisionController {
         out.put("syncedToActivity", synced == 1);
         out.put("period", period);
         // FR-09 煤质合规校验（异常忽略，不回滚主事务）
-        ComplianceResult compliance = null;
-        if (reportId > 0) {
-            try {
-                compliance = coalService.check(reportId);
-            } catch (Exception ex) {
-                log.warn("煤质合规校验异常（已忽略，不影响化验单入库）：reportId={}, err={}", reportId, ex.getMessage());
-            }
-        }
-        out.put("compliance", compliance == null ? null : Map.of(
-                "status", compliance.status,
-                "thresholds", compliance.thresholds,
-                "actuals", compliance.actuals,
-                "deviations", compliance.deviations,
-                "passMap", compliance.passMap));
+        out.put("compliance", compliancePayload(reportId));
         out.put("toCalc", "化验单已入库，低位发热量已同步当月原煤活动数据");
         return Result.ok(out);
+    }
+
+    /** FR-09 合规结果转响应；校验异常降级为空，不影响化验单主流程。 */
+    private Map<String, Object> compliancePayload(long reportId) {
+        if (reportId <= 0) {
+            return null;
+        }
+        try {
+            ComplianceResult compliance = coalService.check(reportId);
+            return compliance == null ? null : Map.of(
+                    "status", compliance.status,
+                    "thresholds", compliance.thresholds,
+                    "actuals", compliance.actuals,
+                    "deviations", compliance.deviations,
+                    "passMap", compliance.passMap);
+        } catch (Exception ex) {
+            log.warn("煤质合规校验异常（已忽略，不影响化验单入库）：reportId={}, err={}", reportId, ex.getMessage());
+            return null;
+        }
     }
 
     /** FR-09 煤质合规校验（单独查询） */

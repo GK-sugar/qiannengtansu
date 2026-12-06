@@ -334,6 +334,7 @@ async function saveDraft(): Promise<number[]> {
 }
 
 async function onSave() {
+  if (saving.value || submitting.value) return
   if (!validate()) return
   saving.value = true
   try {
@@ -349,6 +350,7 @@ async function onSave() {
 }
 
 async function onSubmit() {
+  if (submitting.value || saving.value) return
   if (!validate()) return
   submitting.value = true
   try {

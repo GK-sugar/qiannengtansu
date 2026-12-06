@@ -3,6 +3,7 @@ package com.qnct.controller.enterprise;
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -57,6 +58,7 @@ public class VamController {
     }
 
     @PostMapping("/save")
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
         Long orgId = SecurityUtils.orgId();
         String period = str(body.get("period"), LocalDate.now().toString().substring(0, 7));
@@ -97,11 +99,28 @@ public class VamController {
             }
         }
 
-        jdbc.update("INSERT INTO ent_vam_record (org_id,period,mine_name,mine_type,drainage_volume,ch4_conc,pure_flow,utilization_volume,destroyed_volume,vam_volume,vam_conc,gwp_ch4,emission_co2e,compliance_status,violation_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                orgId, period, str(body.get("mineName"), "主矿井"), mineType, drainage, conc, pureFlow, utilized, destroyed, vam,
-                vamConc, gwp, emission, status, note);
+        // 同一企业同一核算期只保留一条瓦斯台账：重复保存按 org_id + period 更新
+        List<Map<String, Object>> existing = jdbc.queryForList(
+                "SELECT id FROM ent_vam_record WHERE org_id=? AND period=? AND deleted=0 "
+                        + "ORDER BY id DESC LIMIT 1 FOR UPDATE", orgId, period);
+        boolean updated = !existing.isEmpty();
+        if (updated) {
+            long id = ((Number) existing.get(0).get("id")).longValue();
+            jdbc.update("UPDATE ent_vam_record SET mine_name=?, mine_type=?, drainage_volume=?, ch4_conc=?, "
+                            + "pure_flow=?, utilization_volume=?, destroyed_volume=?, vam_volume=?, vam_conc=?, "
+                            + "gwp_ch4=?, emission_co2e=?, compliance_status=?, violation_note=?, update_time=NOW() "
+                            + "WHERE id=? AND org_id=? AND deleted=0",
+                    str(body.get("mineName"), "主矿井"), mineType, drainage, conc, pureFlow, utilized, destroyed, vam,
+                    vamConc, gwp, emission, status, note, id, orgId);
+        } else {
+            jdbc.update("INSERT INTO ent_vam_record (org_id,period,mine_name,mine_type,drainage_volume,ch4_conc,pure_flow,utilization_volume,destroyed_volume,vam_volume,vam_conc,gwp_ch4,emission_co2e,compliance_status,violation_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    orgId, period, str(body.get("mineName"), "主矿井"), mineType, drainage, conc, pureFlow, utilized, destroyed, vam,
+                    vamConc, gwp, emission, status, note);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);
+        out.put("updated", updated);
+        out.put("period", period);
         out.put("emissionCo2e", emission);
         out.put("complianceStatus", status);
         out.put("applicableDate", applicableDate.toString());

@@ -150,6 +150,7 @@ function validate(): boolean {
 }
 
 async function onSave() {
+  if (saving.value) return
   if (!validate()) return
   saving.value = true
   result.value = null

@@ -31,7 +31,7 @@
       <div class="page-card">
         <div class="page-card-title">
           <h3>{{ t('结构化字段', 'Structured Fields') }}</h3>
-          <el-button v-if="result" size="small" type="primary" plain :loading="confirming" @click="onConfirm">{{ t('确认入库', 'Confirm & Save') }}</el-button>
+          <el-button v-if="result" size="small" type="primary" plain :loading="confirming" :disabled="!!confirmResp" @click="onConfirm">{{ t('确认入库', 'Confirm & Save') }}</el-button>
         </div>
 
         <template v-if="!result">
@@ -204,7 +204,7 @@ function file2dataUrl(file: File): Promise<string> {
 }
 
 async function onConfirm() {
-  if (!result.value) return
+  if (!result.value || confirming.value) return
   confirming.value = true
   confirmResp.value = null
   try {

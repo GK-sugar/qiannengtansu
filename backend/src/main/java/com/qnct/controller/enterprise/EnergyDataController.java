@@ -10,10 +10,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qnct.util.IdGen;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -50,8 +52,9 @@ public class EnergyDataController {
         return Result.ok(PageResult.of(mapper.selectPage(new Page<>(page, size), q)));
     }
 
-    /** 保存活动数据 —— 校验必填字段、写入 orgId、异常向上抛出 */
+    /** 保存活动数据 —— 校验必填字段、按业务键 upsert、写入 orgId、异常向上抛出 */
     @PostMapping("/save")
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> save(@RequestBody EntActivityData data) {
         // 必填校验（不依赖 @Validated，因为演示模式前端可能漏传）
         if (data.getPeriod() == null || data.getPeriod().isBlank()) {
@@ -86,6 +89,13 @@ public class EnergyDataController {
         BigDecimal factor = data.getFactorValue() == null ? BigDecimal.ZERO : data.getFactorValue();
         data.setEmissionCo2e(data.getQuantity().multiply(factor).setScale(4, java.math.RoundingMode.HALF_UP));
 
+        // 同一表单重复保存：按 org+period+product+活动名+设施+范围定位已有行，改为更新而不是新增
+        if (data.getId() == null) {
+            Long existingId = findExistingActivityId(orgId, data);
+            if (existingId != null) {
+                data.setId(existingId);
+            }
+        }
         if (data.getId() == null) {
             mapper.insert(data);
         } else {
@@ -94,6 +104,11 @@ public class EnergyDataController {
             if (existing != null && !existing.getOrgId().equals(orgId)) {
                 throw new BizException(403, "无权修改其他企业的数据");
             }
+            if (existing != null && ("SUBMITTED".equals(existing.getDataStatus())
+                    || "CONFIRMED".equals(existing.getDataStatus()))) {
+                data.setDataStatus(existing.getDataStatus());
+            }
+            data.setCreateTime(null);
             data.setUpdateTime(LocalDateTime.now());
             mapper.updateById(data);
         }
@@ -102,6 +117,28 @@ public class EnergyDataController {
                 "id", data.getId() == null ? System.currentTimeMillis() : data.getId(),
                 "bizNo", IdGen.bizNo("AD"),
                 "saved", true));
+    }
+
+    /** 业务键查找已有活动数据：设施/范围允许为空，避免每个空值组合都算不同行。 */
+    private Long findExistingActivityId(Long orgId, EntActivityData data) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT id FROM ent_activity_data WHERE deleted=0 AND org_id=? AND period=? "
+                        + "AND product_id=? AND activity_name=? AND facility_id ");
+        List<Object> args = new ArrayList<>();
+        args.add(orgId);
+        args.add(data.getPeriod());
+        args.add(data.getProductId());
+        args.add(data.getActivityName());
+        if (data.getFacilityId() == null) {
+            sql.append("IS NULL");
+        } else {
+            sql.append("=?");
+            args.add(data.getFacilityId());
+        }
+        sql.append(" AND scope <=> ? ORDER BY id DESC LIMIT 1");
+        args.add(data.getScope());
+        List<Long> ids = jdbc.queryForList(sql.toString(), Long.class, args.toArray());
+        return ids.isEmpty() ? null : ids.get(0);
     }
 
     /** 提交活动数据 —— 状态改为 SUBMITTED，返回后续核算引用 */
