@@ -336,6 +336,15 @@ Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行
 | V29 | `V29__passport_application_snapshot.sql` | `passport_application` 增加 `product_name` / `standard` 快照列，保留企业申请时填写的产品与适用标准 |
 | V30 | `V30__passport_review_flow.sql` | 核查任务支持待领取（agency_id 可空）；修正足迹表单位注释；新增省厅「护照初审」菜单与接口权限 |
 | V31 | `V31__finding_org_scope.sql` | `gov_verification_finding` 增加 `org_id` 并按任务/企业名回填；EPD 审批/驳回（task_id 为 NULL）的发现项纳入 REGION 数据范围与 summary 统计 |
+| V32 | `V32__carbon_report_archive_key.sql` | 核算报告按 `(org_id, product_id, period)` 去重并加唯一键，修复报告归档 500 与多产品互相覆盖 |
+| V33 | `V33__hash_chain_sequence.sql` | 新增 `sys_chain_sequence` 单行序列表，哈希链并发写入改为数据库行锁串行分配序号 |
+| V34 | `V34__seed_data_repairs.sql` | 修正演示报告 hash、物流 sc_flow_id、证据错挂、CBAM 设施归属、2025 碳账户、demo API Key、合规日历 deadline |
+| V35 | `V35__RepairDemoChain`（Java） | 按运行时 `HASH_SALT` 重写 15 个 PASSPORT 链块 payload 并重算 401–483 种子链哈希，仅对原始种子链执行 |
+| V36 | `V36__activity_product_backfill.sql` | 活动数据按设施/期间报告/主产品回填 `product_id`，为按产品拆分报告做准备 |
+| V37 | `V37__schema_integrity.sql` | 统一 12 张表 collation；`carbon_report.task_id` 置空废弃；补关键索引、删前缀冗余索引 |
+| V38 | `V38__key_foreign_keys.sql` | 为护照/报告/活动/物流/CBAM 关键链路补外键 |
+
+> **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V38 连续迁移允许缺 V21。
 > **预留未接线表（保留）**：`ent_facility`（设施档案）、`sc_supplier_contract`（供应链合同）。这些表暂无代码读写，作为后续功能底座保留；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
 
 启动后端时，Flyway 自动检测版本并依次执行（幂等，已执行过的不重复）。
