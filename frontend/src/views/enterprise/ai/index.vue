@@ -52,7 +52,7 @@
           <el-input v-model="draft" type="textarea" :rows="2" resize="none"
             :placeholder="t('输入你的问题，Enter 发送，Shift+Enter 换行', 'Type your question. Enter to send, Shift+Enter for newline')"
             @keydown.enter.exact.prevent="send" />
-          <el-button type="primary" class="send-btn" :loading="typing" @click="send">
+          <el-button type="primary" class="send-btn" :loading="typing" :aria-label="t('发送消息', 'Send message')" @click="send">
             <el-icon><Promotion /></el-icon>
           </el-button>
         </div>

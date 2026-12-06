@@ -13,7 +13,7 @@
           <div class="waybill">
             <span class="wb-label">{{ t('运单号', 'Waybill No.') }}</span>
             <span class="wb-no">{{ waybill || t('未选择运单', 'No waybill selected') }}</span>
-            <el-button v-if="waybill" link class="copy-btn" @click="copyWaybill"><el-icon><CopyDocument /></el-icon></el-button>
+            <el-button v-if="waybill" link class="copy-btn" :aria-label="t('复制运单号', 'Copy waybill number')" @click="copyWaybill"><el-icon><CopyDocument /></el-icon></el-button>
           </div>
           <div class="th-meta">
             <el-tag v-if="form.plate" round size="small" effect="dark" class="plate-tag">{{ form.plate }}</el-tag>

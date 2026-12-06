@@ -61,7 +61,7 @@
         <el-form-item :label="t('申请用途', 'Purpose')"><el-input v-model="purpose" :placeholder="t('请输入资金用途', 'Enter purpose')" /></el-form-item>
       </el-form>
       <div class="app-preview">
-        <div class="ap-head"><img src="@/assets/logo/logo.svg" style="width:30px" /><b>{{ t('碳数据信誉与预授信申请单', 'Carbon Credit & Pre-Credit Application') }}</b></div>
+        <div class="ap-head"><img src="@/assets/logo/logo.svg" style="width:30px" alt="" /><b>{{ t('碳数据信誉与预授信申请单', 'Carbon Credit & Pre-Credit Application') }}</b></div>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item :label="t('信誉分 S', 'Credit Score S')">{{ profile.score }}（{{ profile.level }}{{ t(' 级', ' level') }}）</el-descriptions-item>
           <el-descriptions-item :label="t('预授信额度', 'Pre-credit')">{{ fmtWan(profile.creditQuotaWan) }} {{ t('万元', 'W CNY') }}</el-descriptions-item>

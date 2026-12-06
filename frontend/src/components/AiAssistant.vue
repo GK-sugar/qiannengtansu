@@ -8,7 +8,7 @@
             <div class="ai-head-name">{{ t('小碳 · AI 碳管家', 'Xiaotan · AI Assistant') }}</div>
             <div class="ai-head-sub"><i class="ai-dot"></i>{{ modeText }}</div>
           </div>
-          <button class="ai-close" :title="t('收起', 'Close')" @click="open = false">✕</button>
+          <button class="ai-close" :title="t('收起', 'Close')" :aria-label="t('收起', 'Close')" @click="open = false">✕</button>
         </header>
 
         <div ref="msgBox" class="ai-msgs">
@@ -47,7 +47,7 @@
         <footer class="ai-input">
           <textarea v-model="draft" rows="1" :placeholder="t('问功能、问数据，或让我打开某个页面…', 'Ask about features, data, or ask me to open a page…')"
             @keydown.enter.exact.prevent="send()" />
-          <button class="ai-send" :disabled="!draft.trim() || typing" :title="t('发送', 'Send')" @click="send()">
+          <button class="ai-send" :disabled="!draft.trim() || typing" :title="t('发送', 'Send')" :aria-label="t('发送', 'Send')" @click="send()">
             <el-icon><Promotion /></el-icon>
           </button>
         </footer>

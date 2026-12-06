@@ -82,7 +82,7 @@
     <el-dialog v-model="reportVisible" :title="t('碳核算报告预览', 'Carbon Report Preview')" width="720px" class="report-dialog">
       <div class="report-preview">
         <div class="rp-head">
-          <img src="@/assets/logo/logo.svg" class="rp-logo" />
+          <img src="@/assets/logo/logo.svg" class="rp-logo" alt="" />
           <div>
             <div class="rp-title">{{ t('产品碳足迹核算报告', 'Product Carbon Footprint Report') }}</div>
             <div class="rp-sub">CARBON FOOTPRINT ACCOUNTING REPORT</div>
