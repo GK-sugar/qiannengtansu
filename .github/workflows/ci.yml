@@ -93,6 +93,19 @@ jobs:
     defaults:
       run:
         working-directory: frontend
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: qnct_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node
@@ -101,13 +114,43 @@ jobs:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+      - name: Build backend jar
+        working-directory: backend
+        run: mvn -B -q -DskipTests package
+      - name: Start backend
+        working-directory: backend
+        env:
+          SPRING_PROFILES_ACTIVE: dev
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: '3306'
+          MYSQL_DB: qnct_ci
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root
+          JWT_SECRET: ci-jwt-secret-ci-jwt-secret-ci-jwt-secret
+          HASH_SALT: ci-hash-salt
+          CORS_ORIGINS: http://127.0.0.1:5175
+        run: |
+          nohup java -jar target/qnct-backend.jar > backend-e2e.log 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:8082/actuator/health > /dev/null; then
+              echo "backend up"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat backend-e2e.log
+          exit 1
       - name: Install dependencies
         run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Build frontend
-        run: npm run build
-      - name: Run public page E2E
+      - name: Run E2E (public + enterprise login)
         run: npm run test:e2e
       - name: Upload Playwright report
         if: failure()
