@@ -137,7 +137,7 @@ management:
       env: ${SPRING_PROFILES_ACTIVE:dev}
   health:
     redis:
-      # 生产启用 Redis 后用于限流共享计数；dev 未启动 Redis 时 health 仍为 UP，限流自动降级本地桶。
+      # 生产启用 Redis 后用于限流共享计数与 JWT 吊销黑名单；dev 未启动 Redis 时 health 仍为 UP，二者自动降级本地内存。
       # 将来把 Redis 作为强依赖（如 JWT 黑名单）时删掉此行即可
       enabled: false
 

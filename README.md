@@ -40,7 +40,7 @@
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
-**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、JWT 登出吊销（单实例内存黑名单）、动态 RBAC（菜单 + 接口级，登录下发/前端过滤/后端 PermissionInterceptor/角色权限树）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 83 块全 OK（种子库；演示库随业务增长后更多）+ 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator 仅 health 公开/其余超管 + Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（后端测试、前端类型检查与 Vitest、构建均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流 + 机构隔离失败关闭、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、AI 全入口限流与入参上限、AI 会话历史入库与刷新恢复、旧 AI 页导航统一、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）、能效对标去占位并返回无数据状态、Scope 3 分摊计算、多式联运手工航点、煤质合规校验（字典可配）、证据链管理（上传/下载 + 机构隔离 + 归属校验）、省厅核查写接口市州隔离、数据包接收真实落库、跨国互认异常扫码国家级处置（待处理→核查中→已处置/已驳回）、EPD 核查 Tab。
+**代码层已完成（经实测）**：JWT 五端隔离 + 数据域四级（ALL/REGION/ORG/SELF）、JWT 登出吊销（Redis 共享指纹黑名单，Redis 不可用降级本地内存）、动态 RBAC（菜单 + 接口级，登录下发/前端过滤/后端 PermissionInterceptor/角色权限树）、注册三级审批、哈希链（Redis SETNX 锁 + 启动验链 83 块全 OK（种子库；演示库随业务增长后更多）+ 5 分钟巡检 + P0 告警）、AlertService 四级 + 60s 去重 + Webhook、Actuator 仅 health 公开/其余超管 + Prometheus + traceId、nginx HTTPS 配置（80→443/TLS1.2-1.3/HSTS/CSP，缺证书时属部署动作）、GitHub Actions CI（后端测试、前端类型检查与 Vitest、构建均阻塞）、CBAM CN 基准 27 条 + 报告登记 → 签发/吊销 → 公开验真全链路、开放 API Key 签发/列表/吊销 + scope 校验 + 分钟级限流 + 机构隔离失败关闭、字典动态加载已接线、合规日历每日 08:00 扫描、履约自动对账、ESG 三栏披露、AI 轻量 RAG、AI 全入口限流与入参上限、AI 会话历史入库与刷新恢复、旧 AI 页导航统一、CBAM 证书文件（签发即渲染 + 落 sys_file + 上链）、能效对标去占位并返回无数据状态、Scope 3 分摊计算、多式联运手工航点、煤质合规校验（字典可配）、证据链管理（上传/下载 + 机构隔离 + 归属校验）、省厅核查写接口市州隔离、数据包接收真实落库、跨国互认异常扫码国家级处置（待处理→核查中→已处置/已驳回）、EPD 核查 Tab。
 
 **v7 已落地的 8 项历史优化**：① CBAM 证书文件生成与下载；② 排放因子年度更新脚本（`sql/update_emission_factor_yearly.sql`）；③ 方法学库扩至 24 条；④ 合规日历扩至 10 条；⑤ 演示数据清理脚本（`sql/cleanup_demo_data.sql`，默认不执行）；⑥ 履约自动对账；⑦ ESG 三栏披露；⑧ AI 碳管家轻量 RAG。
 
