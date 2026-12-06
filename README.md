@@ -481,6 +481,39 @@ docker compose --env-file .env up -d --build
 - MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V31，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
+### 生产上线验证清单
+
+> 以下步骤必须在**目标服务器 + 真实域名**执行；本地自签名证书/WSL Docker 的结果不能替代。执行前准备：域名 `DOMAIN`、证书路径、服务器 SSH、云安全组权限。
+
+```bash
+DOMAIN=app.example.com
+
+# 1) DNS 与证书链
+getent hosts "$DOMAIN"
+openssl s_client -connect "$DOMAIN:443" -servername "$DOMAIN" </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates
+
+# 2) 80 → 443、HSTS、CSP
+curl -sSI "http://$DOMAIN/" | head -5
+curl -sSI "https://$DOMAIN/" | grep -Ei 'strict-transport-security|content-security-policy'
+
+# 3) 公网可达性（登录页 / 健康检查 / 公开验真）
+curl -sS -o /dev/null -w 'login=%{http_code}\n' "https://$DOMAIN/login"
+curl -sS "https://$DOMAIN/actuator/health"
+curl -sS "https://$DOMAIN/api/v1/public/verify/<真实护照token>"
+
+# 4) 端口与防火墙（宿主机 + 云安全组）
+ss -lntp | grep -E ':(80|443|8082)\b'
+# 云控制台确认：443 对公网开放；8082/3306/6379 不直接暴露公网
+```
+
+- [ ] 证书链完整、域名匹配、剩余有效期 ≥30 天
+- [ ] HTTP 自动跳转 HTTPS，HSTS/CSP 响应头存在
+- [ ] 登录页、健康检查、公开验真接口从公网可达
+- [ ] 8082/3306/6379 仅内网可达
+- [ ] 证书续期方式已配置（如 `certbot renew --dry-run`）并写入运维记录
+- [ ] 记录域名、证书签发方/到期日、端口映射、安全组规则
+
 ### 备份与恢复演练
 
 生产升级或恢复前，按以下步骤完成一次演练（脚本位于 `deploy/`）。备份脚本优先使用 `.env` 中的 `MYSQL_BACKUP_HOST/PORT/USER/PASSWORD`（宿主机可达地址），backend 容器内部仍使用 `MYSQL_HOST/PORT` + `MYSQL_APP_USER/PASSWORD`。
