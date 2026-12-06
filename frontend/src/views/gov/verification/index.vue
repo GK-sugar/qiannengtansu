@@ -39,6 +39,9 @@
               </template>
             </el-table-column>
           </el-table>
+          <el-pagination v-if="taskTotal > taskSize" class="pagination" layout="total, prev, pager, next"
+                         :total="taskTotal" :current-page="taskPage" :page-size="taskSize"
+                         @current-change="onTaskPage" />
         </div>
       </el-tab-pane>
 
@@ -104,6 +107,9 @@
           </template>
         </el-table-column>
       </el-table>
+      <el-pagination v-if="findingTotal > findingSize" class="pagination" layout="total, prev, pager, next"
+                     :total="findingTotal" :current-page="findingPage" :page-size="findingSize"
+                     @current-change="onFindingPage" />
       <el-empty v-if="!findings.length" :description="t('暂无发现项', 'No findings')" :image-size="70" />
 
       <el-dialog v-model="addVisible" :title="t('新增发现项', 'Add Finding')" width="480px" append-to-body>
@@ -186,6 +192,12 @@ const mainTab = ref('tasks')
 // ========== 常规核查任务（原有逻辑） ==========
 const tasks = ref<any[]>([])
 const findings = ref<any[]>([])
+const taskPage = ref(1)
+const taskSize = ref(20)
+const taskTotal = ref(0)
+const findingPage = ref(1)
+const findingSize = ref(20)
+const findingTotal = ref(0)
 const summary = reactive<any>({ task_total: 0, task_doing: 0, open_count: 0, closed_count: 0 })
 const loading = ref(false)
 const saving = ref(false)
@@ -206,29 +218,45 @@ function riskText(risk: unknown) {
 async function loadAll() {
   loading.value = true
   try {
-    const [t, s] = await Promise.all([
-      request.get('/v1/gov/verification/tasks'),
+    const [taskRes, summaryRes] = await Promise.all([
+      request.get('/v1/gov/verification/tasks', { params: { page: taskPage.value, size: taskSize.value } }),
       request.get('/v1/gov/verification/summary')
     ])
-    tasks.value = Array.isArray((t as any)?.data) ? (t as any).data : []
-    Object.assign(summary, (s as any)?.data ?? {})
+    const rows = Array.isArray((taskRes as any)?.data) ? (taskRes as any).data : []
+    tasks.value = rows
+    taskTotal.value = Number((taskRes as any)?.total ?? rows.length)
+    Object.assign(summary, (summaryRes as any)?.data ?? {})
   } catch (e: any) {
     ElMessage.error(t('核查工作台加载失败', 'Failed to load verification') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   } finally { loading.value = false }
 }
+function onTaskPage(next: number) {
+  taskPage.value = next
+  void loadAll()
+}
 async function openFindings(row: any) {
   current.value = row
+  findingPage.value = 1
   drawer.value = true
   await loadFindings()
 }
 async function loadFindings() {
   try {
-    const r: any = await request.get('/v1/gov/verification/findings', { params: { taskId: current.value?.id } })
-    findings.value = Array.isArray(r?.data) ? r.data : []
+    const r: any = await request.get('/v1/gov/verification/findings', {
+      params: { taskId: current.value?.id, page: findingPage.value, size: findingSize.value }
+    })
+    const rows = Array.isArray(r?.data) ? r.data : []
+    findings.value = rows
+    findingTotal.value = Number(r?.total ?? rows.length)
   } catch (e: any) {
     findings.value = []
+    findingTotal.value = 0
     ElMessage.error(t('核查发现项加载失败', 'Failed to load findings') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
   }
+}
+function onFindingPage(next: number) {
+  findingPage.value = next
+  void loadFindings()
 }
 async function saveFinding() {
   if (!finding.content.trim()) { ElMessage.warning(t('请填写内容', 'Enter content')); return }
@@ -344,5 +372,6 @@ onMounted(loadAll)
   &.warn .v { color: #e6a23c; } &.ok .v { color: #00a97e; } }
 .drawer-head { margin-bottom: 12px; }
 .filters { display: flex; gap: 10px; align-items: center; }
+.pagination { margin-top: 14px; justify-content: flex-end; }
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: 1fr 1fr; } }
 </style>

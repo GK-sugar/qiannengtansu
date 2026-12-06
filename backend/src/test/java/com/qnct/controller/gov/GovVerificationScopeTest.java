@@ -55,7 +55,7 @@ class GovVerificationScopeTest {
     void regionFindingsScopeCoversFindingsWithoutTask() {
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
 
-        controller.findings(null, null);
+        controller.findings(null, null, null, null);
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).queryForList(sql.capture(), eq("贵阳市"));
@@ -81,6 +81,22 @@ class GovVerificationScopeTest {
         assertTrue(sql.getAllValues().stream().anyMatch(s -> s.contains("gov_verification_finding")
                         && s.contains("org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)")),
                 "summary 的发现项统计必须与 findings 使用同一 org_id 范围");
+    }
+
+    @Test
+    void regionFindingsPaginationReturnsTotalAndUsesLimitOffset() {
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(Map.of("id", 1)));
+        when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(42L);
+
+        Result<List<Map<String, Object>>> page = controller.findings(null, null, 2, 20);
+
+        assertEquals(0, page.getCode());
+        assertEquals(42L, page.getTotal());
+        assertEquals(1, page.getData().size());
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), eq("贵阳市"), eq(20), eq(20));
+        assertTrue(sql.getValue().contains("LIMIT ? OFFSET ?"));
     }
 
     @Test

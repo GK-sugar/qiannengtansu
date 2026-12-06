@@ -9,7 +9,7 @@
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>{{ t('待初审护照申请', 'Pending Passport Applications') }}（{{ rows.length }}）</h3>
+        <h3>{{ t('待初审护照申请', 'Pending Passport Applications') }}（{{ total }}）</h3>
         <el-button size="small" :loading="loading" @click="load">{{ t('刷新', 'Refresh') }}</el-button>
       </div>
       <el-table :data="rows" size="small" v-loading="loading" :empty-text="t('暂无待初审护照申请', 'No pending passport applications')">
@@ -29,6 +29,9 @@
           </template>
         </el-table-column>
       </el-table>
+      <el-pagination v-if="total > pageSize" class="pagination" layout="total, prev, pager, next"
+                     :total="total" :current-page="page" :page-size="pageSize"
+                     @current-change="onPageChange" />
     </div>
   </div>
 </template>
@@ -51,6 +54,9 @@ const rows = ref<PendingRow[]>([])
 const loading = ref(false)
 const acting = ref('')
 const loadError = ref('')
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
 
 function formatTime(value: unknown) {
   if (!value) return '—'
@@ -61,14 +67,24 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    const res: any = await request.get('/v1/gov/passport/pending')
-    rows.value = Array.isArray(res?.data) ? res.data : []
+    const res: any = await request.get('/v1/gov/passport/pending', {
+      params: { page: page.value, size: pageSize.value }
+    })
+    const list = Array.isArray(res?.data) ? res.data : []
+    rows.value = list
+    total.value = Number(res?.total ?? list.length)
   } catch (error: any) {
     rows.value = []
+    total.value = 0
     loadError.value = t('护照申请加载失败：', 'Failed to load passport applications: ') + (error?.message || t('请稍后重试', 'Please try again later'))
   } finally {
     loading.value = false
   }
+}
+
+function onPageChange(next: number) {
+  page.value = next
+  void load()
 }
 
 async function decide(row: PendingRow, pass: boolean) {
@@ -92,6 +108,7 @@ async function decide(row: PendingRow, pass: boolean) {
     })
     if (res?.code !== 0) throw new Error(res?.msg || t('操作失败', 'Operation failed'))
     ElMessage.success(pass ? t('初审通过，已生成核查任务', 'Approved; verifier task created') : t('申请已退回', 'Application rejected'))
+    if (rows.value.length <= 1 && page.value > 1) page.value--
     await load()
   } catch (error: any) {
     if (error === 'cancel' || error === 'close') return
@@ -107,4 +124,5 @@ onMounted(load)
 <style scoped lang="scss">
 .load-error { margin-bottom: 16px; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.pagination { margin-top: 14px; justify-content: flex-end; }
 </style>

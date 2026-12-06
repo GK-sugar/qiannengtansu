@@ -1,6 +1,7 @@
 package com.qnct.controller.enterprise;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.entity.CarbonReport;
 import com.qnct.entity.EntActivityData;
@@ -62,11 +63,22 @@ public class ReportController {
 
     /** 本企业报告归档列表（证据链等页面选择业务对象用；字面量优先于 /{period}） */
     @GetMapping("/list")
-    public Result<List<Map<String, Object>>> list() {
-        return Result.ok(jdbc.queryForList(
+    public Result<List<Map<String, Object>>> list(@RequestParam(required = false) Integer page,
+                                                  @RequestParam(required = false) Integer size) {
+        Long orgId = SecurityUtils.orgId();
+        if (!PageQuery.requested(page, size)) {
+            return Result.ok(jdbc.queryForList(
+                    "SELECT id, report_no, report_name, period, total_co2e, status, generate_time "
+                            + "FROM carbon_report WHERE org_id=? AND deleted=0 ORDER BY id DESC LIMIT 100",
+                    orgId));
+        }
+        PageQuery pq = PageQuery.of(page, size);
+        Long total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM carbon_report WHERE org_id=? AND deleted=0", Long.class, orgId);
+        return Result.okPage(jdbc.queryForList(
                 "SELECT id, report_no, report_name, period, total_co2e, status, generate_time "
-                        + "FROM carbon_report WHERE org_id=? AND deleted=0 ORDER BY id DESC LIMIT 100",
-                SecurityUtils.orgId()));
+                        + "FROM carbon_report WHERE org_id=? AND deleted=0 ORDER BY id DESC LIMIT ? OFFSET ?",
+                orgId, pq.size(), pq.offset()), total == null ? 0 : total);
     }
 
     private Map<String, Object> build(String period, String orgName, Long orgId,

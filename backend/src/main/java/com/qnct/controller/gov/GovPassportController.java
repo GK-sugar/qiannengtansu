@@ -1,6 +1,7 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.BizException;
+import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
 import com.qnct.security.SecurityUtils;
@@ -33,21 +34,33 @@ public class GovPassportController {
     }
 
     @GetMapping("/pending")
-    public Result<List<Map<String, Object>>> pending() {
+    public Result<List<Map<String, Object>>> pending(@RequestParam(required = false) Integer page,
+                                                     @RequestParam(required = false) Integer size) {
         String city = DataScopeContext.regionCity();
-        String sql = """
+        String select = """
                 SELECT pa.application_no AS applicationNo, o.name AS entName,
                        pa.product_name AS productName, pa.standard, pa.apply_type AS applyType,
                        pa.submit_time AS submitTime, pa.product_id AS productId,
                        pa.data_package_id AS dataPackageId
+                """;
+        String from = """
                 FROM passport_application pa
                 JOIN sys_org o ON o.id = pa.org_id AND o.deleted = 0
                 WHERE pa.deleted = 0 AND pa.status = 'PENDING_GOV'
                 """ + (city == null ? "" : " AND o.city = ? ") + """
-                ORDER BY pa.submit_time ASC, pa.id ASC
-                LIMIT 100
                 """;
-        return Result.ok(city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city));
+        Object[] scopeArgs = city == null ? new Object[]{} : new Object[]{city};
+        if (!PageQuery.requested(page, size)) {
+            String sql = select + from + " ORDER BY pa.submit_time ASC, pa.id ASC LIMIT 100";
+            return Result.ok(jdbc.queryForList(sql, scopeArgs));
+        }
+        PageQuery pq = PageQuery.of(page, size);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, scopeArgs);
+        Object[] dataArgs = city == null
+                ? new Object[]{pq.size(), pq.offset()}
+                : new Object[]{city, pq.size(), pq.offset()};
+        String sql = select + from + " ORDER BY pa.submit_time ASC, pa.id ASC LIMIT ? OFFSET ?";
+        return Result.okPage(jdbc.queryForList(sql, dataArgs), total == null ? 0 : total);
     }
 
     @PostMapping("/{applicationNo}/decide")

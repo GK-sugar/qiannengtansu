@@ -115,7 +115,7 @@ class GovVerificationControllerTest {
         when(jdbc.queryForList(contains("FROM gov_verification_finding"), eq("OPEN")))
                 .thenThrow(new RuntimeException("boom"));
 
-        BizException e = assertThrows(BizException.class, () -> controller().findings(null, "OPEN"));
+        BizException e = assertThrows(BizException.class, () -> controller().findings(null, "OPEN", null, null));
 
         assertEquals(500, e.getCode());
         assertTrue(e.getMessage().contains("核查发现项加载失败"));

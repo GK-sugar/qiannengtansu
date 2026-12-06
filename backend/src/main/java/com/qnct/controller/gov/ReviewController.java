@@ -1,6 +1,7 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.BizException;
+import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.config.RateLimit;
 import com.qnct.security.DataScopeContext;
@@ -28,9 +29,10 @@ public class ReviewController {
     }
 
     @GetMapping("/tasks")
-    public Result<List<Map<String, Object>>> tasks() {
+    public Result<List<Map<String, Object>>> tasks(@RequestParam(required = false) Integer page,
+                                                   @RequestParam(required = false) Integer size) {
         String city = DataScopeContext.regionCity();
-        String sql = """
+        String select = """
                 SELECT t.task_no AS no, o.name AS org, o.city,
                        CASE t.data_type
                            WHEN 'REPORT' THEN (SELECT r.period FROM carbon_report r WHERE r.id = t.source_biz_id)
@@ -44,13 +46,23 @@ public class ReviewController {
                         WHERE a.data_type = t.data_type AND a.data_id = t.source_biz_id
                         ORDER BY a.create_time DESC LIMIT 1) AS flag,
                        t.create_time AS createTime
+                """;
+        String from = """
                 FROM gov_review_task t
                 LEFT JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0
-                """ + (city == null ? "" : " WHERE o.city = ?") + """
-                ORDER BY t.create_time DESC, t.id DESC
-                LIMIT 100
-                """;
-        return Result.ok(jdbc.queryForList(sql, city == null ? new Object[0] : new Object[]{city}));
+                """ + (city == null ? "" : " WHERE o.city = ?");
+        Object[] scopeArgs = city == null ? new Object[]{} : new Object[]{city};
+        if (!PageQuery.requested(page, size)) {
+            String sql = select + from + " ORDER BY t.create_time DESC, t.id DESC LIMIT 100";
+            return Result.ok(jdbc.queryForList(sql, scopeArgs));
+        }
+        PageQuery pq = PageQuery.of(page, size);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, scopeArgs);
+        Object[] dataArgs = city == null
+                ? new Object[]{pq.size(), pq.offset()}
+                : new Object[]{city, pq.size(), pq.offset()};
+        String sql = select + from + " ORDER BY t.create_time DESC, t.id DESC LIMIT ? OFFSET ?";
+        return Result.okPage(jdbc.queryForList(sql, dataArgs), total == null ? 0 : total);
     }
 
     /** LLM 生成预警原因（无 Key 降级知识库） */

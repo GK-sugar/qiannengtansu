@@ -1,6 +1,7 @@
 package com.qnct.controller.gov;
 
 import com.qnct.common.BizException;
+import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
 import lombok.extern.slf4j.Slf4j;
@@ -8,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,18 +30,29 @@ public class GovVerificationController {
         this.jdbc = jdbc;
     }
 
-    /** 核查任务列表（含发现项数量） */
+    /** 核查任务列表（含发现项数量）；传 page/size 时分页返回 total */
     @GetMapping("/tasks")
-    public Result<List<Map<String, Object>>> tasks() {
+    public Result<List<Map<String, Object>>> tasks(@RequestParam(required = false) Integer page,
+                                                   @RequestParam(required = false) Integer size) {
         try {
             String city = DataScopeContext.regionCity();
-            String sql = "SELECT t.id, t.task_no, t.title, t.org_id, t.type, t.status, t.plan_start, t.plan_end, t.address, t.`desc`, "
+            String select = "SELECT t.id, t.task_no, t.title, t.org_id, t.type, t.status, t.plan_start, t.plan_end, t.address, t.`desc`, "
                     + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0) AS finding_count, "
-                    + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0 AND f.status='OPEN') AS open_count "
-                    + "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
-                    + "WHERE t.deleted=0" + (city == null ? "" : " AND o.city=?")
-                    + " ORDER BY t.id DESC LIMIT 50";
-            return Result.ok(city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city));
+                    + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0 AND f.status='OPEN') AS open_count ";
+            String from = "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                    + "WHERE t.deleted=0" + (city == null ? "" : " AND o.city=?");
+            Object[] scopeArgs = city == null ? new Object[]{} : new Object[]{city};
+            if (!PageQuery.requested(page, size)) {
+                String sql = select + from + " ORDER BY t.id DESC LIMIT 50";
+                return Result.ok(jdbc.queryForList(sql, scopeArgs));
+            }
+            PageQuery pq = PageQuery.of(page, size);
+            Long total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, scopeArgs);
+            Object[] dataArgs = city == null
+                    ? new Object[]{pq.size(), pq.offset()}
+                    : new Object[]{city, pq.size(), pq.offset()};
+            String sql = select + from + " ORDER BY t.id DESC LIMIT ? OFFSET ?";
+            return Result.okPage(jdbc.queryForList(sql, dataArgs), total == null ? 0 : total);
         } catch (Exception e) {
             return Result.ok(List.of());
         }
@@ -74,22 +87,40 @@ public class GovVerificationController {
 
     @GetMapping("/findings")
     public Result<List<Map<String, Object>>> findings(@RequestParam(required = false) Long taskId,
-                                                      @RequestParam(required = false) String status) {
+                                                      @RequestParam(required = false) String status,
+                                                      @RequestParam(required = false) Integer page,
+                                                      @RequestParam(required = false) Integer size) {
         try {
             String city = DataScopeContext.regionCity();
-            String scope = city == null ? "" : " AND org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)";
+            StringBuilder where = new StringBuilder(" WHERE deleted=0");
+            List<Object> args = new ArrayList<>();
             if (taskId != null) {
-                String sql = "SELECT * FROM gov_verification_finding WHERE task_id=? AND deleted=0" + scope
-                        + " ORDER BY id DESC";
-                return Result.ok(city == null ? jdbc.queryForList(sql, taskId) : jdbc.queryForList(sql, taskId, city));
+                where.append(" AND task_id=?");
+                args.add(taskId);
             }
             if (status != null && !status.isBlank()) {
-                String sql = "SELECT * FROM gov_verification_finding WHERE status=? AND deleted=0" + scope
-                        + " ORDER BY id DESC LIMIT 100";
-                return Result.ok(city == null ? jdbc.queryForList(sql, status) : jdbc.queryForList(sql, status, city));
+                where.append(" AND status=?");
+                args.add(status);
             }
-            String sql = "SELECT * FROM gov_verification_finding WHERE deleted=0" + scope + " ORDER BY id DESC LIMIT 100";
-            return Result.ok(city == null ? jdbc.queryForList(sql) : jdbc.queryForList(sql, city));
+            if (city != null) {
+                where.append(" AND org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)");
+                args.add(city);
+            }
+            if (!PageQuery.requested(page, size)) {
+                String limit = taskId == null ? " LIMIT 100" : "";
+                return Result.ok(jdbc.queryForList(
+                        "SELECT * FROM gov_verification_finding" + where + " ORDER BY id DESC" + limit,
+                        args.toArray()));
+            }
+            PageQuery pq = PageQuery.of(page, size);
+            Long total = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM gov_verification_finding" + where, Long.class, args.toArray());
+            List<Object> dataArgs = new ArrayList<>(args);
+            dataArgs.add(pq.size());
+            dataArgs.add(pq.offset());
+            return Result.okPage(jdbc.queryForList(
+                    "SELECT * FROM gov_verification_finding" + where + " ORDER BY id DESC LIMIT ? OFFSET ?",
+                    dataArgs.toArray()), total == null ? 0 : total);
         } catch (Exception e) {
             log.warn("[GovVerification] 核查发现项加载失败: {}", e.getMessage(), e);
             throw new BizException(500, "核查发现项加载失败");
