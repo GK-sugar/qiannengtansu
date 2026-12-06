@@ -9,6 +9,7 @@ import com.qnct.security.SecurityUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qnct.util.IdGen;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -25,9 +26,11 @@ import java.util.Map;
 public class EnergyDataController {
 
     private final EntActivityDataMapper mapper;
+    private final JdbcTemplate jdbc;
 
-    public EnergyDataController(EntActivityDataMapper mapper) {
+    public EnergyDataController(EntActivityDataMapper mapper, JdbcTemplate jdbc) {
         this.mapper = mapper;
+        this.jdbc = jdbc;
     }
 
     /** 从有效登录身份取当前企业 orgId；缺失时失败关闭。 */
@@ -60,9 +63,18 @@ public class EnergyDataController {
         if (data.getQuantity() == null || data.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
             return Result.fail(400, "活动数据量 quantity 必须大于 0");
         }
+        if (data.getProductId() == null) {
+            return Result.fail(400, "产品 productId 必填");
+        }
 
         // 数据隔离：强制写入当前企业 orgId，前端伪造也无效
         Long orgId = currentOrgId();
+        Long productCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ent_product WHERE id=? AND org_id=? AND deleted=0",
+                Long.class, data.getProductId(), orgId);
+        if (productCount == null || productCount == 0) {
+            return Result.fail(400, "产品不存在或不属于当前企业");
+        }
         data.setOrgId(orgId);
         data.setDataStatus(data.getDataStatus() == null ? "DRAFT" : data.getDataStatus());
         // period_type 为库表必填，按月填报缺省补 MONTH

@@ -122,6 +122,7 @@ class ReportControllerTest {
         when(activityMapper.selectList(any())).thenReturn(List.of(
                 row("2026-10", "1", "1000000"),
                 row("2026-10", "2", "2000000"),
+                row("2026-10", "2", "500000", 2001L),
                 row("2026-09", "1", "9999999")));
         String sha = "a".repeat(64);
         when(files.store(any(), any(), any(), any(), any(), any(), any()))
@@ -169,9 +170,13 @@ class ReportControllerTest {
     }
 
     private EntActivityData row(String period, String scope, String emission) {
+        return row(period, scope, emission, PRODUCT_ID);
+    }
+
+    private EntActivityData row(String period, String scope, String emission, Long productId) {
         EntActivityData row = new EntActivityData();
         row.setOrgId(ORG_ID);
-        row.setProductId(PRODUCT_ID);
+        row.setProductId(productId);
         row.setPeriod(period);
         row.setScope(scope);
         row.setActivityName("电力（外购）");

@@ -57,10 +57,13 @@ public class ReportController {
         String orgName = login.getOrgName();
         List<EntActivityData> all = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
                 .eq(EntActivityData::getOrgId, orgId));
-        List<EntActivityData> rows = all.stream()
+        List<EntActivityData> scoped = productId == null ? all : all.stream()
+                .filter(r -> productId.equals(r.getProductId()))
+                .toList();
+        List<EntActivityData> rows = scoped.stream()
                 .filter(r -> period.equals(r.getPeriod()))
                 .toList();
-        return Result.ok(build(period, orgName, orgId, productId, rows, all));
+        return Result.ok(build(period, orgName, orgId, productId, rows, scoped));
     }
 
     /** 本企业报告归档列表（证据链等页面选择业务对象用；字面量优先于 /{period}） */
@@ -211,7 +214,8 @@ public class ReportController {
 
         List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
                 .eq(EntActivityData::getOrgId, orgId)).stream()
-                .filter(r -> period.equals(r.getPeriod())).toList();
+                .filter(r -> period.equals(r.getPeriod()) && productId.equals(r.getProductId()))
+                .toList();
         if (rows.isEmpty()) {
             return Result.fail(400, "当前核算期没有可用于生成报告的活动数据");
         }
