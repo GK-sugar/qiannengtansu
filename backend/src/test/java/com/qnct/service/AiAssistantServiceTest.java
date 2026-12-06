@@ -17,7 +17,7 @@ class AiAssistantServiceTest {
 
     private final LlmGateway llm = mock(LlmGateway.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final AiAssistantService service = new AiAssistantService(llm, jdbc, new ObjectMapper());
+    private final AiAssistantService service = new AiAssistantService(llm, jdbc, new ObjectMapper(), new AiContextService(jdbc));
     private final LoginUser enterprise = new LoginUser(1L, "enterprise", "王总", "enterprise", 1001L,
             "贵州黔能矿业有限责任公司", "ROLE_ENTERPRISE", "ORG");
 
