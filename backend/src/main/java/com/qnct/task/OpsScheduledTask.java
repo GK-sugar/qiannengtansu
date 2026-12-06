@@ -139,6 +139,11 @@ public class OpsScheduledTask {
      * MONTHLY → 下个月的 MM-dd（已过则下下个月）。
      */
     private LocalDate resolveDeadline(String deadlineMd, String periodType, LocalDate today) {
+        return resolveDeadlineValue(deadlineMd, periodType, today);
+    }
+
+    /** 可测试的 deadline 解析：ANNUAL / QUARTERLY / MONTHLY 统一返回具体日期。 */
+    static LocalDate resolveDeadlineValue(String deadlineMd, String periodType, LocalDate today) {
         try {
             String[] parts = deadlineMd.split("-");
             int mm = Integer.parseInt(parts[0]);
@@ -155,7 +160,8 @@ public class OpsScheduledTask {
                 }
                 case "MONTHLY": {
                     LocalDate nextMonth = today.withDayOfMonth(1).plusMonths(1);
-                    return LocalDate.of(nextMonth.getYear(), mm, Math.min(dd, nextMonth.lengthOfMonth()));
+                    return LocalDate.of(nextMonth.getYear(), nextMonth.getMonthValue(),
+                            Math.min(dd, nextMonth.lengthOfMonth()));
                 }
                 default:
                     return null;

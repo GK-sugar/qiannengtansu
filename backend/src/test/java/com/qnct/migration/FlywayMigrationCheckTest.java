@@ -1,10 +1,10 @@
 package com.qnct.migration;
 
+import com.qnct.util.Sha256Util;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -133,6 +133,56 @@ class FlywayMigrationCheckTest {
                 assertTrue(result.next(), "V33 未初始化 sys_chain_sequence");
                 assertTrue(result.getLong(1) > result.getLong(2), "V33 next_seq 必须大于当前最大 block_seq");
             }
+
+            // V34/V35：种子数据修复与种子链重算
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM carbon_report WHERE hash_value IS NOT NULL "
+                            + "AND hash_value NOT REGEXP '^[0-9a-fA-F]{64}$'")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V34 仍有非 64 位 hex 的报告 hash");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM ent_logistics_trip t LEFT JOIN sc_material_flow f "
+                            + "ON f.id = t.sc_flow_id WHERE t.sc_flow_id IS NOT NULL AND f.id IS NULL")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V34 仍有悬空物流 sc_flow_id");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM ent_cbam_declaration d JOIN ent_cbam_installation i "
+                            + "ON i.id = d.installation_id WHERE d.org_id <> i.org_id")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V34 CBAM 申报与设施归属企业不一致");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM compliance_calendar "
+                            + "WHERE deadline_md NOT REGEXP '^[0-9]{2}-[0-9]{2}$'")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V34 合规日历仍有不可解析 deadline");
+            }
+
+            String salt = System.getenv("HASH_SALT");
+            if (salt == null || salt.isBlank()) {
+                salt = "QNCT-SITE-SALT-2026";
+            }
+            String running = "0".repeat(64);
+            int blocks = 0;
+            int bad = 0;
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT prev_hash, data_hash, payload_json FROM sys_hash_chain ORDER BY block_seq")) {
+                while (result.next()) {
+                    String prev = result.getString(1);
+                    String data = result.getString(2);
+                    String payload = result.getString(3);
+                    String calc = Sha256Util.hex(salt + running + Sha256Util.hex(payload + salt));
+                    if (!running.equals(prev) || !calc.equals(data)) {
+                        bad++;
+                    }
+                    running = data;
+                    blocks++;
+                }
+            }
+            assertEquals(0, bad, "V35 种子链验链失败");
+            assertTrue(blocks >= 83, "V35 种子链区块数不足");
         }
     }
 

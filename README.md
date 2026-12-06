@@ -356,6 +356,17 @@ Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行
 >
 > 注册开通演示账号（当前本地库已走完两级审批）：`qntnew` / `ent888`（企业，org #1016 / user #19）、`qnjgnew` / `agency888`（核查机构，org #1017 / user #20）。全新初始化的库中，需先在省厅「注册审批」通过 9001/9002，再到国家「注册终审」通过，账号才会自动创建。
 
+### 演示 API Key（仅 dev）
+
+开放 API 使用请求头 `X-API-Key`。种子数据中的演示 Key（仅开发/演示环境）：
+
+| 角色 | 明文 Key | scope |
+| --- | --- | --- |
+| 企业端 | `qnct_demo_enterprise_2026` | `open:read,open:passport,open:verify` |
+| 核查机构 | `qnct_demo_agency_2026` | `open:read,open:verify` |
+
+生产环境请删除或禁用演示 Key，并通过管理端重新签发。
+
 ## 角色与界面入口
 
 三层权限控制：前端路由 `meta.roles` → 侧边栏菜单过滤 → 后端 Spring Security URL 级角色隔离（`/api/v1/{admin,gov,agency,enterprise,national}/**`）+ JWT 无状态鉴权；数据按 `data_scope` / `org_id` 做国家—省—市—企业四级隔离。五端侧边栏均按业务分组展示（分组标题 + 子项，折叠时仅显示图标）。
