@@ -17,6 +17,11 @@
         <el-option v-for="item in periods" :key="item" :label="item" :value="item" />
       </el-select>
       <el-divider direction="vertical" />
+      <span class="bar-label">{{ t('产品', 'Product') }}</span>
+      <el-select v-model="productId" style="width: 190px" :placeholder="t('请选择产品', 'Select product')" :loading="productsLoading">
+        <el-option v-for="item in products" :key="item.id" :label="item.product_name" :value="item.id" />
+      </el-select>
+      <el-divider direction="vertical" />
       <span class="bar-label">{{ t('产品产量', 'Product Output') }}</span>
       <el-input-number v-model="output" :min="0" :step="100" style="width: 130px" controls-position="right" />
       <el-select v-model="outputUnit" style="width: 90px">
@@ -91,6 +96,7 @@
         </div>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item :label="t('报告主体', 'Report Entity')">{{ auth.user?.orgName || '—' }}</el-descriptions-item>
+          <el-descriptions-item :label="t('产品', 'Product')">{{ selectedProduct?.product_name || '—' }}</el-descriptions-item>
           <el-descriptions-item :label="t('核算期', 'Period')">{{ month || '—' }}</el-descriptions-item>
           <el-descriptions-item :label="t('功能单位', 'Functional Unit')">{{ output ? `${output} ${outputUnit}` : '—' }}</el-descriptions-item>
           <el-descriptions-item :label="t('数据记录', 'Records')">{{ recordCount ?? '—' }} {{ t('条', '') }}</el-descriptions-item>
@@ -103,7 +109,7 @@
       </div>
       <template #footer>
         <el-button @click="reportVisible = false">{{ t('关闭', 'Close') }}</el-button>
-        <el-button :loading="reportDownloading" @click="downloadReport">{{ t('生成并下载报告', 'Generate & Download Report') }}</el-button>
+        <el-button :loading="reportDownloading" :disabled="!productId || !output" @click="downloadReport">{{ t('生成并下载报告', 'Generate & Download Report') }}</el-button>
         <el-button type="primary" :loading="calculating || sealing" :disabled="!month || !output || !activityRows.length" @click="runAndSeal">{{ t('核算并存证', 'Account & Notarize') }}</el-button>
       </template>
     </el-dialog>
@@ -187,9 +193,18 @@ interface ReportRow {
   share: number
 }
 
+interface ProductOption {
+  id: number
+  product_name: string
+  function_unit?: string
+}
+
 const auth = useAuthStore()
 const periods = ref<string[]>([])
 const month = ref('')
+const products = ref<ProductOption[]>([])
+const productId = ref<number>()
+const productsLoading = ref(false)
 const output = ref<number>()
 const outputUnit = ref('t')
 const reportVisible = ref(false)
@@ -210,6 +225,7 @@ let barChart: echarts.ECharts | null = null
 let pieChart: echarts.ECharts | null = null
 
 const displayedError = computed(() => pageError.value || reportError.value)
+const selectedProduct = computed(() => products.value.find((item) => item.id === productId.value))
 
 const rows = computed<ReportRow[]>(() => {
   let next: Omit<ReportRow, 'share'>[]
@@ -274,6 +290,24 @@ function isCurrentOrg(row: ActivityRow): boolean {
   return row.id != null && (auth.user?.orgId == null || Number(row.orgId) === Number(auth.user.orgId))
 }
 
+async function loadProducts() {
+  productsLoading.value = true
+  try {
+    const response = await request.get('/v1/enterprise/passport/products') as { data?: ProductOption[] }
+    const list = Array.isArray(response?.data) ? response.data : []
+    products.value = list.map((item) => ({
+      id: Number(item.id),
+      product_name: item.product_name,
+      function_unit: item.function_unit
+    }))
+    if (!productId.value && products.value.length) productId.value = products.value[0].id
+  } catch {
+    products.value = []
+  } finally {
+    productsLoading.value = false
+  }
+}
+
 async function loadPeriods() {
   pageError.value = ''
   try {
@@ -304,7 +338,9 @@ async function loadPeriod() {
   loading.value = true
   const period = month.value
   const [reportResult, activityResult] = await Promise.allSettled([
-    request.get('/v1/enterprise/report/' + encodeURIComponent(period)),
+    request.get('/v1/enterprise/report/' + encodeURIComponent(period), {
+      params: productId.value ? { productId: productId.value } : undefined
+    }),
     request.get('/v1/enterprise/energy-data/list', { params: { period, page: 1, size: 200 } })
   ])
 
@@ -468,9 +504,22 @@ function renderCharts() {
 watch(locale, () => { renderCharts() })
 
 async function downloadReport() {
+  if (!productId.value) {
+    ElMessage.warning(t('请先选择产品', 'Select a product first'))
+    return
+  }
+  if (!output.value || output.value <= 0) {
+    ElMessage.warning(t('请填写大于 0 的产品产量', 'Enter a product output greater than 0'))
+    return
+  }
   reportDownloading.value = true
   try {
-    const response: any = await request.post('/v1/enterprise/report/download', { period: month.value })
+    const response: any = await request.post('/v1/enterprise/report/download', {
+      period: month.value,
+      productId: productId.value,
+      output: output.value,
+      outputUnit: outputUnit.value
+    })
     if (response?.code === 0 && response.data?.fileId) {
       await downloadFileById(response.data.fileId, response.data.name)
       hashText.value = response.data.sha256 || ''
@@ -502,6 +551,12 @@ function exportDetail() {
 }
 
 watch(month, () => { void loadPeriod() })
+watch(productId, () => {
+  calcResult.value = null
+  sealResult.value = null
+  hashText.value = ''
+  if (month.value) void loadPeriod()
+})
 watch([output, outputUnit], () => {
   calcResult.value = null
   sealResult.value = null
@@ -515,6 +570,7 @@ watch([rows, scopeData], async () => {
 const resize = () => { barChart?.resize(); pieChart?.resize() }
 onMounted(() => {
   window.addEventListener('resize', resize)
+  void loadProducts()
   void loadPeriods()
 })
 onBeforeUnmount(() => {

@@ -110,6 +110,15 @@ class FlywayMigrationCheckTest {
                 assertTrue(result.next());
                 assertTrue(result.getInt(1) >= 1, "V31 未创建 idx_finding_org 索引");
             }
+
+            // V32：核算报告按 (org_id, product_id, period) 唯一归档（复合索引在 STATISTICS 中每个列一行）
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE table_schema = DATABASE() "
+                            + "AND table_name = 'carbon_report' AND index_name = 'uk_report_org_product_period' "
+                            + "AND non_unique = 0")) {
+                assertTrue(result.next());
+                assertEquals(3, result.getInt(1), "V32 未创建 carbon_report 三列唯一归档键");
+            }
         }
     }
 
