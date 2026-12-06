@@ -226,7 +226,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 
 > 生产环境建议锁定 MySQL 8.1.x（本项目 Flyway 10.22 已兼容 8.4，但生产按已在 CI 验证的小版本锁定更稳）。
 >
-> **生产账号安全**：使用 `prod` profile 启动时，如果 `enterprise / gov / agency / national / superadmin` 仍启用且密码仍是 README 公布的演示默认值，后端会拒绝启动。上线前请改密（BCrypt）或禁用账号：`UPDATE sys_user SET status='DISABLED' WHERE username IN ('enterprise','gov','agency','national','superadmin');`
+> **生产账号安全**：使用 `prod` profile 首次启动时，若 `enterprise / gov / agency / national / superadmin` 仍启用且密码仍是 README 公布的演示默认值，后端会自动把这些账号置为 `DISABLED` 并记录 WARN，启动继续进行，不会带着公开口令运行。首启后如需使用这些账号，请改为强 BCrypt 密码并重新启用，或直接创建正式账号。
 
 > MySQL 不可用时认证和业务查询直接失败，不再返回演示账号或假数据；外部能力未配 Key 时：AI 走知识库降级、地图走 Canvas 兜底、OSS 走本地磁盘，**化验单识别会明确返回 503「服务未配置」**。
 

@@ -1,6 +1,7 @@
 package com.qnct.security;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.qnct.entity.SysUser;
 import com.qnct.mapper.SysUserMapper;
 import org.slf4j.Logger;
@@ -10,7 +11,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,8 +21,8 @@ import java.util.Map;
 
 /**
  * 生产启动守卫：V3 会向任何新库种入 5 端演示账号，密码在 README/登录页公开。
- * prod profile 下若这些账号仍启用且口令仍是公开默认值，直接拒绝启动，
- * 避免生产环境带着公开后门运行。上线前改密（BCrypt）或禁用账号即可通过。
+ * prod profile 下若这些账号仍启用且口令仍是公开默认值，自动禁用并告警，
+ * 既保证首次部署能启动，也不让生产带着公开后门运行。
  */
 @Component
 @Profile("prod")
@@ -46,26 +49,37 @@ public class DemoAccountStartupGuard implements ApplicationRunner {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void run(ApplicationArguments args) {
         List<SysUser> users = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
                 .in(SysUser::getUsername, PUBLISHED_DEFAULTS.keySet())
                 .eq(SysUser::getStatus, "ENABLED"));
-        List<String> hits = new ArrayList<>();
+        List<String> disabled = new ArrayList<>();
         if (users != null) {
             for (SysUser user : users) {
                 if (Integer.valueOf(1).equals(user.getDeleted())) continue;
                 String defaultPassword = PUBLISHED_DEFAULTS.get(user.getUsername());
-                if (defaultPassword != null && user.getPassword() != null
-                        && passwordEncoder.matches(defaultPassword, user.getPassword())) {
-                    hits.add(user.getUsername());
+                if (defaultPassword == null || user.getPassword() == null
+                        || !passwordEncoder.matches(defaultPassword, user.getPassword())) {
+                    continue;
                 }
+                int updated = userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                        .eq(SysUser::getId, user.getId())
+                        .eq(SysUser::getStatus, "ENABLED")
+                        .set(SysUser::getStatus, "DISABLED")
+                        .set(SysUser::getUpdateTime, LocalDateTime.now()));
+                if (updated == 0) {
+                    throw new IllegalStateException("Unable to disable demo account with default password: "
+                            + user.getUsername());
+                }
+                disabled.add(user.getUsername());
             }
         }
-        if (!hits.isEmpty()) {
-            throw new IllegalStateException("Refusing to start with prod profile: demo accounts still use published "
-                    + "default passwords: " + String.join(", ", hits)
-                    + ". Change their BCrypt passwords or disable them before production startup.");
+        if (!disabled.isEmpty()) {
+            log.warn("Production startup disabled {} demo accounts still using published default passwords: {}",
+                    disabled.size(), String.join(", ", disabled));
+        } else {
+            log.info("Production demo-account guard passed: no published default passwords are active");
         }
-        log.info("Production demo-account guard passed: no published default passwords are active");
     }
 }
