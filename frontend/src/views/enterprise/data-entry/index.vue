@@ -19,6 +19,11 @@
           <el-form-item :label="t('核算期', 'Reporting Period')" required>
             <el-input v-model="form.period" :placeholder="t('YYYY-MM', 'YYYY-MM')" style="width: 62%" />
           </el-form-item>
+          <el-form-item :label="t('产品', 'Product')" required>
+            <el-select v-model="form.productId" style="width: 62%" :placeholder="t('请选择产品', 'Select product')" :loading="productsLoading">
+              <el-option v-for="item in products" :key="item.id" :label="item.product_name" :value="item.id" />
+            </el-select>
+          </el-form-item>
           <el-divider content-position="left"><span class="scope-tag scope1">{{ t('范围一 · 直接排放（原煤燃烧）', 'Scope 1 · Direct Emissions (Coal Combustion)') }}</span></el-divider>
           <el-form-item :label="t('原煤消耗量', 'Coal Consumption')" required>
             <el-input-number v-model="form.coal" :min="0" :step="100" style="width: 62%" controls-position="right" />
@@ -94,6 +99,7 @@ import { t } from '@/utils/i18n'
 interface ApiRow {
   id?: number
   orgId?: number
+  productId?: number
   period: string
   periodType?: string
   activityName: string
@@ -106,6 +112,11 @@ interface ApiRow {
   scope: string
   dataStatus: string
   createTime?: string
+}
+
+interface ProductOption {
+  id: number
+  product_name: string
 }
 
 interface FactorSource {
@@ -130,11 +141,15 @@ const auth = useAuthStore()
 const year = ref<number | ''>('')
 const form = reactive({
   period: '',
+  productId: undefined as number | undefined,
   coal: undefined as number | undefined,
   power: undefined as number | undefined,
   freight: undefined as number | undefined,
   output: undefined as number | undefined
 })
+
+const products = ref<ProductOption[]>([])
+const productsLoading = ref(false)
 
 const rawList = ref<ApiRow[]>([])
 const loading = ref(false)
@@ -205,6 +220,20 @@ function factorText(source: FactorSource | null): string {
   return source ? `${source.factorValue}（${t('来自活动数据', 'from activity data')}）` : t('暂无，请先由后端配置因子', 'Not available, please configure factors in backend first')
 }
 
+async function loadProducts() {
+  productsLoading.value = true
+  try {
+    const response = await request.get('/v1/enterprise/passport/products') as { data?: ProductOption[] }
+    const list = Array.isArray(response?.data) ? response.data : []
+    products.value = list.map((item) => ({ id: Number(item.id), product_name: item.product_name }))
+    if (!form.productId && products.value.length) form.productId = products.value[0].id
+  } catch {
+    products.value = []
+  } finally {
+    productsLoading.value = false
+  }
+}
+
 async function loadRecords() {
   loading.value = true
   loadError.value = ''
@@ -237,6 +266,10 @@ function validate(): boolean {
     ElMessage.warning(t('请填写有效的核算期，格式为 YYYY-MM', 'Please enter valid period in YYYY-MM format'))
     return false
   }
+  if (!form.productId) {
+    ElMessage.warning(t('请选择产品', 'Please select a product'))
+    return false
+  }
   if (!form.coal && !form.power) {
     ElMessage.warning(t('原煤消耗与外购电量至少填报一项', 'At least one of coal or electricity must be reported'))
     return false
@@ -265,7 +298,7 @@ function buildItems(): ApiRow[] {
   if (form.coal && coalFactorSource.value) {
     const source = coalFactorSource.value
     items.push({
-      period: form.period, periodType: 'MONTH', activityType: 'ENERGY',
+      period: form.period, productId: form.productId, periodType: 'MONTH', activityType: 'ENERGY',
       activityName: source.activityName, quantity: form.coal, unit: source.unit,
       factorId: source.factorId, factorValue: source.factorValue, scope: '1', dataStatus: 'DRAFT'
     })
@@ -273,7 +306,7 @@ function buildItems(): ApiRow[] {
   if (form.power && powerFactorSource.value) {
     const source = powerFactorSource.value
     items.push({
-      period: form.period, periodType: 'MONTH', activityType: 'ENERGY',
+      period: form.period, productId: form.productId, periodType: 'MONTH', activityType: 'ENERGY',
       activityName: source.activityName, quantity: form.power, unit: source.unit,
       factorId: source.factorId, factorValue: source.factorValue, scope: '2', dataStatus: 'DRAFT'
     })
@@ -281,7 +314,7 @@ function buildItems(): ApiRow[] {
   if (form.freight && freightFactorSource.value) {
     const source = freightFactorSource.value
     items.push({
-      period: form.period, periodType: 'MONTH', activityType: 'TRANSPORT',
+      period: form.period, productId: form.productId, periodType: 'MONTH', activityType: 'TRANSPORT',
       activityName: source.activityName, quantity: form.freight, unit: source.unit,
       factorId: source.factorId, factorValue: source.factorValue, scope: '3', dataStatus: 'DRAFT'
     })
@@ -392,12 +425,15 @@ function exportRecords() {
   ElMessage.success(t('填报记录已导出（共 ', 'Records exported (') + filteredRecords.value.length + t(' 期）', ' periods)'))
 }
 
-watch(() => [form.period, form.coal, form.power, form.freight, form.output], () => {
+watch(() => [form.period, form.productId, form.coal, form.power, form.freight, form.output], () => {
   savedIds.value = []
   savedPeriod.value = ''
 })
 
-onMounted(loadRecords)
+onMounted(() => {
+  void loadProducts()
+  void loadRecords()
+})
 </script>
 
 <style scoped lang="scss">

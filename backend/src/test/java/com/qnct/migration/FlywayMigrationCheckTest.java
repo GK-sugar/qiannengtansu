@@ -160,6 +160,21 @@ class FlywayMigrationCheckTest {
                 assertEquals(0, result.getInt(1), "V34 合规日历仍有不可解析 deadline");
             }
 
+            // V36：有产品的企业，活动数据 product_id 应已回填，且不能悬空
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM ent_activity_data a WHERE a.deleted = 0 "
+                            + "AND a.product_id IS NULL AND EXISTS (SELECT 1 FROM ent_product p "
+                            + "WHERE p.org_id = a.org_id AND p.deleted = 0)")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V36 仍有可归属企业活动数据 product_id 为 NULL");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM ent_activity_data a LEFT JOIN ent_product p "
+                            + "ON p.id = a.product_id WHERE a.product_id IS NOT NULL AND p.id IS NULL")) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "V36 活动数据 product_id 悬空");
+            }
+
             String salt = System.getenv("HASH_SALT");
             if (salt == null || salt.isBlank()) {
                 salt = "QNCT-SITE-SALT-2026";
