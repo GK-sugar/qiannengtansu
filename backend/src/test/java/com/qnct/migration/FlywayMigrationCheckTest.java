@@ -119,6 +119,20 @@ class FlywayMigrationCheckTest {
                 assertTrue(result.next());
                 assertEquals(3, result.getInt(1), "V32 未创建 carbon_report 三列唯一归档键");
             }
+
+            // V33：哈希链序号分配表单行存在，且 next_seq 大于当前最大 block_seq
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+                            + "AND table_name = 'sys_chain_sequence'")) {
+                assertTrue(result.next());
+                assertEquals(1, result.getInt(1), "V33 未创建 sys_chain_sequence");
+            }
+            try (ResultSet result = statement.executeQuery(
+                    "SELECT s.next_seq, COALESCE((SELECT MAX(block_seq) FROM sys_hash_chain), 0) "
+                            + "FROM sys_chain_sequence s WHERE s.id = 1")) {
+                assertTrue(result.next(), "V33 未初始化 sys_chain_sequence");
+                assertTrue(result.getLong(1) > result.getLong(2), "V33 next_seq 必须大于当前最大 block_seq");
+            }
         }
     }
 

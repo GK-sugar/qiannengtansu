@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,15 +33,16 @@ import java.util.concurrent.TimeUnit;
  * 哈希链核心实现：
  * h(i) = SHA-256(salt ‖ h(i−1) ‖ SHA-256(data_i ‖ salt))
  *
- * 并发安全策略（层层递进）：
- *   1. JVM 级 synchronized 保证单实例内串行写入；
- *   2. 数据库 uk_chain_seq(block_seq) 唯一约束兜底跨实例冲突；
- *   3. 捕获 DuplicateKeyException 后重新读取最新 prev 并重试（最多 3 次）。
+ * 并发安全策略：
+ *   - 数据库单行序列表 sys_chain_sequence 作为唯一串行点；
+ *   - append 在事务内 SELECT ... FOR UPDATE 锁住序列行，分配 block_seq 后再读写链；
+ *   - uk_chain_seq 唯一约束仅作为外部写入的兜底，冲突时校正序列并重试；
+ *   - Redis 只做最新序号缓存，不作为锁，Redis 故障不影响链写入。
  *
  * 生产可靠性：
  *   - 无内存降级，DB 异常直接抛错不静默丢链；
  *   - 启动时自动 verifyAll() 做链健康快照，发现断链立即 ERROR 告警；
- *   - Redis 缓存最新 blockSeq（10s TTL）减少每次 append 的 MAX 查询。
+ *   - Redis 缓存最新 blockSeq（10s TTL）减少查询开销。
  */
 @Service
 public class HashChainServiceImpl implements HashChainService {
@@ -49,23 +51,23 @@ public class HashChainServiceImpl implements HashChainService {
 
     private static final int MAX_RETRY = 3;
     private static final String CACHE_KEY_MAX_SEQ = "qnct:chain:maxSeq";
-    private static final String LOCK_KEY_APPEND = "qnct:chain:append:lock";
-    private static final long LOCK_TTL_MS = 3_000L;  // 锁 3s 自动过期，防死锁
 
     @Value("${app.hash.salt:QNCT-SITE-SALT-2026}")
     private String salt;
 
     private final SysHashChainMapper mapper;
     private final ObjectMapper objectMapper;
-    /** Redis 缓存 + 分布式锁：dev 环境未启 Redis 时为 null，自动回退到 JVM 锁 */
+    private final JdbcTemplate jdbc;
+    /** Redis 仅做最新序号缓存；不作为分布式锁 */
     private final StringRedisTemplate redis;
     private final AlertService alertService;
 
-    public HashChainServiceImpl(SysHashChainMapper mapper, ObjectMapper objectMapper,
+    public HashChainServiceImpl(SysHashChainMapper mapper, ObjectMapper objectMapper, JdbcTemplate jdbc,
                                 @Autowired(required = false) StringRedisTemplate redis,
                                 @Autowired(required = false) AlertService alertService) {
         this.mapper = mapper;
         this.objectMapper = objectMapper;
+        this.jdbc = jdbc;
         this.redis = redis;
         this.alertService = alertService;
     }
@@ -134,28 +136,16 @@ public class HashChainServiceImpl implements HashChainService {
     }
 
     /**
-     * 写入策略（多层并发安全）：
-     *   1. Redis SETNX 分布式锁（3s TTL）— 多实例主方案；
-     *   2. Redis 不可用时回退 JVM synchronized — 单实例兼容；
-     *   3. DB uk_chain_seq(block_seq) 唯一约束兜底 — 极端并发重试最多 3 次。
+     * 写入策略：数据库序列表是唯一串行点。
+     *   1. 事务内 SELECT next_seq ... FOR UPDATE 锁住序列行；
+     *   2. 自增 next_seq，读取最后一个区块；
+     *   3. 插入区块；uk_chain_seq 仅作为外部写入兜底。
      */
     @Override
     @Transactional
     public SysHashChain append(String bizType, Long bizId, String bizNo,
                                 Map<String, Object> payload, Long operatorId) {
-        boolean lockedByRedis = tryRedisLock();
-        try {
-            if (!lockedByRedis) {
-                // Redis 不可用 → JVM 锁兜底
-                synchronized (this) {
-                    return doAppendWithRetry(bizType, bizId, bizNo, payload, operatorId);
-                }
-            }
-            // 拿到 Redis 分布式锁 → 直接重试（最多 3 次）
-            return doAppendWithRetry(bizType, bizId, bizNo, payload, operatorId);
-        } finally {
-            if (lockedByRedis) releaseRedisLock();
-        }
+        return doAppendWithRetry(bizType, bizId, bizNo, payload, operatorId);
     }
 
     private SysHashChain doAppendWithRetry(String bizType, Long bizId, String bizNo,
@@ -166,6 +156,7 @@ public class HashChainServiceImpl implements HashChainService {
             } catch (DuplicateKeyException dke) {
                 log.warn("[HashChain] append 唯一约束冲突，第 {}/{} 次重试 bizType={} bizNo={}",
                         attempt, MAX_RETRY, bizType, bizNo);
+                resyncSequence();
                 if (attempt == MAX_RETRY) {
                     throw new IllegalStateException("哈希链写入冲突，已达最大重试次数", dke);
                 }
@@ -176,31 +167,41 @@ public class HashChainServiceImpl implements HashChainService {
         throw new IllegalStateException("哈希链写入失败");
     }
 
-    /** Redis SETNX 获取锁；拿不到或 Redis 挂了 → 返回 false 走 JVM 兜底 */
-    private boolean tryRedisLock() {
-        if (redis == null) return false;
-        try {
-            Boolean ok = redis.opsForValue().setIfAbsent(LOCK_KEY_APPEND, "1", LOCK_TTL_MS, TimeUnit.MILLISECONDS);
-            return Boolean.TRUE.equals(ok);
-        } catch (Exception e) {
-            log.warn("[HashChain] Redis 锁获取失败，回退 JVM synchronized: {}", e.getMessage());
-            return false;
-        }
-    }
-
-    private void releaseRedisLock() {
-        if (redis == null) return;
-        try { redis.delete(LOCK_KEY_APPEND); } catch (Exception ignore) {}
+    /**
+     * 外部写入或历史数据导致序列落后时，把 next_seq 校正到 MAX(block_seq)+1。
+     * 使用 UPDATE 写操作读取最新已提交值，避免 REPEATABLE READ 快照问题。
+     */
+    private void resyncSequence() {
+        jdbc.update("UPDATE sys_chain_sequence "
+                + "SET next_seq = GREATEST(next_seq, "
+                + "(SELECT COALESCE(MAX(block_seq), 0) + 1 FROM sys_hash_chain)) "
+                + "WHERE id = 1");
     }
 
     private SysHashChain doAppend(String bizType, Long bizId, String bizNo,
                                   Map<String, Object> payload, Long operatorId) {
+        Long seq;
+        try {
+            seq = jdbc.queryForObject(
+                    "SELECT next_seq FROM sys_chain_sequence WHERE id = 1 FOR UPDATE", Long.class);
+        } catch (org.springframework.dao.EmptyResultDataAccessException e) {
+            throw new IllegalStateException("哈希链序号未初始化，请检查 sys_chain_sequence", e);
+        }
+        if (seq == null || seq <= 0) {
+            throw new IllegalStateException("哈希链序号非法: " + seq);
+        }
+        jdbc.update("UPDATE sys_chain_sequence SET next_seq = next_seq + 1 WHERE id = 1");
+
         String json = toJson(payload);
         String ph = payloadHash(json);
         SysHashChain prev = mapper.selectOne(new LambdaQueryWrapper<SysHashChain>()
                 .orderByDesc(SysHashChain::getBlockSeq).last("limit 1"));
+        if (prev != null && prev.getBlockSeq() >= seq) {
+            // 序列落后于链（外部写入/历史数据），校正后重试
+            throw new DuplicateKeyException("sequence behind chain: seq=" + seq + ", max=" + prev.getBlockSeq());
+        }
         SysHashChain block = new SysHashChain();
-        block.setBlockSeq(prev == null ? 1 : prev.getBlockSeq() + 1);
+        block.setBlockSeq(seq);
         block.setPrevHash(prev == null ? Constants.GENESIS_PREV_HASH : prev.getDataHash());
         block.setDataHash(blockHash(block.getPrevHash(), ph));
         block.setBizType(bizType);

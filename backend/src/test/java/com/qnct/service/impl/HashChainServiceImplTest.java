@@ -8,22 +8,30 @@ import com.qnct.util.Sha256Util;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class HashChainServiceImplTest {
 
     private final SysHashChainMapper mapper = mock(SysHashChainMapper.class);
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final com.qnct.alert.AlertService alertService = mock(com.qnct.alert.AlertService.class);
-    private final HashChainServiceImpl service = new HashChainServiceImpl(mapper, new ObjectMapper(), null, alertService);
+    private final HashChainServiceImpl service = new HashChainServiceImpl(
+            mapper, new ObjectMapper(), jdbc, null, alertService);
 
     @BeforeEach
     void setUp() {
@@ -51,9 +59,24 @@ class HashChainServiceImplTest {
 
     @Test
     void appendDoesNotFallBackToMemoryOnDatabaseFailure() {
+        when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(1L);
         when(mapper.selectOne(any())).thenThrow(new IllegalStateException("database unavailable"));
 
         assertThrows(IllegalStateException.class, () -> service.append("PASSPORT", 1L, "P1", java.util.Map.of("a", 1), 1L));
+    }
+
+    @Test
+    void appendAllocatesSequenceUnderDatabaseLock() {
+        when(jdbc.queryForObject(contains("sys_chain_sequence"), eq(Long.class))).thenReturn(484L);
+        SysHashChain prev = block(483L, Constants.GENESIS_PREV_HASH, "p483");
+        when(mapper.selectOne(any())).thenReturn(prev);
+
+        SysHashChain block = service.append("REPORT", 1001L, "R1", java.util.Map.of("a", 1), 4L);
+
+        assertEquals(484L, block.getBlockSeq());
+        assertEquals(prev.getDataHash(), block.getPrevHash());
+        verify(jdbc).update(contains("next_seq = next_seq + 1"));
+        verify(mapper).insert(block);
     }
 
     private SysHashChain block(long seq, String prevHash, String payload) {
