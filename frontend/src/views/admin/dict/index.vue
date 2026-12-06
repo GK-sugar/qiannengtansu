@@ -108,6 +108,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, InfoFilled } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { t } from '@/utils/i18n'
+import type { ApiResult } from '@/types/api'
+import { errorMessage } from '@/types/api'
 
 interface DictType { id?: number; dictCode: string; dictName: string; status?: string; remark?: string }
 interface DictItem { id?: number; dictCode: string; itemLabel: string; itemValue: string; sort: number; enabled: number }
@@ -145,29 +147,29 @@ function countOf(code: string) { return items.value.filter((i) => i.dictCode ===
 async function loadTypes() {
   loadingTypes.value = true
   try {
-    const r: any = await request.get('/v1/admin/dict/types')
+    const r = await request.get('/v1/admin/dict/types') as ApiResult<DictType[]>
     types.value = Array.isArray(r?.data) ? r.data : []
     if (!curCode.value && types.value.length) curCode.value = types.value[0].dictCode
-  } catch (e: any) {
-    ElMessage.error(t('字典分类加载失败', 'Failed to load dict categories') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('字典分类加载失败', 'Failed to load dict categories') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   } finally { loadingTypes.value = false }
 }
 async function loadItems() {
   loadingItems.value = true
   try {
-    const r: any = await request.get('/v1/admin/dict/items')
+    const r = await request.get('/v1/admin/dict/items') as ApiResult<DictItem[]>
     items.value = Array.isArray(r?.data) ? r.data : []
-  } catch (e: any) {
-    ElMessage.error(t('字典项加载失败', 'Failed to load dict items') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('字典项加载失败', 'Failed to load dict items') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   } finally { loadingItems.value = false }
 }
 async function loadConfig() {
   loadingConfig.value = true
   try {
-    const r: any = await request.get('/v1/admin/dict/config')
+    const r = await request.get('/v1/admin/dict/config') as ApiResult<ConfigRow[]>
     configs.value = Array.isArray(r?.data) ? r.data : []
-  } catch (e: any) {
-    ElMessage.error(t('配置加载失败', 'Failed to load config') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('配置加载失败', 'Failed to load config') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   } finally { loadingConfig.value = false }
 }
 
@@ -193,8 +195,8 @@ async function saveItem() {
     ElMessage.success(t('已保存', 'Saved') + '：' + form.itemLabel)
     dlg.value = false
     await loadItems()
-  } catch (e: any) {
-    ElMessage.error(t('保存失败', 'Save failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('保存失败', 'Save failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   } finally { saving.value = false }
 }
 async function toggleItem(row: DictItem) {
@@ -202,8 +204,8 @@ async function toggleItem(row: DictItem) {
     await request.put('/v1/admin/dict/items/' + row.id, { enabled: row.enabled ? 0 : 1 })
     ElMessage.success(t('状态已更新', 'Status updated'))
     await loadItems()
-  } catch (e: any) {
-    ElMessage.error(t('更新失败', 'Update failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('更新失败', 'Update failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   }
 }
 async function removeItem(row: DictItem) {
@@ -214,8 +216,8 @@ async function removeItem(row: DictItem) {
     await request.delete('/v1/admin/dict/items/' + row.id)
     ElMessage.success(t('已删除', 'Deleted'))
     await loadItems()
-  } catch (e: any) {
-    ElMessage.error(t('删除失败', 'Delete failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('删除失败', 'Delete failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   }
 }
 function openCat() { Object.assign(catForm, { dictName: '', dictCode: '' }); catDlg.value = true }
@@ -228,16 +230,16 @@ async function saveCat() {
     catDlg.value = false
     await loadTypes()
     curCode.value = catForm.dictCode.toUpperCase()
-  } catch (e: any) {
-    ElMessage.error(t('创建失败', 'Create failed') + '：' + (e?.message || t('编码可能已存在', 'Code may already exist')))
+  } catch (e) {
+    ElMessage.error(t('创建失败', 'Create failed') + '：' + errorMessage(e, t('编码可能已存在', 'Code may already exist')))
   } finally { savingCat.value = false }
 }
 async function saveConfigRow(row: ConfigRow) {
   try {
     await request.put('/v1/admin/dict/config', { id: row.id, configKey: row.configKey, configValue: row.configValue, configDesc: row.configDesc, isSecret: row.isSecret })
     ElMessage.success(t('配置已保存', 'Config saved') + '：' + row.configKey)
-  } catch (e: any) {
-    ElMessage.error(t('保存失败', 'Save failed') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('保存失败', 'Save failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   }
 }
 

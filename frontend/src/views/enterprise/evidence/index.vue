@@ -30,7 +30,7 @@
       </div>
       <div v-else-if="activeTab === 'PASSPORT'" class="biz-select">
         <el-select v-model="selectedBizId" :placeholder="t('选择碳足迹护照', 'Select passport')" style="width:420px" clearable filterable>
-          <el-option v-for="p in passports.filter((x: any) => x.passportId)" :key="p.passportId"
+          <el-option v-for="p in passports.filter((x) => x.passportId)" :key="p.passportId"
                      :label="`${p.passportNo || p.no} · ${p.product || ''}`" :value="p.passportId" />
         </el-select>
         <span class="dim-note">{{ t('仅已签发护照可挂证据', 'Only issued passports can attach evidence') }}</span>
@@ -129,9 +129,38 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import type { UploadRequestOptions } from 'element-plus'
 import request from '@/utils/request'
 import { downloadFileById } from '@/utils/file'
 import { t } from '@/utils/i18n'
+import type { ApiResult } from '@/types/api'
+import { errorMessage } from '@/types/api'
+
+interface EvidenceRow {
+  id: number
+  evidence_type?: string
+  ticket_no?: string
+  material_name?: string
+  amount?: number | string | null
+  file_id?: number
+  file_name?: string
+  lab_report_no?: string
+  remark?: string
+  sort?: number
+  create_time?: string
+}
+interface ReportOption { id: number; report_no?: string; report_name?: string }
+interface FootprintOption { id: number; product_name?: string; period?: string; epd_no?: string }
+interface PassportOption { passportId?: number; passportNo?: string; no?: string; product?: string }
+interface EvidenceForm {
+  evidenceType: string
+  ticketNo: string
+  materialName: string
+  amount: number | null
+  fileId: number | null
+  remark: string
+  sort: number
+}
 
 const activeTab = ref('REPORT')
 const selectedBizId = ref<number | null>(null)
@@ -141,17 +170,17 @@ const saving = ref(false)
 const delId = ref<number | null>(null)
 const addVisible = ref(false)
 
-const evidences = ref<any[]>([])
-const reports = ref<any[]>([])
-const footprints = ref<any[]>([])
-const passports = ref<any[]>([])
+const evidences = ref<EvidenceRow[]>([])
+const reports = ref<ReportOption[]>([])
+const footprints = ref<FootprintOption[]>([])
+const passports = ref<PassportOption[]>([])
 const uploadedName = ref('')
 
 function rowIndex(i: number) {
   return evidences.value[i]?.sort ?? i + 1
 }
 
-const form = reactive<any>({
+const form = reactive<EvidenceForm>({
   evidenceType: 'INVOICE',
   ticketNo: '',
   materialName: '',
@@ -185,43 +214,43 @@ function evidenceTag(t: string) {
   const m: Record<string, string> = { INVOICE: 'primary', WEIGHT_TICKET: 'success', TRANSPORT: 'warning', LAB_REPORT: 'danger', REPORT_PHOTO: 'info', OTHER: '' }
   return m[t] || ''
 }
-function openFile(row: any) {
+function openFile(row: EvidenceRow) {
   if (row.file_id) downloadFileById(row.file_id, row.file_name || 'evidence')
 }
 function openUploaded() {
   if (form.fileId) downloadFileById(Number(form.fileId), uploadedName.value || 'evidence')
 }
 
-async function uploadFile(options: any) {
+async function uploadFile(options: UploadRequestOptions) {
   const fd = new FormData()
   fd.append('file', options.file)
   fd.append('bizType', 'EVIDENCE')
   try {
-    const r: any = await request.post('/v1/files/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
-    if (r?.code !== 0 || !r.data?.fileId) throw new Error(r?.message || t('上传失败', 'Upload failed'))
+    const r = await request.post('/v1/files/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } }) as ApiResult<{ fileId: number; name?: string }>
+    if (r?.code !== 0 || !r.data?.fileId) throw new Error(r?.msg || t('上传失败', 'Upload failed'))
     form.fileId = r.data.fileId
     uploadedName.value = r.data.name || options.file?.name || ''
     ElMessage.success(t('文件已上传', 'File uploaded'))
-  } catch (e: any) {
-    ElMessage.error(t('上传失败：', 'Upload failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('上传失败：', 'Upload failed: ') + errorMessage(e, t('请稍后重试', 'Please try again later')))
   }
 }
 
 async function loadReports() {
   try {
-    const r: any = await request.get('/v1/enterprise/report/list')
+    const r = await request.get('/v1/enterprise/report/list') as ApiResult<ReportOption[]>
     reports.value = Array.isArray(r?.data) ? r.data : []
   } catch { reports.value = [] }
 }
 async function loadFootprints() {
   try {
-    const r: any = await request.get('/v1/enterprise/product-footprint/list')
+    const r = await request.get('/v1/enterprise/product-footprint/list') as ApiResult<FootprintOption[]>
     footprints.value = Array.isArray(r?.data) ? r.data : []
   } catch { footprints.value = [] }
 }
 async function loadPassports() {
   try {
-    const r: any = await request.get('/v1/enterprise/passport/applications')
+    const r = await request.get('/v1/enterprise/passport/applications') as ApiResult<PassportOption[]>
     passports.value = Array.isArray(r?.data) ? r.data : []
   } catch { passports.value = [] }
 }
@@ -251,13 +280,15 @@ async function loadEvidences() {
   if (!selectedBizId.value) return
   loading.value = true
   try {
-    const r: any = await request.get('/v1/enterprise/evidence/preview-report/' + selectedBizId.value, {
+    const r = await request.get('/v1/enterprise/evidence/preview-report/' + selectedBizId.value, {
       params: { type: activeTab.value }
-    })
+    }) as ApiResult<EvidenceRow[]>
     evidences.value = Array.isArray(r?.data) ? r.data : []
-  } catch (e: any) {
+  } catch {
     try {
-      const r2: any = await request.get('/v1/enterprise/evidence/by-biz', { params: { type: activeTab.value, id: selectedBizId.value } })
+      const r2 = await request.get('/v1/enterprise/evidence/by-biz', {
+        params: { type: activeTab.value, id: selectedBizId.value }
+      }) as ApiResult<EvidenceRow[]>
       evidences.value = Array.isArray(r2?.data) ? r2.data : []
     } catch { evidences.value = [] }
   } finally { loading.value = false }
@@ -284,20 +315,20 @@ async function save() {
     form.amount = null; form.fileId = null; form.remark = ''; form.sort = 0
     uploadedName.value = ''
     await loadEvidences()
-  } catch (e: any) {
-    ElMessage.error(t('保存失败：', 'Save failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('保存失败：', 'Save failed: ') + errorMessage(e, t('请稍后重试', 'Please try again later')))
   } finally { saving.value = false }
 }
 
-async function onDelete(row: any) {
+async function onDelete(row: EvidenceRow) {
   await ElMessageBox.confirm(t('确认删除该条证据？', 'Confirm deletion of this evidence?'), t('提示', 'Confirm'), { type: 'warning' })
   delId.value = row.id
   try {
     await request.delete('/v1/enterprise/evidence/' + row.id)
     ElMessage.success(t('已删除', 'Deleted'))
     await loadEvidences()
-  } catch (e: any) {
-    ElMessage.error(t('删除失败：', 'Delete failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    ElMessage.error(t('删除失败：', 'Delete failed: ') + errorMessage(e, t('请稍后重试', 'Please try again later')))
   } finally { delId.value = null }
 }
 

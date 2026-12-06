@@ -188,26 +188,74 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { t } from '@/utils/i18n'
+import type { ApiResult } from '@/types/api'
+import { errorMessage } from '@/types/api'
+
+interface VerificationTask {
+  id: number
+  task_no: string
+  title?: string
+  type?: string
+  status?: string
+  open_count?: number
+  finding_count?: number
+}
+interface FindingRow {
+  id?: number
+  category?: string
+  content?: string
+  risk?: string
+  status?: string
+}
+interface EpdRow {
+  id: number
+  epd_no?: string
+  org_name?: string
+  product_name?: string
+  functional_unit?: string
+  period?: string
+  output_qty?: number | string
+  total_co2e?: number | string
+  per_unit?: number | string
+  standard?: string
+  boundary?: string
+  epd_status?: string
+  city?: string
+  create_time?: string
+}
+interface VerificationSummary {
+  task_total: number
+  task_doing: number
+  open_count: number
+  closed_count: number
+}
+interface FindingForm {
+  category: string
+  content: string
+  risk: string
+  owner: string
+  deadline: string
+}
 
 // ========== 任务 Tabs ==========
 const mainTab = ref('tasks')
 
 // ========== 常规核查任务（原有逻辑） ==========
-const tasks = ref<any[]>([])
-const findings = ref<any[]>([])
+const tasks = ref<VerificationTask[]>([])
+const findings = ref<FindingRow[]>([])
 const taskPage = ref(1)
 const taskSize = ref(20)
 const taskTotal = ref(0)
 const findingPage = ref(1)
 const findingSize = ref(20)
 const findingTotal = ref(0)
-const summary = reactive<any>({ task_total: 0, task_doing: 0, open_count: 0, closed_count: 0 })
+const summary = reactive<VerificationSummary>({ task_total: 0, task_doing: 0, open_count: 0, closed_count: 0 })
 const loading = ref(false)
 const saving = ref(false)
 const drawer = ref(false)
 const addVisible = ref(false)
-const current = ref<any>(null)
-const finding = reactive<any>({ category: 'FINDING', content: '', risk: '中', owner: '', deadline: '' })
+const current = ref<VerificationTask | null>(null)
+const finding = reactive<FindingForm>({ category: 'FINDING', content: '', risk: '中', owner: '', deadline: '' })
 
 function riskText(risk: unknown) {
   const value = String(risk ?? '')
@@ -222,22 +270,22 @@ async function loadAll() {
   loading.value = true
   try {
     const [taskRes, summaryRes] = await Promise.all([
-      request.get('/v1/gov/verification/tasks', { params: { page: taskPage.value, size: taskSize.value } }),
-      request.get('/v1/gov/verification/summary')
+      request.get('/v1/gov/verification/tasks', { params: { page: taskPage.value, size: taskSize.value } }) as Promise<ApiResult<VerificationTask[]>>,
+      request.get('/v1/gov/verification/summary') as Promise<ApiResult<VerificationSummary>>
     ])
-    const rows = Array.isArray((taskRes as any)?.data) ? (taskRes as any).data : []
+    const rows = Array.isArray(taskRes?.data) ? taskRes.data : []
     tasks.value = rows
-    taskTotal.value = Number((taskRes as any)?.total ?? rows.length)
-    Object.assign(summary, (summaryRes as any)?.data ?? {})
-  } catch (e: any) {
-    ElMessage.error(t('核查工作台加载失败', 'Failed to load verification') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+    taskTotal.value = Number(taskRes?.total ?? rows.length)
+    Object.assign(summary, summaryRes?.data ?? {})
+  } catch (e) {
+    ElMessage.error(t('核查工作台加载失败', 'Failed to load verification') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
   } finally { loading.value = false }
 }
 function onTaskPage(next: number) {
   taskPage.value = next
   void loadAll()
 }
-async function openFindings(row: any) {
+async function openFindings(row: VerificationTask) {
   current.value = row
   findingPage.value = 1
   drawer.value = true
@@ -245,16 +293,16 @@ async function openFindings(row: any) {
 }
 async function loadFindings() {
   try {
-    const r: any = await request.get('/v1/gov/verification/findings', {
+    const r = await request.get('/v1/gov/verification/findings', {
       params: { taskId: current.value?.id, page: findingPage.value, size: findingSize.value }
-    })
+    }) as ApiResult<FindingRow[]>
     const rows = Array.isArray(r?.data) ? r.data : []
     findings.value = rows
     findingTotal.value = Number(r?.total ?? rows.length)
-  } catch (e: any) {
+  } catch (e) {
     findings.value = []
     findingTotal.value = 0
-    ElMessage.error(t('核查发现项加载失败', 'Failed to load findings') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+    ElMessage.error(t('核查发现项加载失败', 'Failed to load findings') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
   }
 }
 function onFindingPage(next: number) {
@@ -274,8 +322,8 @@ async function saveFinding() {
     addVisible.value = false
     finding.content = ''
     await Promise.all([loadFindings(), loadAll()])
-  } catch (e: any) {
-    ElMessage.error(t('保存失败', 'Save failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+  } catch (e) {
+    ElMessage.error(t('保存失败', 'Save failed') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
   } finally { saving.value = false }
 }
 async function closeFinding(id: number) {
@@ -283,20 +331,20 @@ async function closeFinding(id: number) {
     await request.post(`/v1/gov/verification/findings/${id}/close`)
     ElMessage.success(t('已闭环', 'Closed'))
     await Promise.all([loadFindings(), loadAll()])
-  } catch (e: any) {
-    ElMessage.error(t('闭环失败', 'Close failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+  } catch (e) {
+    ElMessage.error(t('闭环失败', 'Close failed') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
   }
 }
 
 // ========== EPD 核查（新增 Tab） ==========
-const epdList = ref<any[]>([])
+const epdList = ref<EpdRow[]>([])
 const epdLoading = ref(false)
 const epdFilter = ref('')
 const epdPage = ref(1)
 const epdSize = ref(20)
 const epdTotal = ref(0)
 const epdDetailVisible = ref(false)
-const epdCurrent = ref<any>(null)
+const epdCurrent = ref<EpdRow | null>(null)
 const epdApproveVisible = ref(false)
 const epdRejectVisible = ref(false)
 const epdApproveComment = ref('')
@@ -305,30 +353,30 @@ const epdApproveLoading = ref<number | null>(null)
 const epdRejectLoading = ref<number | null>(null)
 let _pendingEpdId: number | null = null
 
-function epdStatusLabel(s: string) {
+function epdStatusLabel(s?: string) {
   const m: Record<string, string> = {
     DRAFT: t('草稿', 'Draft'), NONE: t('未发起', 'None'), DECLARED: t('待核查', 'Declared'),
     VERIFIED: t('已通过', 'Verified'), REJECTED: t('已驳回', 'Rejected'), ISSUED: t('已签发', 'Issued')
   }
-  return m[s] || s || '—'
+  return m[s || ''] || s || '—'
 }
-function epdTag(s: string): any {
-  const m: Record<string, string> = { DRAFT: 'info', NONE: 'info', DECLARED: 'warning', VERIFIED: 'success', REJECTED: 'danger', ISSUED: 'primary' }
-  return m[s] || 'info'
+function epdTag(s?: string): 'success' | 'warning' | 'danger' | 'info' | 'primary' {
+  const m: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'primary'> = { DRAFT: 'info', NONE: 'info', DECLARED: 'warning', VERIFIED: 'success', REJECTED: 'danger', ISSUED: 'primary' }
+  return m[s || ''] || 'info'
 }
 async function loadEpd() {
   epdLoading.value = true
   try {
-    const r: any = await request.get('/v1/gov/verification/epd-list', {
+    const r = await request.get('/v1/gov/verification/epd-list', {
       params: { status: epdFilter.value || undefined, page: epdPage.value, size: epdSize.value }
-    })
+    }) as ApiResult<EpdRow[]>
     const rows = Array.isArray(r?.data) ? r.data : []
     epdList.value = rows
     epdTotal.value = Number(r?.total ?? rows.length)
-  } catch (e: any) {
+  } catch (e) {
     epdList.value = []
     epdTotal.value = 0
-    ElMessage.error(t('EPD 核查列表加载失败', 'Failed to load EPD list') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+    ElMessage.error(t('EPD 核查列表加载失败', 'Failed to load EPD list') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
   } finally { epdLoading.value = false }
 }
 function onEpdFilterChange() {
@@ -339,13 +387,13 @@ function onEpdPage(next: number) {
   epdPage.value = next
   void loadEpd()
 }
-function showEpdDetail(row: any) { epdCurrent.value = row; epdDetailVisible.value = true }
-function onEpdApprove(row: any) {
+function showEpdDetail(row: EpdRow) { epdCurrent.value = row; epdDetailVisible.value = true }
+function onEpdApprove(row: EpdRow) {
   _pendingEpdId = row.id
   epdApproveComment.value = ''
   epdApproveVisible.value = true
 }
-function onEpdReject(row: any) {
+function onEpdReject(row: EpdRow) {
   _pendingEpdId = row.id
   epdRejectReason.value = ''
   epdRejectVisible.value = true
@@ -358,8 +406,8 @@ async function doEpdApprove() {
     ElMessage.success(t('EPD 审核通过，状态置为 VERIFIED', 'EPD approved, status VERIFIED'))
     epdApproveVisible.value = false
     await loadEpd()
-  } catch (e: any) {
-    ElMessage.error(t('审核失败', 'Approve failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+  } catch (e) {
+    ElMessage.error(t('审核失败', 'Approve failed') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
   } finally { epdApproveLoading.value = null; _pendingEpdId = null }
 }
 async function doEpdReject() {
@@ -371,8 +419,8 @@ async function doEpdReject() {
     ElMessage.success(t('已驳回，并生成 EPD_ISSUANCE 类型整改发现项', 'Rejected, CAP finding created'))
     epdRejectVisible.value = false
     await Promise.all([loadEpd(), loadAll()])
-  } catch (e: any) {
-    ElMessage.error(t('驳回失败', 'Reject failed') + '：' + (e?.message || t('请稍后重试', 'Retry later')))
+  } catch (e) {
+    ElMessage.error(t('驳回失败', 'Reject failed') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
   } finally { epdRejectLoading.value = null; _pendingEpdId = null }
 }
 
