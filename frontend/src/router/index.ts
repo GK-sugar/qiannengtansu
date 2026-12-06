@@ -83,6 +83,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: 'dashboard', name: 'GovDashboard', component: () => import('@/views/gov/dashboard/index.vue'), meta: { title: '监管工作台' } },
       { path: 'review', name: 'GovReview', component: () => import('@/views/gov/review/index.vue'), meta: { title: '智能初审台' } },
+      { path: 'passport', name: 'GovPassport', component: () => import('@/views/gov/passport/index.vue'), meta: { title: '护照初审' } },
       { path: 'register', name: 'GovRegister', component: () => import('@/views/gov/register/index.vue'), meta: { title: '注册审批' } },
       { path: 'dispatch', name: 'GovDispatch', component: () => import('@/views/gov/dispatch/index.vue'), meta: { title: '核查派单' } },
       { path: 'verification', name: 'GovVerification', component: () => import('@/views/gov/verification/index.vue'), meta: { title: '核查工作台' } },

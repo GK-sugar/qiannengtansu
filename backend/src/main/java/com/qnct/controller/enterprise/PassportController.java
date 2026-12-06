@@ -6,24 +6,18 @@ import com.qnct.entity.CarbonPassport;
 import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.PassportService;
-import com.qnct.util.IdGen;
-import com.qnct.util.Sha256Util;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
-import java.sql.PreparedStatement;
-import java.sql.Statement;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 企业端 · 护照申请与状态追踪（状态机：填报→省审→机构复核→国家发证）
@@ -53,8 +47,8 @@ public class PassportController {
         Long orgId = currentOrgId();
         List<Map<String, Object>> applications = jdbc.queryForList("""
                 SELECT a.id AS applicationId, a.application_no AS no,
-                       COALESCE(p.product_name, cp.product_name) AS product,
-                       COALESCE(cp.standard, a.apply_type) AS standard,
+                       COALESCE(p.product_name, cp.product_name, a.product_name) AS product,
+                       COALESCE(cp.standard, a.standard, a.apply_type) AS standard,
                        COALESCE(cp.status, a.status) AS status,
                        COALESCE(cp.issue_time, a.issued_time, a.submit_time, a.create_time) AS applyTime,
                        cp.passport_no AS passportNo, cp.intensity, cp.total_co2e AS totalCo2e,
@@ -101,48 +95,55 @@ public class PassportController {
         return Result.ok(out);
     }
 
-    /** 新建护照申请 —— 申请单与护照壳同事务落库（DRAFT），后续由省厅初审启动状态机 */
+    @GetMapping("/products")
+    public Result<List<Map<String, Object>>> products() {
+        return Result.ok(jdbc.queryForList(
+                "SELECT id, product_name, function_unit FROM ent_product "
+                        + "WHERE org_id=? AND deleted=0 AND status='ENABLED' ORDER BY id DESC",
+                currentOrgId()));
+    }
+
+    /** 新建护照申请：写入 passport_application（DRAFT），签发前不创建 carbon_passport */
     @PostMapping("/apply")
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> apply(@RequestBody Map<String, String> body) {
-        String product = body.getOrDefault("product", "");
-        String standard = body.getOrDefault("standard", "ISO 14067");
+        String product = body.getOrDefault("product", "").trim();
+        String standard = body.getOrDefault("standard", "ISO 14067").trim();
         if (product.isBlank()) {
             return Result.fail(400, "产品名称 product 必填");
         }
-
+        if (standard.isBlank()) {
+            standard = "ISO 14067";
+        }
         Long orgId = currentOrgId();
-        String no = IdGen.passportNo();
-        KeyHolder kh = new GeneratedKeyHolder();
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO passport_application (application_no,org_id,apply_type,apply_desc,status,create_by,create_time,update_time,deleted) "
-                            + "VALUES (?,?, 'CARBON_FOOTPRINT', ?, 'DRAFT', ?, NOW(), NOW(), 0)",
-                    Statement.RETURN_GENERATED_KEYS);
-            ps.setString(1, no);
-            ps.setLong(2, orgId);
-            ps.setString(3, product);
-            ps.setLong(4, SecurityUtils.userId());
-            return ps;
-        }, kh);
-        Number key = kh.getKey();
-        if (key == null) {
+        Long userId = SecurityUtils.userId();
+
+        List<Long> productIds = jdbc.queryForList(
+                "SELECT id FROM ent_product WHERE org_id=? AND product_name=? AND deleted=0 "
+                        + "ORDER BY id DESC LIMIT 1",
+                Long.class, orgId, product);
+        if (productIds.isEmpty()) {
+            return Result.fail(400, "请选择企业已有产品");
+        }
+        Long productId = productIds.get(0);
+
+        String tempNo = "TMP-" + UUID.randomUUID();
+        try {
+            jdbc.update("""
+                    INSERT INTO passport_application
+                      (application_no, org_id, product_id, product_name, apply_type, standard,
+                       status, create_by, create_time)
+                    VALUES (?,?,?,?,?,?, 'DRAFT', ?, NOW())
+                    """, tempNo, orgId, productId, product, applyTypeOf(standard), standard, userId);
+        } catch (Exception e) {
             throw new BizException(500, "护照申请保存失败，请稍后重试");
         }
-
-        CarbonPassport p = new CarbonPassport();
-        p.setPassportNo(no);
-        p.setApplicationId(key.longValue());
-        p.setOrgId(orgId);
-        p.setProductName(product);
-        p.setStandard(standard);
-        p.setStatus("DRAFT");
-        p.setTotalCo2e(BigDecimal.ZERO);
-        p.setIntensity(BigDecimal.ZERO);
-        // 表结构要求非空：草稿阶段先发放验真令牌与占位签发时间，正式签发时由 PassportService 覆盖
-        p.setVerifyToken(Sha256Util.hex(no + System.nanoTime()).substring(0, 48));
-        p.setIssueTime(LocalDateTime.now());
-        passportMapper.insert(p);
+        Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        if (id == null || id <= 0) {
+            throw new BizException(500, "护照申请保存失败，请稍后重试");
+        }
+        String no = "SQ-" + LocalDate.now().getYear() + "-" + String.format("%04d", id);
+        jdbc.update("UPDATE passport_application SET application_no=? WHERE id=?", no, id);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("no", no);
@@ -151,27 +152,38 @@ public class PassportController {
         return Result.ok(out);
     }
 
-    /** 企业提交护照申请 → 触发省厅初审队列（状态 PENDING_GOV），申请单与护照状态同步推进 */
-    @PostMapping("/submit/{passportNo}")
-    @Transactional
-    public Result<Map<String, Object>> submit(@PathVariable String passportNo) {
+    /** 企业提交护照申请 → 触发省厅初审队列（状态 PENDING_GOV） */
+    @PostMapping("/submit/{applicationNo}")
+    public Result<Map<String, Object>> submit(@PathVariable String applicationNo) {
         Long orgId = currentOrgId();
-        CarbonPassport p = passportMapper.selectOne(
-                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CarbonPassport>()
-                        .eq(CarbonPassport::getPassportNo, passportNo)
-                        .eq(CarbonPassport::getOrgId, orgId));
-        if (p == null) {
-            return Result.fail(404, "护照申请不存在或无权操作");
+        int updated = jdbc.update("""
+                UPDATE passport_application
+                SET status='PENDING_GOV', submit_time=NOW(), update_time=NOW()
+                WHERE application_no=? AND org_id=? AND deleted=0 AND status='DRAFT'
+                """, applicationNo, orgId);
+        if (updated == 0) {
+            List<String> statuses = jdbc.queryForList(
+                    "SELECT status FROM passport_application "
+                            + "WHERE application_no=? AND org_id=? AND deleted=0 LIMIT 1",
+                    String.class, applicationNo, orgId);
+            if (statuses.isEmpty()) {
+                return Result.fail(404, "护照申请不存在或无权操作");
+            }
+            return Result.fail(400, "当前状态 [" + statuses.get(0) + "] 不可提交");
         }
-        if (!"DRAFT".equals(p.getStatus())) {
-            return Result.fail(400, "当前状态 [" + p.getStatus() + "] 不可提交");
+        return Result.ok(Map.of("no", applicationNo, "status", "PENDING_GOV", "msg", "已提交省厅初审"));
+    }
+
+    /** 把前端展示标准映射到 passport_application.apply_type 字典码 */
+    private String applyTypeOf(String standard) {
+        String s = standard == null ? "" : standard.trim();
+        String lower = s.toLowerCase();
+        if (lower.contains("cbam")) {
+            return "CBAM";
         }
-        p.setStatus("PENDING_GOV");
-        passportMapper.updateById(p);
-        jdbc.update("UPDATE passport_application pa JOIN carbon_passport p ON p.application_id=pa.id "
-                        + "SET pa.status='PENDING_GOV', pa.submit_time=NOW(), pa.update_time=NOW() "
-                        + "WHERE p.passport_no=? AND pa.deleted=0",
-                passportNo);
-        return Result.ok(Map.of("no", passportNo, "status", "PENDING_GOV", "msg", "已提交省厅初审"));
+        if (lower.contains("battery") || s.contains("电池")) {
+            return "EU_BATTERY";
+        }
+        return "CARBON_FOOTPRINT";
     }
 }
