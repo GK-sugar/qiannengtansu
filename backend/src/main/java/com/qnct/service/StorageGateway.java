@@ -52,7 +52,8 @@ public class StorageGateway {
             try {
                 Files.createDirectories(root);
             } catch (IOException e) {
-                throw new BizException("本地存储目录创建失败：" + e.getMessage());
+                log.error("本地存储目录创建失败，path={}", root, e);
+                throw new BizException("本地存储目录创建失败，请稍后重试");
             }
         }
     }
@@ -110,7 +111,8 @@ public class StorageGateway {
             Files.write(target, content);
             return "/files/" + safeDir + "/" + fileName;
         } catch (IOException e) {
-            throw new BizException("文件保存失败：" + e.getMessage());
+            log.error("文件保存失败，dir={} fileName={}", safeDir, fileName, e);
+            throw new BizException("文件保存失败，请稍后重试");
         }
     }
 
@@ -151,7 +153,9 @@ public class StorageGateway {
             }
             return Files.readAllBytes(Paths.get(savedPath));
         } catch (IOException e) {
-            throw new com.qnct.common.BizException("文件读取失败：" + e.getMessage());
+            String kind = savedPath.startsWith("/files/") ? "local" : savedPath.startsWith("oss://") ? "oss" : "url";
+            log.error("文件读取失败，kind={}", kind, e);
+            throw new com.qnct.common.BizException("文件读取失败，请稍后重试");
         }
     }
 

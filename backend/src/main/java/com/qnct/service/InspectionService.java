@@ -298,7 +298,8 @@ public class InspectionService {
         try {
             t = taskMapper.selectById(id);
         } catch (Exception e) {
-            throw new BizException("核查任务不可用：" + e.getMessage());
+            log.error("查询核查任务失败，taskId={}", id, e);
+            throw new BizException(500, "核查任务暂时不可用，请稍后重试");
         }
         if (t == null) {
             throw new BizException("核查任务不存在：" + id);

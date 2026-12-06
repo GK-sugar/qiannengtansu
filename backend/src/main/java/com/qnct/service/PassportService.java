@@ -10,6 +10,8 @@ import com.qnct.mapper.SysOrgMapper;
 import com.qnct.security.SecurityUtils;
 import com.qnct.util.IdGen;
 import com.qnct.util.Sha256Util;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class PassportService {
+
+    private static final Logger log = LoggerFactory.getLogger(PassportService.class);
 
     private final CarbonPassportMapper passportMapper;
     private final SysOrgMapper orgMapper;
@@ -104,7 +108,8 @@ public class PassportService {
         try {
             block = hashChain.append("PASSPORT", p.getId(), no, snap, operatorId);
         } catch (RuntimeException e) {
-            throw new BizException(500, "护照哈希链存证失败，签发已回滚：" + e.getMessage());
+            log.error("护照哈希链存证失败，passportNo={} passportId={}", no, p.getId(), e);
+            throw new BizException(500, "护照哈希链存证失败，签发已回滚，请稍后重试");
         }
         if (block == null || block.getDataHash() == null) {
             throw new BizException(500, "护照哈希链存证失败，签发已回滚");

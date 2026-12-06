@@ -1,6 +1,8 @@
 package com.qnct.service;
 
 import com.qnct.common.BizException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -21,6 +23,8 @@ import java.util.Map;
  */
 @Service
 public class FileService {
+
+    private static final Logger log = LoggerFactory.getLogger(FileService.class);
 
     private final JdbcTemplate jdbc;
     private final StorageGateway storage;
@@ -110,7 +114,8 @@ public class FileService {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance(algo).digest(content));
         } catch (Exception e) {
-            throw new BizException("文件摘要计算失败：" + e.getMessage());
+            log.error("文件摘要计算失败，algo={}", algo, e);
+            throw new BizException(500, "文件摘要计算失败，请稍后重试");
         }
     }
 }

@@ -6,6 +6,8 @@ import com.qnct.security.DataScopeContext;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
 import com.qnct.service.HashChainService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,6 +27,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/gov/seal")
 public class SealController {
+
+    private static final Logger log = LoggerFactory.getLogger(SealController.class);
 
     private final JdbcTemplate jdbc;
     private final FileService files;
@@ -106,7 +110,8 @@ public class SealController {
         try {
             bytes = file.getBytes();
         } catch (Exception e) {
-            throw new BizException("读取上传流失败：" + e.getMessage());
+            log.warn("读取盖章件上传流失败，fileName={}", file.getOriginalFilename(), e);
+            throw new BizException("读取上传文件失败，请重新上传");
         }
         var stored = files.store("SEAL_RETURN", id, name, "pdf", bytes,
                 SecurityUtils.orgId(), SecurityUtils.userId());

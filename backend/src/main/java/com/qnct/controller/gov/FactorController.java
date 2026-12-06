@@ -73,7 +73,8 @@ public class FactorController {
             }
             mapper.insert(factor);
         } catch (Exception e) {
-            throw new BizException("因子保存失败：" + e.getMessage());
+            log.error("因子保存失败，factorCode={}", factor.getFactorCode(), e);
+            throw new BizException(500, "因子保存失败，请稍后重试");
         }
         return Result.ok(Map.of("saved", true, "version", factor.getVersion(),
                 "status", factor.getStatus(), "note", "新版本已写入，待审核生效"));
@@ -147,7 +148,8 @@ public class FactorController {
         try {
             f = mapper.selectById(id);
         } catch (Exception e) {
-            throw new BizException("因子库不可用：" + e.getMessage());
+            log.error("查询因子失败，id={}", id, e);
+            throw new BizException(500, "因子库暂时不可用，请稍后重试");
         }
         if (f == null) {
             throw new BizException("因子不存在：" + id);

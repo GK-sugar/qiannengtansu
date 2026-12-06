@@ -13,6 +13,8 @@ import com.qnct.service.LlmGateway;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +36,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/enterprise/rectify")
 public class RectifyController {
+
+    private static final Logger log = LoggerFactory.getLogger(RectifyController.class);
 
     private final LlmGateway llm;
     private final HashChainService hashChain;
@@ -99,7 +103,8 @@ public class RectifyController {
             out.put("rule", "各分项小计 + 10% 预备费（不可预见支出）");
             return Result.ok(out);
         } catch (Exception e) {
-            return Result.fail(400, "预算行解析失败：" + e.getMessage());
+            log.warn("整改预算行解析失败", e);
+            return Result.fail(400, "预算行数据格式不正确");
         }
     }
 

@@ -91,7 +91,8 @@ public class NationalFinalIssueController {
             try {
                 finalIssueMapper.updateById(rec);
             } catch (Exception e) {
-                throw new BizException(500, "驳回结果保存失败：" + e.getMessage());
+                log.error("终审驳回保存失败，applicationNo={}", no, e);
+                throw new BizException(500, "驳回结果保存失败，请稍后重试");
             }
             jdbc.update("UPDATE passport_application SET status='REJECTED', update_time=NOW() "
                     + "WHERE application_no=? AND deleted=0 AND status<>'ISSUED'", no);
@@ -132,7 +133,8 @@ public class NationalFinalIssueController {
                             + "WHERE application_no=? AND deleted=0",
                     rec.getIssueTime(), no);
         } catch (Exception e) {
-            throw new BizException(500, "发证记录保存失败：" + e.getMessage());
+            log.error("发证记录保存失败，applicationNo={}", no, e);
+            throw new BizException(500, "发证记录保存失败，请稍后重试");
         }
 
         result.put("approval", true);

@@ -6,6 +6,8 @@ import com.qnct.config.RateLimit;
 import com.qnct.security.LoginUser;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.FileService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +24,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/files")
 public class FileController {
+
+    private static final Logger log = LoggerFactory.getLogger(FileController.class);
 
     private final FileService files;
 
@@ -47,7 +51,8 @@ public class FileController {
         try {
             bytes = file.getBytes();
         } catch (Exception e) {
-            throw new BizException("读取上传流失败：" + e.getMessage());
+            log.warn("读取上传文件流失败，fileName={} size={}", name, file.getSize(), e);
+            throw new BizException("读取上传文件失败，请重新上传");
         }
         var stored = files.store(bizType.toUpperCase(), bizId, name, ext(name), bytes,
                 lu == null ? null : lu.getOrgId(), lu == null ? null : lu.getId());

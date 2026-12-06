@@ -7,6 +7,8 @@ import com.qnct.config.RateLimit;
 import com.qnct.security.SecurityUtils;
 import com.qnct.service.LlmGateway;
 import com.qnct.util.CarbonUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +21,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/agency/review")
 public class AgencyReviewController {
+
+    private static final Logger log = LoggerFactory.getLogger(AgencyReviewController.class);
 
     private final LlmGateway llm;
     private final JdbcTemplate jdbc;
@@ -175,7 +179,8 @@ public class AgencyReviewController {
         try {
             return objectMapper.readValue(json, Object.class);
         } catch (Exception e) {
-            throw new BizException(500, "复核清单数据无法解析：" + e.getMessage());
+            log.error("复核清单 JSON 解析失败，jsonLength={}", json.length(), e);
+            throw new BizException(500, "复核清单数据格式不正确，请联系管理员");
         }
     }
 }
