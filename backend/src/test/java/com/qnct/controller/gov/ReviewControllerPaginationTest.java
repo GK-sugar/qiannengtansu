@@ -1,0 +1,65 @@
+package com.qnct.controller.gov;
+
+import com.qnct.common.Result;
+import com.qnct.security.DataScopeContext;
+import com.qnct.service.LlmGateway;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ReviewControllerPaginationTest {
+
+    @Mock
+    private JdbcTemplate jdbc;
+    @Mock
+    private LlmGateway llm;
+
+    private ReviewController controller;
+
+    @BeforeEach
+    void setUp() {
+        DataScopeContext.set(DataScopeContext.Scope.ALL, 1L, 1L, "admin", null);
+        controller = new ReviewController(llm, jdbc);
+    }
+
+    @AfterEach
+    void tearDown() {
+        DataScopeContext.clear();
+    }
+
+    @Test
+    void tasksApplyServerSideFiltersAndReturnTotal() {
+        when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(15L);
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(Map.of("no", "T-001")));
+
+        Result<List<Map<String, Object>>> result =
+                controller.tasks(2, 10, "贵阳市", "flagged", "煤矿");
+
+        assertEquals(0, result.getCode());
+        assertEquals(15L, result.getTotal());
+        assertEquals(1, result.getData().size());
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), eq("贵阳市"), eq("%煤矿%"), eq("%煤矿%"), eq(10), eq(10));
+        assertTrue(sql.getValue().contains("o.city = ?"));
+        assertTrue(sql.getValue().contains("t.anomaly_count > 0"));
+        assertTrue(sql.getValue().contains("LIMIT ? OFFSET ?"));
+    }
+}

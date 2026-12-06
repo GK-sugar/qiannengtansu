@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -30,8 +31,12 @@ public class ReviewController {
 
     @GetMapping("/tasks")
     public Result<List<Map<String, Object>>> tasks(@RequestParam(required = false) Integer page,
-                                                   @RequestParam(required = false) Integer size) {
-        String city = DataScopeContext.regionCity();
+                                                   @RequestParam(required = false) Integer size,
+                                                   @RequestParam(required = false) String city,
+                                                   @RequestParam(required = false) String filter,
+                                                   @RequestParam(required = false) String kw) {
+        String scopeCity = DataScopeContext.regionCity();
+        String effectiveCity = scopeCity != null ? scopeCity : (city == null || city.isBlank() ? null : city.trim());
         String select = """
                 SELECT t.task_no AS no, o.name AS org, o.city,
                        CASE t.data_type
@@ -47,22 +52,39 @@ public class ReviewController {
                         ORDER BY a.create_time DESC LIMIT 1) AS flag,
                        t.create_time AS createTime
                 """;
-        String from = """
-                FROM gov_review_task t
-                LEFT JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0
-                """ + (city == null ? "" : " WHERE o.city = ?");
-        Object[] scopeArgs = city == null ? new Object[]{} : new Object[]{city};
+        StringBuilder where = new StringBuilder("""
+                 FROM gov_review_task t
+                 LEFT JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0
+                 WHERE 1=1""");
+        List<Object> args = new ArrayList<>();
+        if (effectiveCity != null) {
+            where.append(" AND o.city = ?");
+            args.add(effectiveCity);
+        }
+        if ("flagged".equals(filter)) {
+            where.append(" AND t.anomaly_count > 0");
+        } else if ("passed".equals(filter)) {
+            where.append(" AND t.status = 'PASSED'");
+        }
+        String keyword = kw == null ? "" : kw.trim();
+        if (!keyword.isEmpty()) {
+            where.append(" AND (o.name LIKE ? OR t.task_no LIKE ?)");
+            String like = "%" + keyword + "%";
+            args.add(like);
+            args.add(like);
+        }
+        String order = " ORDER BY t.create_time DESC, t.id DESC";
         if (!PageQuery.requested(page, size)) {
-            String sql = select + from + " ORDER BY t.create_time DESC, t.id DESC LIMIT 100";
-            return Result.ok(jdbc.queryForList(sql, scopeArgs));
+            String sql = select + where + order + " LIMIT 100";
+            return Result.ok(jdbc.queryForList(sql, args.toArray()));
         }
         PageQuery pq = PageQuery.of(page, size);
-        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, scopeArgs);
-        Object[] dataArgs = city == null
-                ? new Object[]{pq.size(), pq.offset()}
-                : new Object[]{city, pq.size(), pq.offset()};
-        String sql = select + from + " ORDER BY t.create_time DESC, t.id DESC LIMIT ? OFFSET ?";
-        return Result.okPage(jdbc.queryForList(sql, dataArgs), total == null ? 0 : total);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + where, Long.class, args.toArray());
+        List<Object> dataArgs = new ArrayList<>(args);
+        dataArgs.add(pq.size());
+        dataArgs.add(pq.offset());
+        String sql = select + where + order + " LIMIT ? OFFSET ?";
+        return Result.okPage(jdbc.queryForList(sql, dataArgs.toArray()), total == null ? 0 : total);
     }
 
     /** LLM 生成预警原因（无 Key 降级知识库） */

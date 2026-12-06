@@ -9,11 +9,11 @@
 
     <div class="page-card">
       <div class="page-card-title">
-        <h3>{{ t('待初审清单', 'Pending Review List') }}（{{ filtered.length }} {{ t('家', '') }}）</h3>
+        <h3>{{ t('待初审清单', 'Pending Review List') }}（{{ total }} {{ t('家', '') }}）</h3>
         <div class="toolbar">
           <el-select v-if="cityOptions.length" v-model="cityFilter" size="small" :placeholder="t('全部市州', 'All Cities')" style="width: 150px" @change="onCityChange">
             <el-option :label="t('全部市州', 'All Cities')" value="" />
-            <el-option v-for="c in cityOptions" :key="c.name" :label="`${c.short}（${c.count}）`" :value="c.name" />
+            <el-option v-for="c in cityOptions" :key="c.name" :label="c.short" :value="c.name" />
           </el-select>
           <el-button v-if="cityFilter" link type="primary" size="small" @click="clearCity">{{ t('清除市州筛选', 'Clear city filter') }}</el-button>
           <el-radio-group v-model="filter" size="small">
@@ -26,7 +26,7 @@
         </div>
       </div>
 
-      <el-table :data="filtered" size="small" highlight-current-row v-loading="loading">
+      <el-table :data="list" size="small" highlight-current-row v-loading="loading">
         <el-table-column prop="no" :label="t('任务编号', 'Task No.')" width="145" />
         <el-table-column prop="org" :label="t('企业', 'Enterprise')" min-width="190" />
         <el-table-column :label="t('所属市州', 'City')" width="120">
@@ -51,6 +51,9 @@
         </el-table-column>
         <template #empty><EmptyState :title="t('暂无初审任务', 'No review tasks')" :desc="t('后端接口未返回待初审核算任务', 'Backend did not return pending tasks')" /></template>
       </el-table>
+      <el-pagination v-if="total > pageSize" class="pagination" layout="total, prev, pager, next"
+                     :total="total" :current-page="page" :page-size="pageSize"
+                     @current-change="onPageChange" />
     </div>
 
     <el-dialog v-model="detailVisible" :title="t('智能初审详情', 'Review Detail')" width="min(720px, 94vw)" align-center append-to-body class="review-detail-dialog">
@@ -85,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
@@ -115,6 +118,9 @@ const reasonError = ref('')
 const reason = ref('')
 const current = ref<ReviewRow | null>(null)
 const list = ref<ReviewRow[]>([])
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
 const filter = ref<'all' | 'flagged' | 'passed'>(
   route.query.status === 'warn' || route.query.status === 'flagged'
     ? 'flagged'
@@ -136,48 +142,56 @@ const GEO_CITIES = [
   { name: '黔南布依族苗族自治州', short: '黔南', aliases: ['黔南', '黔南州'] }
 ]
 
-function canonicalCity(name: string) {
-  return GEO_CITIES.find((city) => city.name === name || city.aliases.includes(name))?.name ?? name
-}
 function cityShort(name: string) {
   return GEO_CITIES.find((city) => city.name === name || city.aliases.includes(name))?.short ?? name
 }
 function formatScore(score: number | null) {
   return score === null || score === undefined || !Number.isFinite(Number(score)) ? '—' : Number(score).toFixed(1)
 }
-function statusHit(row: ReviewRow) {
-  return filter.value === 'all'
-    || (filter.value === 'flagged' && !!row.flag)
-    || (filter.value === 'passed' && row.status === 'PASSED')
-}
-const filtered = computed(() => list.value.filter((row) =>
-  statusHit(row)
-  && (!cityFilter.value || canonicalCity(row.city ?? '') === canonicalCity(cityFilter.value))
-  && (!kw.value.trim() || `${row.org} ${row.no}`.toLowerCase().includes(kw.value.trim().toLowerCase()))
-))
-const cityOptions = computed(() => {
-  const keyword = kw.value.trim().toLowerCase()
-  return GEO_CITIES.map((city) => ({
-    ...city,
-    count: list.value.filter((row) => canonicalCity(row.city ?? '') === city.name
-      && statusHit(row)
-      && (!keyword || `${row.org} ${row.no}`.toLowerCase().includes(keyword))).length
-  })).filter((city) => city.count > 0)
-})
+const cityOptions = GEO_CITIES
 
 async function loadTasks() {
   loading.value = true
   loadError.value = ''
   try {
-    const res = await request.get('/v1/gov/review/tasks')
-    list.value = Array.isArray(res?.data) ? res.data.map((row: ReviewRow) => ({ ...row, flag: row.flag ?? '' })) : []
+    const res: any = await request.get('/v1/gov/review/tasks', {
+      params: {
+        page: page.value,
+        size: pageSize.value,
+        city: cityFilter.value || undefined,
+        filter: filter.value === 'all' ? undefined : filter.value,
+        kw: kw.value.trim() || undefined
+      }
+    })
+    const rows = Array.isArray(res?.data) ? res.data : []
+    list.value = rows.map((row: ReviewRow) => ({ ...row, flag: row.flag ?? '' }))
+    total.value = Number(res?.total ?? rows.length)
   } catch (error) {
     list.value = []
+    total.value = 0
     loadError.value = error instanceof Error ? error.message : t('初审任务加载失败', 'Failed to load tasks')
   } finally {
     loading.value = false
   }
 }
+
+function onPageChange(next: number) {
+  page.value = next
+  void loadTasks()
+}
+
+let kwTimer: number | undefined
+watch([filter, cityFilter], () => {
+  page.value = 1
+  void loadTasks()
+})
+watch(kw, () => {
+  if (kwTimer) window.clearTimeout(kwTimer)
+  kwTimer = window.setTimeout(() => {
+    page.value = 1
+    void loadTasks()
+  }, 300)
+})
 
 function onCityChange(value: string) {
   cityFilter.value = value
@@ -222,6 +236,7 @@ async function pass(row: ReviewRow) {
     await request.post(`/v1/gov/review/${encodeURIComponent(row.no)}/pass`, { comment: t('初审通过', 'Preliminary pass') })
     ElMessage.success(row.org + t(' 初审通过结论已提交', ' pass submitted'))
     detailVisible.value = false
+    if (list.value.length <= 1 && page.value > 1) page.value--
     await loadTasks()
   } catch (error) {
     actionError.value = error instanceof Error ? error.message : t('初审提交失败', 'Failed to submit')
@@ -248,4 +263,5 @@ onMounted(loadTasks)
 :deep(.el-button.is-link.el-button--primary) { color: #00659a; }
 :deep(.el-button.is-link.el-button--warning) { color: #9a5b00; }
 :deep(.el-button.is-link.el-button--success) { color: #00795c; }
+.pagination { margin-top: 14px; justify-content: flex-end; }
 </style>

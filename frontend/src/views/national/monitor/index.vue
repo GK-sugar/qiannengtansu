@@ -84,6 +84,9 @@
           </template>
         </el-table-column>
       </el-table>
+      <el-pagination v-if="scansTotal > scansSize" class="pagination" layout="total, prev, pager, next"
+                     :total="scansTotal" :current-page="scansPage" :page-size="scansSize"
+                     @current-change="onScansPage" />
       <div class="table-note">{{ t('异常扫码由国家级直接处置：待处理 → 核查中 → 已处置/已驳回，系统记录处置人、时间与意见；非异常记录不进入处置流程。', 'Discrepancies are disposed directly by the national authority: Pending → Processing → Resolved/Rejected, with handler, time and note recorded. Non-discrepancy records are excluded.') }}</div>
     </div>
 
@@ -145,6 +148,10 @@ const summaryLoaded = ref(false)
 const summaryLoading = ref(false)
 const summaryError = ref(false)
 const scans = ref<Scan[]>([])
+const allScans = ref<Scan[]>([])
+const scansPage = ref(1)
+const scansSize = ref(10)
+const scansTotal = ref(0)
 const scansLoading = ref(false)
 const scansError = ref(false)
 
@@ -197,7 +204,7 @@ const healthValue = computed(() => {
 
 const trendData = computed(() => {
   const grouped = new Map<string, { total: number; discrepancy: number }>()
-  for (const row of scans.value) {
+  for (const row of allScans.value) {
     const day = String(row.scanTime || '').slice(0, 10)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
     const item = grouped.get(day) || { total: 0, discrepancy: 0 }
@@ -215,7 +222,7 @@ const trendData = computed(() => {
 
 const countryData = computed(() => {
   const grouped = new Map<string, number>()
-  for (const row of scans.value) {
+  for (const row of allScans.value) {
     const country = row.country || t('未知', 'Unknown')
     grouped.set(country, (grouped.get(country) || 0) + 1)
   }
@@ -279,27 +286,46 @@ async function loadSummary() {
   }
 }
 
-async function loadScans() {
-  scansLoading.value = true
-  scansError.value = false
+async function loadChartScans() {
   try {
     const data = unwrapData<Scan[]>(await request.get('/v1/national/monitor/scans'))
     if (!Array.isArray(data)) throw new Error(t('扫描明细响应格式不正确', 'Scan details response format is incorrect'))
-    scans.value = data
+    allScans.value = data
+  } catch {
+    allScans.value = []
+  } finally {
     renderTrend()
     renderCountries()
+  }
+}
+
+async function loadScanPage() {
+  scansLoading.value = true
+  scansError.value = false
+  try {
+    const res: any = await request.get('/v1/national/monitor/scans', {
+      params: { page: scansPage.value, size: scansSize.value }
+    })
+    const data = res?.data
+    if (!Array.isArray(data)) throw new Error(t('扫描明细响应格式不正确', 'Scan details response format is incorrect'))
+    scans.value = data
+    scansTotal.value = Number(res?.total ?? data.length)
   } catch {
     scans.value = []
+    scansTotal.value = 0
     scansError.value = true
-    renderTrend()
-    renderCountries()
   } finally {
     scansLoading.value = false
   }
 }
 
+function onScansPage(next: number) {
+  scansPage.value = next
+  void loadScanPage()
+}
+
 async function refresh() {
-  await Promise.all([loadSummary(), loadScans()])
+  await Promise.all([loadSummary(), loadChartScans(), loadScanPage()])
 }
 
 const resize = () => { trendChart?.resize(); countryChart?.resize() }
@@ -334,6 +360,7 @@ onBeforeUnmount(() => {
 .handler-cell { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
 .note-link { cursor: help; text-decoration: underline dotted; }
 .table-note { margin-top: 10px; font-size: 11.5px; color: var(--qn-text-3); }
+.pagination { margin-top: 14px; justify-content: flex-end; }
 .error-alert { margin-bottom: 14px; }
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: 1fr 1fr; } .grid-2 { grid-template-columns: 1fr; } }
 </style>
