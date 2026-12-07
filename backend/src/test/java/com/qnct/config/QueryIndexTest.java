@@ -14,7 +14,7 @@ class QueryIndexTest {
     @Test
     void auditOperateTimeHasDedicatedIndex() throws Exception {
         String migration = Files.readString(
-                Path.of("src/main/resources/db/migration/V49__audit_time_index.sql"));
+                Path.of("src/main/resources/db/migration/V50__audit_time_index.sql"));
         assertTrue(migration.contains("idx_audit_operate_time"));
         assertTrue(migration.contains("sys_audit_log"));
     }
