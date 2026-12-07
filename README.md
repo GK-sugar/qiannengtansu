@@ -33,7 +33,7 @@
 | 前端 `.vue` 文件 | src 下共 57 个 | views 页面 51 个（企业 19 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 登录/验真/注册等公共 7）+ 公共组件 4（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout + App.vue |
 | 后端控制器 | 50 个 | `backend/.../controller` 下 `*Controller.java` |
 | REST 接口 | 178 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
-| 数据库表 | 69 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6 + V19 1，V17 删除 4 张被取代的表 |
+| 数据库表 | 65 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6 + V19 1，V17 删除 4 张被取代的表 |
 | 排放因子 | 38 条生效 | 能源燃烧 20 / 材料隐含 4 / 工业过程 10 / 运输 4（`emission_factor`，版本化扩展；V18 新增 14 种燃料/煤气 + 5 种 F-gas） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
 | 测试 | 后端 81 个测试类（350 用例） + 前端 Vitest 10 文件 27 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、AI 助手角色页面隔离与导航匹配、开放 API 机构隔离失败关闭、数据包接收状态白名单、AI 降级公式编号、JWT 登出吊销、动态 RBAC 接口拦截；前端 statusDict / formulas / domI18n 单元测试 |
@@ -164,7 +164,7 @@
 │     ├─ java/com/qnct/
 │     │  ├─ controller/             50 个控制器、178 个接口（五端 + 公开 + 注册 + 开放 API + 全站 AI 助手）
 │     │  ├─ service/                业务服务（核算引擎 / 哈希链 / AI 网关 / 视觉网关 / 降级）
-│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（69 张业务表）
+│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（65 张业务表）
 │     │  ├─ config/                 SecurityConfig（JWT + URL 角色隔离 + SSE ASYNC 放行）
 │     │  ├─ security/               JwtAuthFilter / LoginUser
 │     │  └─ common/ task/ util/     统一响应体 / 定时采集 / 工具
@@ -239,7 +239,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 ```
 
-> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V44 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 69 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V45 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 65 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
 > `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
 >
@@ -345,7 +345,7 @@ Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行
 | V38 | `V38__key_foreign_keys.sql` | 为护照/报告/活动/物流/CBAM 关键链路补外键 |
 
 > **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V38 连续迁移允许缺 V21。
-> **预留未接线表（保留）**：`ent_facility`（设施档案）、`sc_supplier_contract`（供应链合同）。这些表暂无代码读写，作为后续功能底座保留；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
+> **空壳表清理（V45）**：`ent_facility`、`sc_supplier_contract`、`ent_rectify_budget`、`sys_server_metric` 仅有种子数据、无代码读写，已删除；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
 
 启动后端时，Flyway 自动检测版本并依次执行（幂等，已执行过的不重复）。
 
@@ -498,7 +498,7 @@ docker compose --env-file .env up -d --build
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `${HTTPS_PORT:-443}:8443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
-- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V44，Docker 与单独 jar 的初始化路径完全一致。
+- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V45，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 生产上线验证清单

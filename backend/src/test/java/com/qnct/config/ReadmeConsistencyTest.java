@@ -21,6 +21,6 @@ class ReadmeConsistencyTest {
         assertFalse(readme.contains("70 张业务表"));
         assertFalse(readme.contains("V1→V31"));
         assertFalse(readme.contains("49 个控制器、172 个接口"));
-        assertTrue(readme.contains("V1→V44"));
+        assertTrue(readme.contains("V1→V45"));
     }
 }
