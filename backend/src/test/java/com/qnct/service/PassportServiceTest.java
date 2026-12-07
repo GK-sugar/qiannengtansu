@@ -180,6 +180,17 @@ class PassportServiceTest {
     }
 
     @Test
+    void issueRejectsSecondValidPassportForSameApplication() {
+        when(passportMapper.selectCount(any())).thenReturn(1L);
+
+        BizException e = assertThrows(BizException.class, () -> service.issue(1001L, 5641L, "精煤", "ISO 14067",
+                new BigDecimal("3842.75"), new BigDecimal("0.1842"), "周司长", 7L));
+
+        assertEquals(409, e.getCode());
+        verify(passportMapper, never()).insert(any(CarbonPassport.class));
+    }
+
+    @Test
     void issuedPassportCanBeVerifiedByReturnedToken() throws Exception {
         when(passportMapper.insert(any(CarbonPassport.class))).thenAnswer(invocation -> {
             CarbonPassport p = invocation.getArgument(0);

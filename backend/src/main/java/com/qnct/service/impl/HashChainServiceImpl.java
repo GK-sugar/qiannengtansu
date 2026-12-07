@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qnct.alert.AlertLevel;
 import com.qnct.alert.AlertService;
+import com.qnct.common.BizException;
 import com.qnct.common.Constants;
 import com.qnct.entity.SysHashChain;
 import com.qnct.mapper.SysHashChainMapper;
@@ -15,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -162,6 +164,15 @@ public class HashChainServiceImpl implements HashChainService {
                 }
                 // 短暂退避
                 try { Thread.sleep(10 + attempt * 15L); } catch (InterruptedException ignore) { Thread.currentThread().interrupt(); }
+            } catch (PessimisticLockingFailureException ple) {
+                // 行锁等待超时 / 死锁：序列行锁在高并发下可能出现短时争用
+                log.warn("[HashChain] append 锁等待失败，第 {}/{} 次重试 bizType={} bizNo={}：{}",
+                        attempt, MAX_RETRY, bizType, bizNo, ple.getMessage());
+                resyncSequence();
+                if (attempt == MAX_RETRY) {
+                    throw new BizException(409, "哈希链写入繁忙，请稍后重试");
+                }
+                try { Thread.sleep(20L * attempt); } catch (InterruptedException ignore) { Thread.currentThread().interrupt(); }
             }
         }
         throw new IllegalStateException("哈希链写入失败");
@@ -194,8 +205,10 @@ public class HashChainServiceImpl implements HashChainService {
 
         String json = toJson(payload);
         String ph = payloadHash(json);
+        // 关键：REPEATABLE READ 下普通 SELECT 复用事务开始时的快照，并发时会读到旧链尾导致分叉；
+        // 这里用锁定读，始终拿最新已提交的链尾。
         SysHashChain prev = mapper.selectOne(new LambdaQueryWrapper<SysHashChain>()
-                .orderByDesc(SysHashChain::getBlockSeq).last("limit 1"));
+                .orderByDesc(SysHashChain::getBlockSeq).last("limit 1 FOR UPDATE"));
         if (prev != null && prev.getBlockSeq() >= seq) {
             // 序列落后于链（外部写入/历史数据），校正后重试
             throw new DuplicateKeyException("sequence behind chain: seq=" + seq + ", max=" + prev.getBlockSeq());

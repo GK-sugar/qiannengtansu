@@ -73,6 +73,15 @@ public class NationalFinalIssueController {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("applicationNo", no);
 
+        // 锁住终审行：并发终审同一申请时，后到事务在锁释放后会读到 APPROVED 并返回 409，
+        // 不会两个事务同时走到签发/上链（否则哈希链并发写入会争锁）。
+        List<Long> locked = jdbc.queryForList(
+                "SELECT id FROM nat_final_issue WHERE application_no=? AND deleted=0 FOR UPDATE",
+                Long.class, no);
+        if (locked.isEmpty()) {
+            return Result.fail(404, "该申请不在国家级终审队列");
+        }
+
         NatFinalIssue rec = finalIssueMapper.selectOne(new QueryWrapper<NatFinalIssue>()
                 .eq("application_no", no).last("limit 1"));
         if (rec == null) {

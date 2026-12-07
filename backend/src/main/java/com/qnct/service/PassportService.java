@@ -68,6 +68,13 @@ public class PassportService {
         if (applicationId == null) {
             throw new BizException(400, "护照签发缺少关联申请单");
         }
+        // 同一申请最多一张有效护照：签发前查重，并发由终审行锁串行化兜底
+        Long active = passportMapper.selectCount(new LambdaQueryWrapper<CarbonPassport>()
+                .eq(CarbonPassport::getApplicationId, applicationId)
+                .eq(CarbonPassport::getStatus, "VALID"));
+        if (active != null && active > 0) {
+            throw new BizException(409, "该申请已签发有效护照，不能重复签发");
+        }
         String no = IdGen.passportNo();
         String tokenSalt = "QNCT-PASSPORT-SALT-2026";
         String token = Sha256Util.hex(no + ThreadLocalRandom.current().nextLong() + tokenSalt).substring(0, 48);
