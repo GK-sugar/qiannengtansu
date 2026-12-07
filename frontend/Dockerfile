@@ -2,7 +2,7 @@
 # 黔能碳溯 · 前端镜像（多阶段：Node 构建 → Nginx 静态托管）
 # 注意：nginx.conf 由 deploy/nginx.conf 挂载覆盖（含 SSE 反代配置）
 # ============================================================
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /workspace
 COPY package.json package-lock.json ./
 RUN npm ci --registry=https://registry.npmmirror.com || npm install --registry=https://registry.npmmirror.com
