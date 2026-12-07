@@ -14,6 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DeploySecurityConfigTest {
 
     @Test
+    void composeHeaderDoesNotAdvertiseUnpublishedBackendPort() throws Exception {
+        String compose = Files.readString(Path.of("../deploy/docker-compose.yml"));
+
+        assertFalse(compose.contains("localhost:8082"));
+        assertTrue(compose.contains("/actuator/health"));
+        assertTrue(compose.contains("expose:"));
+    }
+
+    @Test
     void prometheusIsNotOpenToPublicAndSpringAllowsInternalScrape() throws Exception {
         String security = Files.readString(Path.of("src/main/java/com/qnct/config/SecurityConfig.java"));
         assertTrue(security.contains(".requestMatchers(\"/actuator/prometheus\").permitAll()"));

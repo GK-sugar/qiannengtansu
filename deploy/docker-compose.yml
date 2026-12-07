@@ -2,7 +2,8 @@
 # 黔能碳溯 · 一键部署编排（backend + frontend/nginx + mysql + redis）
 # 启动：  docker compose --env-file .env up -d --build
 # 访问：  http://localhost:${HTTP_PORT:-80}/   （前端，默认 80）
-#         后端仅容器内 expose 8082，经 nginx /api 反向代理
+#         健康检查：http://localhost:${HTTP_PORT:-80}/actuator/health （经 nginx 反代）
+#         后端仅容器内 expose 8082，不映射宿主机
 # 安全：  Redis 需密码；MySQL 用专用账号而非 root；敏感配置全部来自 .env
 # ============================================================
 name: qnct
