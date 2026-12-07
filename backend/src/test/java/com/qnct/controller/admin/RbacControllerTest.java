@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.SysRole;
 import com.qnct.entity.SysUser;
@@ -82,6 +83,20 @@ class RbacControllerTest {
         String json = new ObjectMapper().writeValueAsString(view);
         assertFalse(json.contains("password"));
         assertFalse(json.contains("deleted"));
+    }
+
+    @Test
+    void userListRejectsPageSizeAbove100() {
+        BizException error = assertThrows(BizException.class, () -> controller.users(1, 1000, null));
+        assertEquals(400, error.getCode());
+        verify(userMapper, never()).selectPage(any(), any());
+    }
+
+    @Test
+    void userListRejectsNonPositivePageSize() {
+        BizException error = assertThrows(BizException.class, () -> controller.users(1, 0, null));
+        assertEquals(400, error.getCode());
+        verify(userMapper, never()).selectPage(any(), any());
     }
 
     @Test

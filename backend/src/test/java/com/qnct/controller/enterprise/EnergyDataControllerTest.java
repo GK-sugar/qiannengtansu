@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.EntActivityData;
 import com.qnct.mapper.EntActivityDataMapper;
@@ -146,6 +147,22 @@ class EnergyDataControllerTest {
 
         assertEquals(400, result.getCode());
         verify(mapper, never()).insert(any(EntActivityData.class));
+    }
+
+    @Test
+    void listRejectsPageSizeAbove100() {
+        BizException error = org.junit.jupiter.api.Assertions.assertThrows(BizException.class,
+                () -> controller.list(1, 1000, null));
+        assertEquals(400, error.getCode());
+        verify(mapper, never()).selectPage(any(), any());
+    }
+
+    @Test
+    void listRejectsNonPositivePageSize() {
+        BizException error = org.junit.jupiter.api.Assertions.assertThrows(BizException.class,
+                () -> controller.list(1, 0, null));
+        assertEquals(400, error.getCode());
+        verify(mapper, never()).selectPage(any(), any());
     }
 
     private void stubEffectiveFactor() {
