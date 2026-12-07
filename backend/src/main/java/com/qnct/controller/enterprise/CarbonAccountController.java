@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
 import org.slf4j.Logger;
@@ -66,9 +67,9 @@ public class CarbonAccountController {
     @PostMapping("/save")
     public Result<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
         Long orgId = SecurityUtils.orgId();
-        int year = toBig(body.get("year")).intValue() == 0 ? LocalDate.now().getYear() : toBig(body.get("year")).intValue();
-        BigDecimal quota = toBig(body.get("quota"));
-        BigDecimal ccerInput = toBig(body.get("ccerOffset"));
+        int year = resolveYear(body.get("year"));
+        BigDecimal quota = requiredNonNegative(body.get("quota"), "年度配额 quota");
+        BigDecimal ccerInput = requiredNonNegative(body.get("ccerOffset"), "CCER 抵消量 ccerOffset");
         BigDecimal actual = actualEmission(orgId, year);
         // 全国碳市场 CCER 抵消上限为实际排放的 5%
         BigDecimal ccerCap = actual.multiply(new BigDecimal("0.05")).setScale(4, RoundingMode.HALF_UP);
@@ -224,5 +225,36 @@ public class CarbonAccountController {
         } catch (Exception e) {
             return BigDecimal.ZERO;
         }
+    }
+
+    private int resolveYear(Object raw) {
+        if (raw == null || raw.toString().isBlank()) {
+            return LocalDate.now().getYear();
+        }
+        try {
+            int year = new BigDecimal(raw.toString().trim()).intValue();
+            if (year < 2000 || year > 2100) {
+                throw new BizException(400, "年度 year 必须在 2000 到 2100 之间");
+            }
+            return year;
+        } catch (NumberFormatException e) {
+            throw new BizException(400, "年度 year 必须是整数");
+        }
+    }
+
+    private BigDecimal requiredNonNegative(Object raw, String label) {
+        if (raw == null || raw.toString().isBlank()) {
+            throw new BizException(400, label + " 必填");
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(raw.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(400, label + " 必须是数字");
+        }
+        if (value.signum() < 0) {
+            throw new BizException(400, label + " 不能为负数");
+        }
+        return value;
     }
 }

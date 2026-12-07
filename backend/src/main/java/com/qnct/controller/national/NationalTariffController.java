@@ -50,6 +50,9 @@ public class NationalTariffController {
         rule.setProductScope(body.getOrDefault("productScope", ""));
         rule.setTariffRate(requiredDecimal(body.get("tariffRate"), "税率"));
         rule.setFreeAllowance(requiredDecimal(body.get("freeAllowance"), "免费配额"));
+        if (rule.getTariffRate().compareTo(BigDecimal.ZERO) < 0) {
+            throw new BizException(400, "税率不能为负数");
+        }
         if (rule.getFreeAllowance().compareTo(BigDecimal.ZERO) < 0
                 || rule.getFreeAllowance().compareTo(new BigDecimal("100")) > 0) {
             throw new BizException(400, "免费配额必须在 0 到 100 之间");

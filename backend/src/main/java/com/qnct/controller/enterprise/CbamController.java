@@ -59,7 +59,9 @@ public class CbamController {
         try {
             jdbc.update("INSERT INTO ent_cbam_installation (org_id,installation_code,name,cn_code,country_region,latitude,longitude,capacity,process_route,parent_company,verifier,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     orgId, code, str(body.get("name"), "未命名设施"), str(body.get("cnCode")), str(body.get("countryRegion"), "中国"),
-                    num(body.get("latitude")), num(body.get("longitude")), num(body.get("capacity")),
+                    optionalRange(body.get("latitude"), "纬度 latitude", new BigDecimal("-90"), new BigDecimal("90")),
+                    optionalRange(body.get("longitude"), "经度 longitude", new BigDecimal("-180"), new BigDecimal("180")),
+                    optionalNonNegative(body.get("capacity"), "年产能 capacity"),
                     str(body.get("processRoute")), str(body.get("parentCompany")), str(body.get("verifier")), "REGISTERED");
         } catch (DuplicateKeyException e) {
             throw new BizException(409, "安装设施编号 " + code + " 已存在，请更换后重试");
@@ -97,10 +99,10 @@ public class CbamController {
     @PostMapping("/declarations")
     public Result<Map<String, Object>> declare(@RequestBody Map<String, Object> body) {
         Long orgId = SecurityUtils.orgId();
-        int year = num(body.get("periodYear")).intValue() == 0 ? 2026 : num(body.get("periodYear")).intValue();
-        BigDecimal exportQty = num(body.get("exportQty"));
-        BigDecimal direct = num(body.get("directEmission"));
-        BigDecimal indirect = num(body.get("indirectEmission"));
+        int year = resolveYear(body.get("periodYear"));
+        BigDecimal exportQty = requiredNonNegative(body.get("exportQty"), "出口量 exportQty");
+        BigDecimal direct = requiredNonNegative(body.get("directEmission"), "直接排放 directEmission");
+        BigDecimal indirect = requiredNonNegative(body.get("indirectEmission"), "间接排放 indirectEmission");
         String cnCode = str(body.get("cnCode"));
         boolean includeIndirect = CarbonMath.includeIndirect(cnCode);
         BigDecimal embedded = direct.add(includeIndirect ? indirect : BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
@@ -163,14 +165,62 @@ public class CbamController {
         return s.isBlank() ? def : s;
     }
 
-    private BigDecimal num(Object v) {
-        if (v == null) {
-            return BigDecimal.ZERO;
+    private int resolveYear(Object raw) {
+        if (raw == null || raw.toString().isBlank()) {
+            return 2026;
         }
         try {
-            return new BigDecimal(v.toString());
-        } catch (Exception e) {
+            int year = new BigDecimal(raw.toString().trim()).intValue();
+            if (year < 2000 || year > 2100) {
+                throw new BizException(400, "申报年度 periodYear 必须在 2000 到 2100 之间");
+            }
+            return year;
+        } catch (NumberFormatException e) {
+            throw new BizException(400, "申报年度 periodYear 必须是整数");
+        }
+    }
+
+    private BigDecimal requiredNonNegative(Object raw, String label) {
+        BigDecimal value = decimal(raw, label);
+        if (value == null) {
+            throw new BizException(400, label + " 必填");
+        }
+        if (value.signum() < 0) {
+            throw new BizException(400, label + " 不能为负数");
+        }
+        return value;
+    }
+
+    private BigDecimal optionalNonNegative(Object raw, String label) {
+        BigDecimal value = decimal(raw, label);
+        if (value == null) {
             return BigDecimal.ZERO;
+        }
+        if (value.signum() < 0) {
+            throw new BizException(400, label + " 不能为负数");
+        }
+        return value;
+    }
+
+    private BigDecimal optionalRange(Object raw, String label, BigDecimal min, BigDecimal max) {
+        BigDecimal value = decimal(raw, label);
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        if (value.compareTo(min) < 0 || value.compareTo(max) > 0) {
+            throw new BizException(400, label + " 超出允许范围");
+        }
+        return value;
+    }
+
+    private BigDecimal decimal(Object raw, String label) {
+        if (raw == null || raw.toString().isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(400, label + " 必须是数字");
         }
     }
 }

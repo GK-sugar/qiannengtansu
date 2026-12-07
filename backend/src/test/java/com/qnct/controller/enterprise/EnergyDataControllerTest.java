@@ -137,6 +137,17 @@ class EnergyDataControllerTest {
         verify(mapper, never()).insert(any(EntActivityData.class));
     }
 
+    @Test
+    void saveRejectsNegativeGwp() {
+        EntActivityData row = row(PRODUCT_ID);
+        row.setGwp(new BigDecimal("-1"));
+
+        Result<Map<String, Object>> result = controller.save(row);
+
+        assertEquals(400, result.getCode());
+        verify(mapper, never()).insert(any(EntActivityData.class));
+    }
+
     private void stubEffectiveFactor() {
         when(jdbc.queryForList(contains("FROM emission_factor"), eq(6001L), eq(ORG_ID)))
                 .thenReturn(java.util.List.of(Map.of(

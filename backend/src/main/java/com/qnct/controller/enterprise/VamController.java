@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.security.SecurityUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -63,14 +64,16 @@ public class VamController {
         Long orgId = SecurityUtils.orgId();
         String period = str(body.get("period"), LocalDate.now().toString().substring(0, 7));
         String mineType = str(body.get("mineType"), "EXISTING");
-        BigDecimal drainage = num(body.get("drainageVolume"));
-        BigDecimal conc = num(body.get("ch4Conc"));
-        BigDecimal pureFlow = num(body.get("pureFlow"));
-        BigDecimal utilized = num(body.get("utilizationVolume"));
-        BigDecimal destroyed = num(body.get("destroyedVolume"));
-        BigDecimal vam = num(body.get("vamVolume"));
-        BigDecimal vamConc = body.get("vamConc") == null ? new BigDecimal("0.75") : num(body.get("vamConc"));
-        BigDecimal gwp = body.get("gwpCh4") == null ? GWP_CH4 : num(body.get("gwpCh4"));
+        BigDecimal drainage = requiredNonNegative(body, "drainageVolume", "瓦斯抽采量");
+        BigDecimal conc = percent(body, "ch4Conc", "甲烷浓度");
+        BigDecimal pureFlow = requiredNonNegative(body, "pureFlow", "抽采纯量");
+        BigDecimal utilized = requiredNonNegative(body, "utilizationVolume", "利用量");
+        BigDecimal destroyed = requiredNonNegative(body, "destroyedVolume", "销毁量");
+        BigDecimal vam = requiredNonNegative(body, "vamVolume", "VAM 量");
+        BigDecimal vamConc = body.get("vamConc") == null ? new BigDecimal("0.75")
+                : percent(body, "vamConc", "VAM 甲烷浓度");
+        BigDecimal gwp = body.get("gwpCh4") == null ? GWP_CH4
+                : positive(body, "gwpCh4", "甲烷 GWP");
 
         // 逃逸排放 = (抽采纯甲烷 − 利用 − 销毁) × 密度 × GWP；VAM 按实际浓度估算后并入
         BigDecimal pureCh4 = drainage.multiply(new BigDecimal("10000")).multiply(conc).divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
@@ -132,14 +135,44 @@ public class VamController {
         return v == null || v.toString().isBlank() ? def : v.toString();
     }
 
-    private BigDecimal num(Object v) {
-        if (v == null) {
-            return BigDecimal.ZERO;
+    private BigDecimal requiredNonNegative(Map<String, Object> body, String key, String label) {
+        BigDecimal value = decimal(body.get(key), label);
+        if (value == null) {
+            throw new BizException(400, label + " 必填");
+        }
+        if (value.signum() < 0) {
+            throw new BizException(400, label + " 不能为负数");
+        }
+        return value;
+    }
+
+    private BigDecimal percent(Map<String, Object> body, String key, String label) {
+        BigDecimal value = requiredNonNegative(body, key, label);
+        if (value.compareTo(new BigDecimal("100")) > 0) {
+            throw new BizException(400, label + " 必须在 0 到 100 之间");
+        }
+        return value;
+    }
+
+    private BigDecimal positive(Map<String, Object> body, String key, String label) {
+        BigDecimal value = decimal(body.get(key), label);
+        if (value == null) {
+            throw new BizException(400, label + " 必填");
+        }
+        if (value.signum() <= 0) {
+            throw new BizException(400, label + " 必须大于 0");
+        }
+        return value;
+    }
+
+    private BigDecimal decimal(Object raw, String label) {
+        if (raw == null || raw.toString().isBlank()) {
+            return null;
         }
         try {
-            return new BigDecimal(v.toString());
-        } catch (Exception e) {
-            return BigDecimal.ZERO;
+            return new BigDecimal(raw.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(400, label + " 必须是数字");
         }
     }
 }

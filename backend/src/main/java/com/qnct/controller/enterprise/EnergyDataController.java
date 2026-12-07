@@ -84,6 +84,9 @@ public class EnergyDataController {
         if (data.getQuantity() == null || data.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
             return Result.fail(400, "活动数据量 quantity 必须大于 0");
         }
+        if (data.getGwp() != null && data.getGwp().compareTo(BigDecimal.ZERO) <= 0) {
+            return Result.fail(400, "GWP 必须大于 0");
+        }
         if (data.getProductId() == null) {
             return Result.fail(400, "产品 productId 必填");
         }

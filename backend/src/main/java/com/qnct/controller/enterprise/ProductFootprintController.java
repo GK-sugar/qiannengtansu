@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.dto.CalcItem;
 import com.qnct.dto.CalcRequest;
@@ -50,7 +51,7 @@ public class ProductFootprintController {
         String productName = str(body.get("productName"), "未命名产品");
         String period = str(body.get("period"), "2026-10");
         String unit = str(body.get("functionalUnit"), "1 t");
-        BigDecimal output = num(body.get("output"));
+        BigDecimal output = requiredPositive(body.get("output"), "产量 output");
         String standard = str(body.get("standard"), "ISO14067");
         String boundary = str(body.get("boundary"), "摇篮到大门（Cradle-to-Gate）");
 
@@ -58,19 +59,18 @@ public class ProductFootprintController {
         List<Map<String, Object>> rawItems = body.get("items") instanceof List<?> l ? (List<Map<String, Object>>) l : List.of();
         List<CalcItem> items = new ArrayList<>();
         for (Map<String, Object> it : rawItems) {
+            BigDecimal quantity = requiredPositive(it.get("quantity"), "投入数量 quantity");
+            BigDecimal factorValue = requiredNonNegative(it.get("factorValue"), "排放因子 factorValue");
             items.add(new CalcItem(
                     str(it.get("activityType"), "MATERIAL"),
                     str(it.get("activityName"), "投入项"),
-                    num(it.get("quantity")),
+                    quantity,
                     str(it.get("unit"), "t"),
-                    num(it.get("factorValue")),
+                    factorValue,
                     str(it.get("scope"), "1")));
         }
         if (items.isEmpty()) {
             return Result.fail(400, "请至少提供一条投入项");
-        }
-        if (output.compareTo(BigDecimal.ZERO) <= 0) {
-            return Result.fail(400, "产量 output 必须大于 0");
         }
 
         CalcResultDto result = calcService.calc(new CalcRequest(period, output, unit, items));
@@ -110,14 +110,36 @@ public class ProductFootprintController {
         return v == null || v.toString().isBlank() ? def : v.toString();
     }
 
-    private BigDecimal num(Object v) {
-        if (v == null) {
-            return BigDecimal.ZERO;
+    private BigDecimal requiredPositive(Object raw, String label) {
+        BigDecimal value = decimal(raw, label);
+        if (value == null) {
+            throw new BizException(400, label + " 必填");
+        }
+        if (value.signum() <= 0) {
+            throw new BizException(400, label + " 必须大于 0");
+        }
+        return value;
+    }
+
+    private BigDecimal requiredNonNegative(Object raw, String label) {
+        BigDecimal value = decimal(raw, label);
+        if (value == null) {
+            throw new BizException(400, label + " 必填");
+        }
+        if (value.signum() < 0) {
+            throw new BizException(400, label + " 不能为负数");
+        }
+        return value;
+    }
+
+    private BigDecimal decimal(Object raw, String label) {
+        if (raw == null || raw.toString().isBlank()) {
+            return null;
         }
         try {
-            return new BigDecimal(v.toString());
-        } catch (Exception e) {
-            return BigDecimal.ZERO;
+            return new BigDecimal(raw.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(400, label + " 必须是数字");
         }
     }
 }
