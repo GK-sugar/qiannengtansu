@@ -3,6 +3,7 @@ import layoutSource from '../../layout/MainLayout.vue?raw'
 import checkinSource from '../../views/checkin/index.vue?raw'
 import aiSource from '../../components/AiAssistant.vue?raw'
 import bigScreenSource from '../../views/gov/big-screen/index.vue?raw'
+import mainSource from '../../main.ts?raw'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -33,5 +34,16 @@ describe('accessibility residual guards', () => {
   it('muted text color meets contrast target', () => {
     expect(stylesSource).toContain('--qn-text-3: #5b6b80')
     expect(stylesSource).not.toContain('--qn-text-3: #93a1b5')
+  })
+
+  it('sidebar collapse control is a labeled, keyboard-focusable button', () => {
+    expect(layoutSource).toMatch(/<button[^>]*class="collapse-btn"[\s\S]*?aria-label=/)
+    expect(layoutSource).toContain("t('折叠侧边栏'")
+    expect(layoutSource).toContain(':focus-visible')
+  })
+
+  it('collapse and KPI trend icons are globally registered', () => {
+    expect(mainSource).toContain('CaretBottom, CaretTop')
+    expect(mainSource).toContain('Expand, Fold')
   })
 })

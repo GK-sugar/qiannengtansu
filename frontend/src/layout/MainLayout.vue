@@ -78,9 +78,15 @@
     <div class="qn-main">
       <header class="qn-header">
         <div class="header-left">
-          <el-icon class="collapse-btn" :size="18" @click="asideCollapsed = !asideCollapsed">
-            <Expand v-if="asideCollapsed" /><Fold v-else />
-          </el-icon>
+          <button
+            type="button"
+            class="collapse-btn"
+            :aria-label="asideCollapsed ? t('展开侧边栏', 'Expand sidebar') : t('折叠侧边栏', 'Collapse sidebar')"
+            :title="asideCollapsed ? t('展开侧边栏', 'Expand sidebar') : t('折叠侧边栏', 'Collapse sidebar')"
+            @click="asideCollapsed = !asideCollapsed"
+          >
+            <el-icon :size="18"><Expand v-if="asideCollapsed" /><Fold v-else /></el-icon>
+          </button>
           <el-breadcrumb separator="/">
             <el-breadcrumb-item class="crumb-label">{{ roleLabel }}</el-breadcrumb-item>
             <el-breadcrumb-item class="crumb-now">{{ currentTitle }}</el-breadcrumb-item>
@@ -140,7 +146,7 @@ import { useAuthStore } from '@/stores/auth'
 import { ROLE_MENUS, findMenuTitle, menuTitle, type MenuItem } from '@/config/menus'
 import FormulaHelp from '@/components/FormulaHelp.vue'
 import request from '@/utils/request'
-import { locale, toggleLocale, UI } from '@/utils/i18n'
+import { locale, t, toggleLocale, UI } from '@/utils/i18n'
 
 const route = useRoute()
 const router = useRouter()
@@ -468,7 +474,13 @@ onBeforeUnmount(() => {
   z-index: 9;
 }
 .header-left { display: flex; align-items: center; gap: 14px; }
-.collapse-btn { color: var(--qn-text-2); cursor: pointer; &:hover { color: var(--qn-primary); } }
+.collapse-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; background: transparent; line-height: 1;
+  color: var(--qn-text-2); cursor: pointer;
+  &:hover { color: var(--qn-primary); }
+  &:focus-visible { outline: 2px solid var(--qn-primary); outline-offset: 2px; border-radius: 6px; }
+}
 .crumb-label { color: var(--qn-text-3); }
 .crumb-now { color: var(--qn-text); font-weight: 600; }
 .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-width: 0; }
