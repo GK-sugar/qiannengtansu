@@ -389,8 +389,6 @@ interface Decision {
   validFrom?: string
   validTo?: string
   chainHash?: string
-  validFrom?: string
-  validTo?: string
   passportFileId?: number
   qrFileId?: number
   rejectReason?: string
