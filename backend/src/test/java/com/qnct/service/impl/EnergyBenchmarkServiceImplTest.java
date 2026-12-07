@@ -38,8 +38,8 @@ class EnergyBenchmarkServiceImplTest {
                 });
         when(jdbc.queryForList(contains("FROM sys_dict_item"), eq(String.class), eq("电解铝")))
                 .thenReturn(List.of("ALUMINUM"));
-        when(jdbc.queryForList(contains("MAX(LEFT(period,4))"), eq(String.class), eq(ORG_ID)))
-                .thenReturn(List.of("2026"));
+        when(jdbc.queryForList(contains("MAX(period)"), eq(String.class), eq(ORG_ID)))
+                .thenReturn(List.of("2026-10"));
         when(jdbc.queryForList(contains("FROM sys_dict_item"), eq(String.class), eq("ALUMINUM_INGOT")))
                 .thenReturn(List.of("原铝锭"));
         when(jdbc.queryForList(contains("FROM ent_product"), eq(ORG_ID), eq("原铝锭")))
@@ -90,8 +90,8 @@ class EnergyBenchmarkServiceImplTest {
                 .thenReturn(List.of(Map.of("industry_type", "ALUMINUM")));
         when(jdbc.queryForList(contains("FROM energy_benchmark"), any(Object[].class)))
                 .thenReturn(List.of(benchmarkRow()));
-        when(jdbc.queryForList(contains("MAX(LEFT(period,4))"), eq(String.class), eq(ORG_ID)))
-                .thenReturn(List.of("2026"));
+        when(jdbc.queryForList(contains("MAX(period)"), eq(String.class), eq(ORG_ID)))
+                .thenReturn(List.of("2026-10"));
         when(jdbc.queryForList(contains("FROM sys_dict_item"), eq(String.class), eq("ALUMINUM_INGOT")))
                 .thenReturn(List.of("原铝锭"));
         when(jdbc.queryForList(contains("FROM ent_product"), eq(ORG_ID), eq("原铝锭")))
@@ -153,7 +153,7 @@ class EnergyBenchmarkServiceImplTest {
                 .thenReturn(List.of(Map.of("industry_type", "ALUMINUM")));
         when(jdbc.queryForList(contains("FROM energy_benchmark"), any(Object[].class)))
                 .thenReturn(List.of(benchmarkRow()));
-        when(jdbc.queryForList(contains("MAX(LEFT(period,4))"), eq(String.class), eq(ORG_ID)))
+        when(jdbc.queryForList(contains("MAX(period)"), eq(String.class), eq(ORG_ID)))
                 .thenReturn(List.of());
 
         List<Map<String, Object>> result = service.benchmarkOrg(ORG_ID);

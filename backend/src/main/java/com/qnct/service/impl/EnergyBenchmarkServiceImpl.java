@@ -272,11 +272,11 @@ public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
             String y = period.substring(0, 4);
             if (y.chars().allMatch(Character::isDigit)) return y;
         }
-        List<String> years = jdbc.queryForList(
-                "SELECT MAX(LEFT(period,4)) FROM ent_activity_data WHERE org_id=? AND deleted=0 AND activity_type='ENERGY'",
+        List<String> periods = jdbc.queryForList(
+                "SELECT MAX(period) FROM ent_activity_data WHERE org_id=? AND deleted=0 AND activity_type='ENERGY'",
                 String.class, orgId);
-        if (years.isEmpty() || years.get(0) == null || years.get(0).isBlank()) return null;
-        return years.get(0);
+        if (periods.isEmpty() || periods.get(0) == null || periods.get(0).length() < 4) return null;
+        return periods.get(0).substring(0, 4);
     }
 
     /** kgce 与产量 → 基准指标单位（kgce/t、gce/kWh）。产量单位支持 t、万kWh、kWh。 */
