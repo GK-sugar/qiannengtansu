@@ -65,7 +65,7 @@ public class PublicController {
         return Result.ok(out);
     }
 
-    /** 公开验真访问留痕：只记录结果与来源，不改变验真返回；日志失败不阻断验真。 */
+    /** 公开验真访问留痕：写 sys_verify_log，并把有效护照扫码写入跨国互认扫描表；失败不阻断验真。 */
     private void logVerify(String token, String passportNo, boolean pass, HttpServletRequest request) {
         try {
             String t = token == null ? "" : (token.length() > 64 ? token.substring(0, 64) : token);
@@ -76,9 +76,44 @@ public class PublicController {
             jdbc.update("INSERT INTO sys_verify_log (passport_id, passport_no, verify_token, result, ip, user_agent) "
                             + "VALUES (NULL, ?, ?, ?, ?, ?)",
                     passportNo, t, pass ? "PASS" : "FAIL", ip, ua);
+
+            if (passportNo == null || passportNo.isBlank()) {
+                return;
+            }
+            String country = firstHeader(request, "CF-IPCountry", "X-Country-Code", "X-Geo-Country");
+            if (country.isBlank() || "XX".equalsIgnoreCase(country) || "T1".equalsIgnoreCase(country)) {
+                country = "未知";
+            }
+            if (country.length() > 64) country = country.substring(0, 64);
+            String city = firstHeader(request, "CF-IPCity", "X-Geo-City");
+            if (city.length() > 80) city = city.substring(0, 80);
+            String result = pass ? "VERIFIED" : "DISCREPANCY";
+            // 10 分钟内同一护照 + IP + 国家 + 结果只记一条，避免刷新/重放刷屏
+            Integer duplicates = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM nat_mutual_scan WHERE deleted=0 AND passport_no=? AND ip=? "
+                            + "AND country=? AND verify_result=? "
+                            + "AND scan_time >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)",
+                    Integer.class, passportNo, ip, country, result);
+            if (duplicates == null || duplicates == 0) {
+                jdbc.update("INSERT INTO nat_mutual_scan "
+                                + "(passport_no, country, city, ip, verify_result, disposition_status, scan_time) "
+                                + "VALUES (?,?,?,?,?,?,NOW())",
+                        passportNo, country, city.isBlank() ? null : city, ip, result,
+                        pass ? "N/A" : "PENDING");
+            }
         } catch (Exception e) {
             log.warn("公开验真留痕写入失败，passportNo={}", passportNo, e);
         }
+    }
+
+    private String firstHeader(HttpServletRequest request, String... names) {
+        for (String name : names) {
+            String value = request.getHeader(name);
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return "";
     }
 
     private String passportNoOf(Map<String, Object> out) {
