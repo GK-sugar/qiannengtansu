@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,6 +64,8 @@ class NationalFinalIssueControllerTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
         controller = new NationalFinalIssueController(finalIssueMapper, passportService, jdbc);
+        lenient().when(jdbc.queryForList(contains("FROM nat_final_issue"), eq(Long.class), eq(APPLICATION_NO)))
+                .thenReturn(List.of(11L));
     }
 
     @AfterEach
@@ -150,6 +153,19 @@ class NationalFinalIssueControllerTest {
         verify(passportService, never()).issue(any(), any(), anyString(), anyString(),
                 any(), any(), anyString(), any());
         verify(finalIssueMapper, never()).updateById(any(NatFinalIssue.class));
+    }
+
+    @Test
+    void approveRejectsWhenLockedFinalIssueRowIsMissing() {
+        when(jdbc.queryForList(contains("FROM nat_final_issue"), eq(Long.class), eq(APPLICATION_NO)))
+                .thenReturn(List.of());
+
+        Result<Map<String, Object>> result = controller.decide(
+                Map.of("applicationNo", APPLICATION_NO, "approval", "true"));
+
+        assertEquals(404, result.getCode());
+        verify(passportService, never()).issue(any(), any(), anyString(), anyString(),
+                any(), any(), anyString(), any());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.qnct.service.impl;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Constants;
 import com.qnct.entity.SysHashChain;
 import com.qnct.mapper.SysHashChainMapper;
@@ -8,6 +9,7 @@ import com.qnct.util.Sha256Util;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -22,6 +24,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -77,6 +81,35 @@ class HashChainServiceImplTest {
         assertEquals(prev.getDataHash(), block.getPrevHash());
         verify(jdbc).update(contains("next_seq = next_seq + 1"));
         verify(mapper).insert(block);
+    }
+
+    /**
+     * ISSUE-21 回归：序列行锁等待超时/死锁时做短退避重试，而不是直接 500。
+     */
+    @Test
+    void appendRetriesWhenSequenceRowIsLocked() {
+        when(jdbc.queryForObject(contains("sys_chain_sequence"), eq(Long.class)))
+                .thenThrow(new CannotAcquireLockException("Lock wait timeout exceeded"))
+                .thenReturn(484L);
+        SysHashChain prev = block(483L, Constants.GENESIS_PREV_HASH, "p483");
+        when(mapper.selectOne(any())).thenReturn(prev);
+
+        SysHashChain block = service.append("REPORT", 1001L, "R1", java.util.Map.of("a", 1), 4L);
+
+        assertEquals(484L, block.getBlockSeq());
+        verify(jdbc, times(2)).queryForObject(contains("sys_chain_sequence"), eq(Long.class));
+    }
+
+    @Test
+    void appendReturns409WhenLockRetriesExhausted() {
+        when(jdbc.queryForObject(contains("sys_chain_sequence"), eq(Long.class)))
+                .thenThrow(new CannotAcquireLockException("Lock wait timeout exceeded"));
+
+        BizException error = assertThrows(BizException.class, () ->
+                service.append("REPORT", 1001L, "R1", java.util.Map.of("a", 1), 4L));
+
+        assertEquals(409, error.getCode());
+        verify(mapper, never()).insert(any(SysHashChain.class));
     }
 
     private SysHashChain block(long seq, String prevHash, String payload) {
