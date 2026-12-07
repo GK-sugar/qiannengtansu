@@ -1,5 +1,6 @@
 <template>
   <div class="big-screen">
+    <div class="big-screen-inner">
     <canvas ref="bgRef" class="bg-canvas"></canvas>
     <div class="panel-tl"></div><div class="panel-tr"></div><div class="panel-bl"></div><div class="panel-br"></div>
 
@@ -123,6 +124,7 @@
           <div v-else class="bs-empty">{{ t('暂无平台动态', 'No events') }}</div>
         </div>
       </div>
+    </div>
     </div>
   </div>
 </template>
@@ -501,17 +503,20 @@ function drawBg() {
   position: fixed;
   inset: 0;
   overflow: auto;
-  /* 小屏/窄屏适配：低于设计宽度时保持布局并允许横向滚动，避免中间地图列被压成 0 宽 */
-  min-width: 1180px;
-  min-height: 620px;
   overscroll-behavior: contain;
   color: #d7e6f7;
   background:
     radial-gradient(1000px 600px at 70% 20%, rgba(0, 80, 140, 0.25), transparent 60%),
     radial-gradient(900px 500px at 20% 80%, rgba(0, 90, 70, 0.18), transparent 55%),
     linear-gradient(165deg, #040b16 0%, #061323 55%, #040a14 100%);
+}
+.big-screen-inner {
+  min-width: 1180px;
+  min-height: 620px;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 .bg-canvas { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .panel-tl, .panel-tr, .panel-bl, .panel-br {

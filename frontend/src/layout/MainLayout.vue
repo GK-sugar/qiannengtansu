@@ -278,7 +278,13 @@ function fmtNotifyTime(t?: string) {
 function isActive(path: string) {
   return route.path === path || route.path.startsWith(path + '/')
 }
+function closeAsideOnMobile() {
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    asideCollapsed.value = true
+  }
+}
 function onClickMenu(m: { path: string; title: string; fullscreen?: boolean }) {
+  closeAsideOnMobile()
   if (m.fullscreen) {
     const city = route.query.city
     window.open(m.path + (city ? '?city=' + encodeURIComponent(String(city)) : ''), '_blank')
@@ -534,10 +540,16 @@ onBeforeUnmount(() => {
     height: 100vh;
     transform: translateX(0);
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    transition: transform 0.25s ease;
     &.collapsed { transform: translateX(-100%); width: 232px; }
   }
   .qn-main { width: 100%; }
   .qn-content { padding: 14px 12px 26px; overflow-x: auto; }
+  /* 触控目标 ≥44px */
+  :deep(.el-button) { min-height: 44px; }
+  :deep(.el-input__wrapper), :deep(.el-select__wrapper) { min-height: 44px; }
+  .menu-item, .menu-item.sub { height: 44px; min-height: 44px; }
+  .collapse-btn, .notify-bell { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
 @media (max-width: 700px) {
   .env-pill { display: none; }

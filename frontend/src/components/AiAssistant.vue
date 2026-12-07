@@ -1,14 +1,16 @@
 <template>
   <div v-if="visible" class="ai-assist">
     <transition name="ai-pop">
-      <section v-if="open" class="ai-panel" role="dialog" aria-label="AI Assistant">
+      <section v-if="open" ref="panelRef" class="ai-panel" role="dialog" aria-modal="true"
+               aria-label="AI Assistant" tabindex="-1"
+               @keydown.escape.stop.prevent="closePanel" @keydown.tab="trapFocus">
         <header class="ai-head">
           <img :src="mascot" class="ai-head-avatar" :alt="t('小碳', 'Xiaotan')" />
           <div class="ai-head-meta">
             <div class="ai-head-name">{{ t('小碳 · AI 碳管家', 'Xiaotan · AI Assistant') }}</div>
             <div class="ai-head-sub"><i class="ai-dot"></i>{{ modeText }}</div>
           </div>
-          <button class="ai-close" :title="t('收起', 'Close')" :aria-label="t('收起', 'Close')" @click="open = false">✕</button>
+          <button class="ai-close" :title="t('收起', 'Close')" :aria-label="t('收起', 'Close')" @click="closePanel">✕</button>
         </header>
 
         <div ref="msgBox" class="ai-msgs">
@@ -54,7 +56,7 @@
       </section>
     </transition>
 
-    <button class="ai-fab" :class="{ active: open }" :title="t('AI 碳管家', 'AI Assistant')"
+    <button ref="fabRef" class="ai-fab" :class="{ active: open }" :title="t('AI 碳管家', 'AI Assistant')"
       :aria-label="t('打开 AI 碳管家', 'Open AI Assistant')" @click="open = !open">
       <img :src="mascot" :alt="t('小碳', 'Xiaotan')" />
       <span v-if="!open" class="ai-fab-ping"></span>
@@ -88,6 +90,8 @@ const draft = ref('')
 const typing = ref(false)
 const error = ref('')
 const msgBox = ref<HTMLElement>()
+const panelRef = ref<HTMLElement>()
+const fabRef = ref<HTMLButtonElement>()
 const liveMode = ref<boolean | null>(null)
 let ctrl: AbortController | null = null
 
@@ -249,11 +253,47 @@ function go(nav: AssistantNav) {
   open.value = false
 }
 
-onMounted(loadHistory)
+function closePanel() {
+  open.value = false
+}
+function trapFocus(event: KeyboardEvent) {
+  if (event.key !== 'Tab' || !panelRef.value) return
+  const nodes = Array.from(panelRef.value.querySelectorAll<HTMLElement>(
+    'button,textarea,input,select,a[href],[tabindex]:not([tabindex="-1"])'))
+    .filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null)
+  if (!nodes.length) return
+  const first = nodes[0]
+  const last = nodes[nodes.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+function onGlobalKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && open.value) {
+    event.preventDefault()
+    closePanel()
+  }
+}
+watch(open, (value) => {
+  nextTick(() => {
+    if (value) panelRef.value?.focus()
+    else fabRef.value?.focus()
+  })
+})
+
+onMounted(() => {
+  loadHistory()
+  window.addEventListener('keydown', onGlobalKeydown)
+})
 watch(visible, (v) => { if (v) void loadHistory() })
 
 onBeforeUnmount(() => {
   ctrl?.abort()
+  window.removeEventListener('keydown', onGlobalKeydown)
 })
 </script>
 
@@ -365,5 +405,8 @@ onBeforeUnmount(() => {
   .ai-fab { width: 54px; height: 54px; }
   .ai-panel { right: 10px; left: 10px; bottom: 82px; width: auto; height: min(72vh, 560px); }
   .ai-fab-tag { display: none; }
+  .ai-close { width: 44px; height: 44px; }
+  .ai-send { min-width: 44px; min-height: 44px; }
+  .ai-chip { min-height: 44px; }
 }
 </style>
