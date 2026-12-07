@@ -169,7 +169,7 @@ async function loadMetrics() {
 async function loadLogs() {
   try {
     const data = unwrapData<AuditPage>(await request.get('/v1/admin/audit-center/logs', {
-      params: { page: 1, size: 200 }
+      params: { page: 1, size: 100 }
     }))
     if (!data || !Array.isArray(data.records)) throw new Error(t('审计日志响应格式不正确', 'Audit log response format is incorrect'))
     logs.value = data.records
