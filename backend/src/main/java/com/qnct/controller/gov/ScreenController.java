@@ -46,9 +46,11 @@ public class ScreenController {
                 SELECT COALESCE(SUM(a.emission_co2e), 0) / 1000.0
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
-                WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0 AND LEFT(a.period, 4) = ?
+                WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
+                  AND a.period >= ? AND a.period < ?
                 """ + andCity, BigDecimal.class,
-                scoped ? new Object[]{String.valueOf(year), city} : new Object[]{String.valueOf(year)});
+                scoped ? new Object[]{String.valueOf(year), String.valueOf(year + 1), city}
+                        : new Object[]{String.valueOf(year), String.valueOf(year + 1)});
         Long pendingReviews = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM gov_review_task t
                 JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0
@@ -62,13 +64,15 @@ public class ScreenController {
 
         List<Object> yearlyArgs = new java.util.ArrayList<>();
         yearlyArgs.add(String.valueOf(year));
+        yearlyArgs.add(String.valueOf(year + 1));
         yearlyArgs.add(String.valueOf(year - 1));
+        yearlyArgs.add(String.valueOf(year));
         if (scoped) {
             yearlyArgs.add(city);
         }
         BigDecimal[] yearly = jdbc.queryForObject("""
-                SELECT COALESCE(SUM(CASE WHEN LEFT(a.period, 4) = ? THEN a.emission_co2e ELSE 0 END), 0),
-                       COALESCE(SUM(CASE WHEN LEFT(a.period, 4) = ? THEN a.emission_co2e ELSE 0 END), 0)
+                SELECT COALESCE(SUM(CASE WHEN a.period >= ? AND a.period < ? THEN a.emission_co2e ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN a.period >= ? AND a.period < ? THEN a.emission_co2e ELSE 0 END), 0)
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
                 WHERE o.org_type = 'ENTERPRISE' AND a.deleted = 0
@@ -101,13 +105,13 @@ public class ScreenController {
                 FROM ent_activity_data a
                 JOIN sys_org o ON o.id = a.org_id AND o.deleted = 0
                 WHERE o.org_type = 'ENTERPRISE' AND o.city IS NOT NULL AND a.deleted = 0
-                  AND LEFT(a.period, 4) = ?
+                  AND a.period >= ? AND a.period < ?
                 """ + (city == null ? "" : " AND o.city = ?") + """
                 GROUP BY o.city
                 ORDER BY value DESC
                 """;
-        Object[] args = city == null ? new Object[]{String.valueOf(year)}
-                : new Object[]{String.valueOf(year), city};
+        Object[] args = city == null ? new Object[]{String.valueOf(year), String.valueOf(year + 1)}
+                : new Object[]{String.valueOf(year), String.valueOf(year + 1), city};
         return Result.ok(jdbc.query(sql, (rs, rowNum) -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("name", rs.getString("name"));
