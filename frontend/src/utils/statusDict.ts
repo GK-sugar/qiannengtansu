@@ -84,6 +84,11 @@ const EN_LABELS: Record<string, string> = {
   机构退回: 'Agency rejected',
   已互认: 'Recognized',
   异常差异: 'Discrepancy',
+  未声明: 'Not declared',
+  已声明: 'Declared',
+  已核验: 'Verified',
+  已提交: 'Submitted',
+  已受理: 'Accepted',
   护照签发: 'Passport',
   因子库: 'Factor Library',
   初审: 'Preliminary Review',
@@ -219,6 +224,20 @@ export const dict: DictMap = {
     REVOKED: '已吊销',
     EXPIRED: '已过期',
   },
+  // CBAM 申报审核状态（ent_cbam_declaration.status）
+  CBAM_DECL_STATUS: {
+    DRAFT: '草稿',
+    SUBMITTED: '已提交',
+    ACCEPTED: '已受理',
+    REJECTED: '已驳回',
+  },
+  // 产品 EPD 声明状态（ent_product_footprint.epd_status）
+  EPD_STATUS: {
+    NONE: '未声明',
+    DECLARED: '已声明',
+    VERIFIED: '已核验',
+    REJECTED: '已驳回',
+  },
   // API Key 状态
   API_KEY_STATUS: {
     ACTIVE: '有效',
@@ -329,12 +348,12 @@ export function statusTagType(group: string, code: unknown): 'success' | 'warnin
   const successCodes = new Set([
     'APPROVED', 'ISSUED', 'VALID', 'COMPLETED', 'CLOSED', 'DONE',
     'ENDED', 'DELIVERED', 'COMPLIANT', 'PASSED', 'EFFECTIVE', 'ACTIVE', 'ENABLED',
-    'SUCCESS', 'PASS', 'AUTO_PASS',
+    'SUCCESS', 'PASS', 'AUTO_PASS', 'ACCEPTED',
   ])
   const warningCodes = new Set([
     'PENDING', 'PENDING_PROVINCE', 'PENDING_NATIONAL', 'PENDING_GOV', 'PENDING_AGENCY',
     'PASSED', 'DOING', 'WARNING', 'MEDIUM', 'RECTIFYING', 'PLANNED', 'IN_TRANSIT',
-    'ALERT',
+    'ALERT', 'SUBMITTED',
   ])
   const dangerCodes = new Set([
     'REJECTED', 'REVOKED', 'DISABLED', 'EXPIRED', 'VIOLATION', 'HIGH',

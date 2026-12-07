@@ -158,6 +158,31 @@ public class CbamController {
         return Result.ok(out);
     }
 
+    /** 企业提交申报：DRAFT → SUBMITTED，进入国家级审核队列 */
+    @PostMapping("/declarations/{id}/submit")
+    public Result<Map<String, Object>> submitDeclaration(@PathVariable Long id) {
+        Long orgId = SecurityUtils.orgId();
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT status FROM ent_cbam_declaration WHERE id=? AND org_id=? AND deleted=0", id, orgId);
+        if (rows.isEmpty()) {
+            return Result.fail(404, "申报记录不存在或无权操作");
+        }
+        String status = rows.get(0).get("status") == null ? "" : String.valueOf(rows.get(0).get("status"));
+        if ("SUBMITTED".equals(status)) {
+            return Result.ok(Map.of("submitted", true, "id", id, "status", "SUBMITTED", "already", true));
+        }
+        if (!"DRAFT".equals(status)) {
+            return Result.fail(409, "当前状态 " + status + " 不允许提交（仅 DRAFT 可提交）");
+        }
+        int n = jdbc.update(
+                "UPDATE ent_cbam_declaration SET status='SUBMITTED', submit_time=NOW() "
+                        + "WHERE id=? AND org_id=? AND deleted=0 AND status='DRAFT'", id, orgId);
+        if (n == 0) {
+            return Result.fail(409, "状态已变化，请刷新后重试");
+        }
+        return Result.ok(Map.of("submitted", true, "id", id, "status", "SUBMITTED"));
+    }
+
     /** EUA 参考价：取关税规则表当前有效值；未配置时返回空，不使用固定参考价。 */
     private BigDecimal euaPrice() {
         List<NatTariffRule> rules = tariffMapper.selectList(new LambdaQueryWrapper<NatTariffRule>()

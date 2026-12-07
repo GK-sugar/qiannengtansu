@@ -76,7 +76,21 @@
         <el-table-column prop="exempt" :label="t('豁免', 'Exempt')" width="80">
           <template #default="{ row }">{{ row.exempt ? t('是', 'Yes') : t('否', 'No') }}</template>
         </el-table-column>
-        <el-table-column prop="status" :label="t('状态', 'Status')" width="100" />
+        <el-table-column prop="status" :label="t('状态', 'Status')" width="110">
+          <template #default="{ row }">
+            <el-tooltip v-if="row.review_comment" :content="row.review_comment" placement="top">
+              <el-tag :type="statusTagType('CBAM_DECL_STATUS', row.status)" size="small">{{ dictLabel('CBAM_DECL_STATUS', row.status) }}</el-tag>
+            </el-tooltip>
+            <el-tag v-else :type="statusTagType('CBAM_DECL_STATUS', row.status)" size="small">{{ dictLabel('CBAM_DECL_STATUS', row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('报送/回执', 'Submission / Receipt')" width="170">
+          <template #default="{ row }">
+            <el-button v-if="row.status === 'DRAFT'" link type="primary" size="small" :loading="submitting === row.id" @click="submitDeclaration(row)">{{ t('提交报送', 'Submit') }}</el-button>
+            <el-button v-if="row.receipt_file_id" link type="success" size="small" @click="downloadReceipt(row)">{{ t('下载受理回执', 'Download receipt') }}</el-button>
+            <span v-if="row.status === 'SUBMITTED'" class="muted">{{ t('待国家审核', 'Pending review') }}</span>
+          </template>
+        </el-table-column>
       </el-table>
     </div>
 
@@ -104,6 +118,9 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { t } from '@/utils/i18n'
+import { dictLabel, statusTagType } from '@/utils/statusDict'
+import { downloadFileById } from '@/utils/file'
+import { errorMessage } from '@/types/api'
 
 const years = [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034]
 const year = ref(2026)
@@ -118,6 +135,7 @@ const computing = ref(false)
 const savingInst = ref(false)
 const instVisible = ref(false)
 const declResult = ref<any>(null)
+const submitting = ref<number | null>(null)
 
 const decl = reactive({ productName: '', cnCode: '', exportQty: 0, directEmission: 0, indirectEmission: 0 })
 const inst = reactive({ installationCode: '', name: '', cnCode: '', countryRegion: '', capacity: 0, processRoute: '', parentCompany: '', verifier: '' })
@@ -190,6 +208,28 @@ async function compute() {
     ElMessage.error(t('申报失败：', 'Declaration failed: ') + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally { computing.value = false }
 }
+async function submitDeclaration(row: { id: number }) {
+  submitting.value = row.id
+  try {
+    const r = await request.post(`/v1/enterprise/cbam/declarations/${row.id}/submit`) as {
+      code?: number; msg?: string; data?: { submitted?: boolean; already?: boolean }
+    }
+    if (r?.code !== 0 || !r?.data?.submitted) throw new Error(r?.msg || t('后端未确认报送结果', 'Backend did not confirm submission'))
+    ElMessage.success(r?.data?.already ? t('该申报已处于报送状态', 'Already submitted') : t('申报已报送国家审核', 'Submitted for national review'))
+    await loadDeclarations()
+  } catch (e) {
+    ElMessage.error(t('报送失败：', 'Submit failed: ') + errorMessage(e, t('请稍后重试', 'Please try again later')))
+  } finally { submitting.value = null }
+}
+async function downloadReceipt(row: { declaration_no?: string; receipt_file_id?: number | null }) {
+  if (!row.receipt_file_id) return
+  try {
+    const name = `${row.declaration_no || 'CBAM-DECL'}_受理回执.html`
+    await downloadFileById(row.receipt_file_id, name)
+  } catch (e) {
+    ElMessage.error(t('回执下载失败：', 'Receipt download failed: ') + errorMessage(e, t('请稍后重试', 'Please try again later')))
+  }
+}
 onMounted(() => { loadRule(); loadInstallations(); loadDeclarations() })
 </script>
 
@@ -204,6 +244,7 @@ onMounted(() => { loadRule(); loadInstallations(); loadDeclarations() })
 .page-card { min-width: 0; overflow: hidden; }
 .decl-list { margin-top: 16px; }
 .unit { margin-left: 10px; color: var(--qn-text-3); font-size: 12px; }
+.muted { color: var(--qn-text-3); font-size: 12px; }
 .result { margin-top: 10px; }
 @media (max-width: 1200px) { .top-row, .grid { grid-template-columns: 1fr; } }
 </style>

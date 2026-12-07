@@ -72,10 +72,13 @@
           <el-table-column prop="period" :label="t('核算期', 'Period')" width="90" />
           <el-table-column prop="per_unit" :label="t('单位足迹', 'Unit Footprint')" width="120" />
           <el-table-column prop="standard" :label="t('标准', 'Standard')" width="110" />
-          <el-table-column :label="'EPD'" width="150">
+          <el-table-column :label="'EPD'" width="190">
             <template #default="{ row }">
-              <template v-if="row.epd_no">
-                <el-tag size="small" type="success" round>{{ row.epd_no }}</el-tag>
+              <el-button v-if="row.epd_file_id" size="small" link type="success" @click="downloadEpdCert(row)">{{ t('下载 EPD 证书', 'Download EPD Certificate') }}</el-button>
+              <template v-else-if="row.epd_no">
+                <el-tooltip :content="row.epd_no" placement="top">
+                  <el-tag size="small" :type="statusTagType('EPD_STATUS', row.epd_status)" round>{{ dictLabel('EPD_STATUS', row.epd_status) }}</el-tag>
+                </el-tooltip>
               </template>
               <el-button v-else size="small" link type="primary" @click="declareEpd(row.id)">{{ t('发起 EPD', 'Issue EPD') }}</el-button>
             </template>
@@ -108,6 +111,9 @@ import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import EmptyState from '@/components/EmptyState.vue'
 import { t } from '@/utils/i18n'
+import { dictLabel, statusTagType } from '@/utils/statusDict'
+import { downloadFileById } from '@/utils/file'
+import { errorMessage } from '@/types/api'
 
 interface FootprintItem {
   activityType: string
@@ -118,7 +124,14 @@ interface FootprintItem {
   scope: string
 }
 
-const rows = ref<any[]>([])
+interface FootprintRow {
+  id: number
+  epd_no?: string
+  epd_status?: string
+  epd_file_id?: number | null
+}
+
+const rows = ref<FootprintRow[]>([])
 const loading = ref(false)
 const computing = ref(false)
 const loadError = ref('')
@@ -205,6 +218,15 @@ async function declareEpd(id: number) {
     await load()
   } catch (error: any) {
     ElMessage.error(t('声明失败：', 'EPD failed: ') + (error?.message || t('请稍后重试', 'Please try again later')))
+  }
+}
+
+async function downloadEpdCert(row: FootprintRow) {
+  if (!row.epd_file_id) return
+  try {
+    await downloadFileById(row.epd_file_id, `${row.epd_no || 'EPD'}_EPD环境声明.html`)
+  } catch (error) {
+    ElMessage.error(t('证书下载失败：', 'Certificate download failed: ') + errorMessage(error, t('请稍后重试', 'Please try again later')))
   }
 }
 

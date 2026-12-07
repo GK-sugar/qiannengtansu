@@ -35,9 +35,10 @@ public class EnergyBenchmarkController {
                 ((Number) body.get("actual")).doubleValue()));
     }
 
-    /** 按 org 批量对标（企业端首页卡） */
+    /** 按 org 批量对标（企业端首页卡）：可用 period=YYYY 指定年度，缺省取最新活动数据年度 */
     @GetMapping("/benchmark/org/{orgId}")
-    public Result<List<Map<String, Object>>> byOrg(@PathVariable Long orgId) {
-        return Result.ok(service.benchmarkOrg(orgId));
+    public Result<List<Map<String, Object>>> byOrg(@PathVariable Long orgId,
+                                                   @RequestParam(required = false) String period) {
+        return Result.ok(service.benchmarkOrg(orgId, period));
     }
 }

@@ -15,11 +15,15 @@ import java.util.List;
 
 /**
  * F1~F5 核算引擎实现（纯函数，便于单测与审计复算）
+ *   - 通用活动数据：E = AD × EF
+ *   - 燃料燃烧：E = AD × NCV × CC × OF × 44/12（IPCC 2006）
  */
 @Service
 public class CarbonCalcServiceImpl implements CarbonCalcService {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
+    private static final BigDecimal FORTY_FOUR_TWELFTHS =
+            new BigDecimal("44").divide(new BigDecimal("12"), 10, RoundingMode.HALF_UP);
 
     @Override
     public CalcResultDto calc(CalcRequest req) {
@@ -32,14 +36,42 @@ public class CarbonCalcServiceImpl implements CarbonCalcService {
             if (it == null || it.quantity() == null || it.quantity().compareTo(ZERO) <= 0) {
                 throw new BizException(400, "活动数据量 quantity 必须大于 0");
             }
-            BigDecimal factor = it.factorValue() == null ? ZERO : it.factorValue();
-            if (factor.compareTo(ZERO) < 0) {
-                throw new BizException(400, "排放因子 factorValue 不能为负数");
+            BigDecimal factor;
+            BigDecimal emission;
+            String formula;
+            if (it.fuelCombustion()) {
+                if (it.ncv() == null || it.carbonContent() == null || it.oxidationRate() == null) {
+                    throw new BizException(400,
+                            "燃料燃烧需同时提供 ncv（低位发热量）、carbonContent（含碳量）与 oxidationRate（氧化率）");
+                }
+                if (it.ncv().compareTo(ZERO) <= 0 || it.carbonContent().compareTo(ZERO) <= 0) {
+                    throw new BizException(400, "低位发热量 ncv 与含碳量 carbonContent 必须大于 0");
+                }
+                if (it.oxidationRate().compareTo(ZERO) <= 0
+                        || it.oxidationRate().compareTo(BigDecimal.ONE) > 0) {
+                    throw new BizException(400, "氧化率 oxidationRate 必须大于 0 且不超过 1");
+                }
+                // AD(t) × NCV(GJ/t) × CC(tC/TJ) × OF × 44/12，GJ/TJ 换算后即为 kgCO2e
+                emission = it.quantity().multiply(it.ncv()).multiply(it.carbonContent())
+                        .multiply(it.oxidationRate()).multiply(FORTY_FOUR_TWELFTHS)
+                        .setScale(4, RoundingMode.HALF_UP);
+                factor = emission.divide(it.quantity(), 6, RoundingMode.HALF_UP);
+                formula = "E = AD × NCV × CC × OF × 44/12 = "
+                        + it.quantity().stripTrailingZeros().toPlainString() + " × "
+                        + it.ncv().stripTrailingZeros().toPlainString() + " × "
+                        + it.carbonContent().stripTrailingZeros().toPlainString() + " × "
+                        + it.oxidationRate().stripTrailingZeros().toPlainString()
+                        + " × 44/12 = " + emission.stripTrailingZeros().toPlainString() + " kgCO2e";
+            } else {
+                factor = it.factorValue() == null ? ZERO : it.factorValue();
+                if (factor.compareTo(ZERO) < 0) {
+                    throw new BizException(400, "排放因子 factorValue 不能为负数");
+                }
+                emission = it.quantity().multiply(factor).setScale(4, RoundingMode.HALF_UP);
+                formula = "E = AD × EF = " + it.quantity().stripTrailingZeros().toPlainString()
+                        + " × " + factor.stripTrailingZeros().toPlainString();
             }
-            BigDecimal emission = it.quantity().multiply(factor).setScale(4, RoundingMode.HALF_UP);
             String scope = it.scope() == null ? "1" : it.scope();
-            String formula = "E = AD × EF = " + it.quantity().stripTrailingZeros().toPlainString()
-                    + " × " + factor.stripTrailingZeros().toPlainString();
             items.add(new CalcItemResult(it.activityName(), it.activityType(), it.quantity(),
                     it.unit(), factor, scope, emission, formula));
             if ("1".equals(scope)) {

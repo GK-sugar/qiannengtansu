@@ -4,11 +4,17 @@ import com.qnct.common.BizException;
 import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
+import com.qnct.security.SecurityUtils;
+import com.qnct.service.FileService;
+import com.qnct.service.HashChainService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,9 +31,13 @@ import java.util.Map;
 public class GovVerificationController {
 
     private final JdbcTemplate jdbc;
+    private final FileService files;
+    private final HashChainService hashChain;
 
-    public GovVerificationController(JdbcTemplate jdbc) {
+    public GovVerificationController(JdbcTemplate jdbc, FileService files, HashChainService hashChain) {
         this.jdbc = jdbc;
+        this.files = files;
+        this.hashChain = hashChain;
     }
 
     /** 核查任务列表（含发现项数量）；传 page/size 时分页返回 total */
@@ -205,6 +215,7 @@ public class GovVerificationController {
             String city = DataScopeContext.regionCity();
             String select = "SELECT f.id, f.product_name, f.functional_unit, f.period, f.output_qty, "
                     + "f.total_co2e, f.per_unit, f.standard, f.boundary, f.epd_no, f.epd_status, "
+                    + "f.epd_file_id, f.epd_verify_hash, f.epd_issue_time, "
                     + "f.org_id, o.name AS org_name, o.city, f.create_time "
                     + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 ";
             StringBuilder where = new StringBuilder(
@@ -305,5 +316,146 @@ public class GovVerificationController {
                         + "FROM ent_product_footprint f JOIN sys_org o ON o.id=f.org_id WHERE f.id=? AND f.deleted=0",
                 reason, eid);
         return Result.ok(Map.of("rejected", true, "id", id, "reason", reason, "status", "REJECTED"));
+    }
+
+    /**
+     * EPD 核查通过（VERIFIED）后签发证书：
+     * 渲染 A4 HTML → sys_file 落库 → SHA-256 写哈希链；同一记录幂等，重复调用返回已签发文件。
+     */
+    @PostMapping("/epd/{id}/issue")
+    @Transactional
+    public Result<Map<String, Object>> epdIssue(@PathVariable Long id) {
+        Long userId = SecurityUtils.userId();
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT f.*, o.name AS org_name, o.city FROM ent_product_footprint f "
+                        + "JOIN sys_org o ON o.id=f.org_id AND o.deleted=0 "
+                        + "WHERE f.id=? AND f.deleted=0 FOR UPDATE", id);
+        if (rows.isEmpty()) return Result.fail(404, "EPD 声明不存在");
+        Map<String, Object> row = rows.get(0);
+        String city = DataScopeContext.regionCity();
+        if (city != null && !city.equals(String.valueOf(row.get("city")))) {
+            return Result.fail(403, "无权跨市州操作");
+        }
+        String status = row.get("epd_status") == null ? "" : String.valueOf(row.get("epd_status"));
+        if (!"VERIFIED".equals(status)) {
+            return Result.fail(409, "当前状态 " + status + " 不允许签发（仅 VERIFIED 可签发）");
+        }
+        Object existingFileId = row.get("epd_file_id");
+        if (existingFileId != null) {
+            Map<String, Object> cached = new LinkedHashMap<>();
+            cached.put("fileId", ((Number) existingFileId).longValue());
+            cached.put("epdNo", row.get("epd_no"));
+            cached.put("sha256", row.get("epd_verify_hash"));
+            cached.put("cached", true);
+            cached.put("msg", "EPD 证书已签发，可直接下载");
+            return Result.ok(cached);
+        }
+        String epdNo = row.get("epd_no") == null || String.valueOf(row.get("epd_no")).isBlank()
+                ? "EPD-CN-" + java.time.Year.now() + "-" + String.format("%05d", id)
+                : String.valueOf(row.get("epd_no"));
+        Long orgId = ((Number) row.get("org_id")).longValue();
+        String html = renderEpdCertificate(row, epdNo);
+        String fileName = epdNo + "_EPD环境声明.html";
+        var stored = files.store("EPD_CERT", id, fileName, "html",
+                FileService.utf8(html), orgId, userId);
+        int updated = jdbc.update(
+                "UPDATE ent_product_footprint SET epd_no=?, epd_file_id=?, epd_verify_hash=?, "
+                        + "epd_issue_by=?, epd_issue_time=NOW() "
+                        + "WHERE id=? AND deleted=0 AND epd_status='VERIFIED'",
+                epdNo, stored.id(), stored.sha256(), userId, id);
+        if (updated == 0) {
+            return Result.fail(409, "状态已变化，请刷新后重试");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("epdNo", epdNo);
+        payload.put("orgId", orgId);
+        payload.put("orgName", row.get("org_name"));
+        payload.put("productName", row.get("product_name"));
+        payload.put("period", row.get("period"));
+        payload.put("perUnit", row.get("per_unit"));
+        payload.put("fileId", stored.id());
+        payload.put("fileName", fileName);
+        payload.put("sha256", stored.sha256());
+        var block = hashChain.append("EPD_CERT", id, epdNo, payload, userId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("fileId", stored.id());
+        out.put("epdNo", epdNo);
+        out.put("fileName", fileName);
+        out.put("sha256", stored.sha256());
+        out.put("size", stored.size());
+        out.put("blockSeq", block.getBlockSeq());
+        out.put("chainHash", block.getDataHash());
+        out.put("msg", "EPD 证书已落库 sys_file 并写入哈希链；下载后可用浏览器「打印 → 另存为 PDF」归档");
+        return Result.ok(out);
+    }
+
+    private String renderEpdCertificate(Map<String, Object> row, String epdNo) {
+        String issueTime = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        String output = decimalText(row.get("output_qty"));
+        String total = decimalText(row.get("total_co2e"));
+        String perUnit = decimalText(row.get("per_unit"));
+        return """
+                <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+                <title>%1$s EPD 环境产品声明</title>
+                <style>
+                  @page { size: A4; margin: 18mm; }
+                  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1a2433; font-size: 13px; line-height: 1.8; }
+                  h1 { text-align: center; font-size: 24px; letter-spacing: 5px; margin: 0 0 4px; }
+                  .sub { text-align: center; font-size: 11px; color: #66738a; letter-spacing: 2px; margin-bottom: 24px; }
+                  .frame { border: 3px double #0b7a55; border-radius: 10px; padding: 26px 30px; }
+                  .no { text-align: center; font-size: 17px; font-weight: 700; color: #0b7a55; margin-bottom: 16px; }
+                  table { width: 100%%; border-collapse: collapse; font-size: 13px; }
+                  th, td { border: 1px solid #d7e0ec; padding: 8px 10px; }
+                  th { background: #eef4fa; width: 32%%; text-align: left; }
+                  .foot { margin-top: 22px; font-size: 11px; color: #66738a; border-top: 1px solid #d7e0ec; padding-top: 10px; }
+                </style></head><body>
+                <h1>EPD 环境产品声明</h1>
+                <div class="sub">ENVIRONMENTAL PRODUCT DECLARATION · ISO 14067 / GB/T 24067</div>
+                <div class="frame">
+                  <div class="no">声明编号：%1$s</div>
+                  <table>
+                    <tr><th>声明企业</th><td>%2$s</td></tr>
+                    <tr><th>产品名称</th><td>%3$s</td></tr>
+                    <tr><th>功能单位</th><td>%4$s</td></tr>
+                    <tr><th>核算期</th><td>%5$s</td></tr>
+                    <tr><th>系统边界</th><td>%6$s</td></tr>
+                    <tr><th>核算标准</th><td>%7$s</td></tr>
+                    <tr><th>核算产量</th><td>%8$s</td></tr>
+                    <tr><th>总碳足迹</th><td><b>%9$s kgCO₂e</b></td></tr>
+                    <tr><th>单位产品碳足迹</th><td><b>%10$s kgCO₂e / 功能单位</b></td></tr>
+                    <tr><th>核查状态</th><td>省厅核查通过（VERIFIED）</td></tr>
+                    <tr><th>签发时间</th><td>%11$s</td></tr>
+                    <tr><th>签发方</th><td>黔能碳溯平台 · 省级 EPD 核查与签发</td></tr>
+                  </table>
+                </div>
+                <div class="foot">本声明依据企业提交的产品碳足迹核算结果与省厅核查结论签发。
+                证书文件 SHA-256 与区块号已写入 sys_hash_chain 存证，篡改任一字段验链必失败。
+                声明编号 %1$s · 生成时间 %11$s。</div>
+                </body></html>
+                """.formatted(
+                FileService.esc(epdNo),
+                FileService.esc(text(row.get("org_name"))),
+                FileService.esc(text(row.get("product_name"))),
+                FileService.esc(text(row.get("functional_unit"))),
+                FileService.esc(text(row.get("period"))),
+                FileService.esc(text(row.get("boundary"))),
+                FileService.esc(text(row.get("standard"))),
+                FileService.esc(output),
+                FileService.esc(total),
+                FileService.esc(perUnit),
+                issueTime);
+    }
+
+    private String text(Object value) {
+        return value == null ? "—" : String.valueOf(value);
+    }
+
+    private String decimalText(Object value) {
+        if (value == null) return "—";
+        try {
+            return new BigDecimal(String.valueOf(value)).stripTrailingZeros().toPlainString();
+        } catch (NumberFormatException e) {
+            return String.valueOf(value);
+        }
     }
 }

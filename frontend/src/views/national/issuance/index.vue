@@ -137,6 +137,64 @@
                          :total="certTotal" :current-page="certPage" :page-size="certSize"
                          @current-change="onCertPage" />
         </el-tab-pane>
+
+        <el-tab-pane :label="t('CBAM 申报审核', 'CBAM Declaration Review')" name="cbamDecl">
+          <div class="cert-toolbar">
+            <span class="note-row plain">{{ t('企业提交申报 → 国家受理（生成受理回执并上链）或驳回；回执文件由后端渲染，可在企业端下载。', 'Enterprise submits → national accepts (receipt rendered & chained) or rejects. Receipt file is rendered by backend and downloadable by the enterprise.') }}</span>
+            <div class="cert-actions">
+              <el-select v-model="declStatusFilter" :placeholder="t('全部状态', 'All statuses')" clearable style="width: 140px" @change="onDeclFilter">
+                <el-option v-for="s in ['DRAFT', 'SUBMITTED', 'ACCEPTED', 'REJECTED']" :key="s" :label="dictLabel('CBAM_DECL_STATUS', s)" :value="s" />
+              </el-select>
+              <el-button size="small" :loading="declLoading" @click="loadDecls">{{ t('刷新', 'Refresh') }}</el-button>
+            </div>
+          </div>
+          <el-alert v-if="declError" type="error" :closable="false" show-icon :title="t('CBAM 申报列表加载失败', 'Failed to load CBAM declarations')" class="error-alert" />
+          <el-table :data="declList" size="small" v-loading="declLoading" :empty-text="t('暂无 CBAM 申报', 'No CBAM declarations')">
+            <el-table-column :label="t('申报编号', 'Declaration No.')" width="185">
+              <template #default="{ row }"><b class="mono">{{ declNo(row) }}</b></template>
+            </el-table-column>
+            <el-table-column prop="org_name" :label="t('申报企业', 'Enterprise')" min-width="160">
+              <template #default="{ row }">{{ row.org_name }}<span class="dim">{{ row.city ? ' · ' + row.city : '' }}</span></template>
+            </el-table-column>
+            <el-table-column prop="period_year" :label="t('年度', 'Year')" width="80" />
+            <el-table-column :label="t('产品 / CN 编码', 'Product / CN')" min-width="150">
+              <template #default="{ row }">{{ row.product_name || '—' }}<span class="dim mono">{{ row.cn_code ? ' · ' + row.cn_code : '' }}</span></template>
+            </el-table-column>
+            <el-table-column :label="t('出口量(t)', 'Export (t)')" width="100">
+              <template #default="{ row }">{{ Number(row.export_qty || 0).toLocaleString() }}</template>
+            </el-table-column>
+            <el-table-column :label="t('隐含排放(tCO₂e)', 'Embedded (tCO₂e)')" width="140">
+              <template #default="{ row }">{{ Number(row.embedded_emission || 0).toLocaleString() }}</template>
+            </el-table-column>
+            <el-table-column :label="t('证书成本(€)', 'Cost (€)')" width="120">
+              <template #default="{ row }">{{ Number(row.certificate_cost || 0).toLocaleString() }}</template>
+            </el-table-column>
+            <el-table-column :label="t('状态', 'Status')" width="100">
+              <template #default="{ row }">
+                <el-tooltip v-if="row.review_comment" :content="row.review_comment" placement="top">
+                  <el-tag :type="statusTagType('CBAM_DECL_STATUS', row.status)" size="small">{{ dictLabel('CBAM_DECL_STATUS', row.status) }}</el-tag>
+                </el-tooltip>
+                <el-tag v-else :type="statusTagType('CBAM_DECL_STATUS', row.status)" size="small">{{ dictLabel('CBAM_DECL_STATUS', row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('报送时间', 'Submitted At')" width="160">
+              <template #default="{ row }">{{ fmt(row.submit_time) }}</template>
+            </el-table-column>
+            <el-table-column :label="t('操作', 'Actions')" width="200" fixed="right">
+              <template #default="{ row }">
+                <template v-if="row.status === 'SUBMITTED'">
+                  <el-button link type="success" size="small" :loading="declSubmitting === row.id" @click="approveDecl(row)">{{ t('受理', 'Accept') }}</el-button>
+                  <el-button link type="danger" size="small" @click="openRejectDecl(row)">{{ t('驳回', 'Reject') }}</el-button>
+                </template>
+                <el-button v-if="row.receipt_file_id" link type="primary" size="small" @click="downloadDeclReceipt(row)">{{ t('受理回执', 'Receipt') }}</el-button>
+                <span v-if="row.status === 'DRAFT'" class="dim">{{ t('待企业提交', 'Awaiting submission') }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination v-if="declTotal > declSize" class="pagination" layout="total, prev, pager, next"
+                         :total="declTotal" :current-page="declPage" :page-size="declSize"
+                         @current-change="onDeclPage" />
+        </el-tab-pane>
       </el-tabs>
     </div>
 
@@ -195,6 +253,19 @@
       <template #footer>
         <el-button @click="revokeVisible = false">{{ t('取消', 'Cancel') }}</el-button>
         <el-button type="danger" :loading="revokeSubmitting" @click="submitRevoke">{{ t('确认吊销', 'Confirm Revoke') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 驳回 CBAM 申报 -->
+    <el-dialog v-model="declRejectVisible" :title="t('驳回 CBAM 申报', 'Reject CBAM Declaration')" width="480px">
+      <el-descriptions :column="1" border size="small" v-if="declRejectRow">
+        <el-descriptions-item :label="t('申报编号', 'Declaration No.')">{{ declNo(declRejectRow) }}</el-descriptions-item>
+        <el-descriptions-item :label="t('申报企业', 'Enterprise')">{{ declRejectRow.org_name }}</el-descriptions-item>
+      </el-descriptions>
+      <el-input v-model="declRejectReason" type="textarea" :rows="3" class="mt12" :placeholder="t('请填写驳回原因（将同步企业端）', 'Please fill in rejection reason (will be shown to enterprise)')" />
+      <template #footer>
+        <el-button @click="declRejectVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="danger" :loading="declRejectSubmitting" @click="submitRejectDecl">{{ t('确认驳回', 'Confirm Reject') }}</el-button>
       </template>
     </el-dialog>
 
@@ -281,6 +352,8 @@ import StatCard from '@/components/StatCard.vue'
 import { downloadFileById } from '@/utils/file'
 import { isLocalOrigin, publicOrigin } from '@/utils/publicUrl'
 import { t } from '@/utils/i18n'
+import { dictLabel, statusTagType } from '@/utils/statusDict'
+import { errorMessage } from '@/types/api'
 
 interface Row {
   id?: number
@@ -381,6 +454,45 @@ const revokeVisible = ref(false)
 const revokeSubmitting = ref(false)
 const revokeRow = ref<CertRow | null>(null)
 const revokeReason = ref('')
+
+interface DeclRow {
+  id: number
+  org_id: number
+  org_name: string
+  city?: string
+  period_year: number
+  product_name?: string
+  cn_code?: string
+  export_qty?: number
+  embedded_emission?: number
+  certificate_cost?: number
+  status: string
+  submit_time?: string
+  review_comment?: string
+  receipt_file_id?: number | null
+}
+const declList = ref<DeclRow[]>([])
+const declLoading = ref(false)
+const declError = ref(false)
+const declPage = ref(1)
+const declSize = ref(10)
+const declTotal = ref(0)
+const declStatusFilter = ref('')
+const declSubmitting = ref<number | null>(null)
+const declRejectVisible = ref(false)
+const declRejectSubmitting = ref(false)
+const declRejectRow = ref<DeclRow | null>(null)
+const declRejectReason = ref('')
+
+interface DeclListResp {
+  data?: DeclRow[]
+  total?: number
+}
+interface DeclActionResp {
+  code?: number
+  msg?: string
+  data?: { approved?: boolean; rejected?: boolean; already?: boolean; blockSeq?: number }
+}
 
 const decideVisible = ref(false)
 const deciding = ref(false)
@@ -700,6 +812,92 @@ function openCertVerify(row: CertRow) {
   window.open(`/verify-cert?certNo=${encodeURIComponent(row.cert_no)}`, '_blank')
 }
 
+function declNo(row: DeclRow) {
+  return `CBAM-DECL-${row.period_year || '2026'}-${String(row.id).padStart(6, '0')}`
+}
+
+async function loadDecls() {
+  declLoading.value = true
+  declError.value = false
+  try {
+    const res = await request.get('/v1/national/cbam/declarations', {
+      params: { page: declPage.value, size: declSize.value, status: declStatusFilter.value || undefined }
+    }) as DeclListResp
+    const data = res?.data
+    if (!Array.isArray(data)) throw new Error(t('申报列表响应格式不正确', 'Invalid declaration list response'))
+    declList.value = data
+    declTotal.value = Number(res?.total ?? data.length)
+  } catch {
+    declList.value = []
+    declTotal.value = 0
+    declError.value = true
+  } finally {
+    declLoading.value = false
+  }
+}
+
+function onDeclFilter() {
+  declPage.value = 1
+  void loadDecls()
+}
+
+function onDeclPage(next: number) {
+  declPage.value = next
+  void loadDecls()
+}
+
+async function approveDecl(row: DeclRow) {
+  declSubmitting.value = row.id
+  try {
+    const res = await request.post(`/v1/national/cbam/declarations/${row.id}/approve`, { comment: '' }) as DeclActionResp
+    if (res?.code !== 0 || !res?.data?.approved) throw new Error(res?.msg || t('后端未确认受理结果', 'Backend did not confirm acceptance'))
+    ElMessage.success(res.data.already
+      ? t('该申报已受理', 'Already accepted')
+      : t('已受理，受理回执已生成并写入哈希链（区块 #{seq}）', 'Accepted; receipt generated and written to hash chain (block #{seq})').replace('{seq}', String(res.data.blockSeq ?? '—')))
+    await loadDecls()
+  } catch (e) {
+    ElMessage.error(t('受理失败', 'Accept failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
+  } finally {
+    declSubmitting.value = null
+  }
+}
+
+function openRejectDecl(row: DeclRow) {
+  declRejectRow.value = row
+  declRejectReason.value = ''
+  declRejectVisible.value = true
+}
+
+async function submitRejectDecl() {
+  if (!declRejectRow.value) return
+  if (!declRejectReason.value.trim()) {
+    ElMessage.warning(t('请填写驳回原因', 'Please fill in rejection reason'))
+    return
+  }
+  declRejectSubmitting.value = true
+  try {
+    const res = await request.post(`/v1/national/cbam/declarations/${declRejectRow.value.id}/reject`, { reason: declRejectReason.value.trim() }) as DeclActionResp
+    if (res?.code !== 0 || !res?.data?.rejected) throw new Error(res?.msg || t('后端未确认驳回结果', 'Backend did not confirm rejection'))
+    declRejectVisible.value = false
+    ElMessage.success(t('申报已驳回', 'Declaration rejected'))
+    await loadDecls()
+  } catch (e) {
+    ElMessage.error(t('驳回失败', 'Reject failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
+  } finally {
+    declRejectSubmitting.value = false
+  }
+}
+
+async function downloadDeclReceipt(row: DeclRow) {
+  if (!row.receipt_file_id) return
+  try {
+    await downloadFileById(row.receipt_file_id, `${declNo(row)}_CBAM申报受理回执.html`)
+    ElMessage.success(t('受理回执已下载，可用浏览器「打印 → 另存为 PDF」归档', 'Receipt downloaded. Use browser "Print → Save as PDF" to archive.'))
+  } catch (e) {
+    ElMessage.error(t('回执下载失败', 'Receipt download failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
+  }
+}
+
 async function downloadCert(row: CertRow) {
   downloadingId.value = row.id
   try {
@@ -723,7 +921,7 @@ function goPublicVerify() {
 
 onMounted(async () => {
   publicBase.value = await publicOrigin()
-  await Promise.all([loadPending(), loadIssued(), loadCerts(), loadPendingReports()])
+  await Promise.all([loadPending(), loadIssued(), loadCerts(), loadPendingReports(), loadDecls()])
 })
 </script>
 

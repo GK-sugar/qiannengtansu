@@ -2,6 +2,8 @@ package com.qnct.controller.gov;
 
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.service.FileService;
+import com.qnct.service.HashChainService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -33,9 +35,13 @@ class GovVerificationControllerTest {
 
     @Mock
     private JdbcTemplate jdbc;
+    @Mock
+    private FileService files;
+    @Mock
+    private HashChainService hashChain;
 
     private GovVerificationController controller() {
-        return new GovVerificationController(jdbc);
+        return new GovVerificationController(jdbc, files, hashChain);
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.qnct.controller.gov;
 
 import com.qnct.common.Result;
 import com.qnct.security.DataScopeContext;
+import com.qnct.service.FileService;
+import com.qnct.service.HashChainService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,13 +39,17 @@ class GovVerificationScopeTest {
 
     @Mock
     private JdbcTemplate jdbc;
+    @Mock
+    private FileService files;
+    @Mock
+    private HashChainService hashChain;
 
     private GovVerificationController controller;
 
     @BeforeEach
     void setUp() {
         DataScopeContext.set(DataScopeContext.Scope.REGION, 900L, 1L, "gov", "贵阳市");
-        controller = new GovVerificationController(jdbc);
+        controller = new GovVerificationController(jdbc, files, hashChain);
     }
 
     @AfterEach

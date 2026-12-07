@@ -100,4 +100,42 @@ class CbamControllerValidationTest {
         assertEquals(403, result.getCode());
         verify(jdbc, never()).update(contains("INSERT INTO ent_cbam_declaration"), any(Object[].class));
     }
+
+    @Test
+    void submitDraftMarksSubmitted() {
+        when(jdbc.queryForList(contains("SELECT status FROM ent_cbam_declaration"), eq(5L), eq(ORG_ID)))
+                .thenReturn(java.util.List.of(Map.of("status", "DRAFT")));
+        when(jdbc.update(contains("SET status='SUBMITTED', submit_time=NOW()"), eq(5L), eq(ORG_ID)))
+                .thenReturn(1);
+
+        Result<Map<String, Object>> result = controller.submitDeclaration(5L);
+
+        assertEquals(0, result.getCode());
+        assertEquals("SUBMITTED", result.getData().get("status"));
+        assertEquals(null, result.getData().get("already"));
+        verify(jdbc).update(contains("AND status='DRAFT'"), eq(5L), eq(ORG_ID));
+    }
+
+    @Test
+    void submitIsIdempotentWhenAlreadySubmitted() {
+        when(jdbc.queryForList(contains("SELECT status FROM ent_cbam_declaration"), eq(5L), eq(ORG_ID)))
+                .thenReturn(java.util.List.of(Map.of("status", "SUBMITTED")));
+
+        Result<Map<String, Object>> result = controller.submitDeclaration(5L);
+
+        assertEquals(0, result.getCode());
+        assertEquals(true, result.getData().get("already"));
+        verify(jdbc, never()).update(contains("SET status='SUBMITTED'"), any(Object[].class));
+    }
+
+    @Test
+    void submitRejectsNonDraftDeclaration() {
+        when(jdbc.queryForList(contains("SELECT status FROM ent_cbam_declaration"), eq(5L), eq(ORG_ID)))
+                .thenReturn(java.util.List.of(Map.of("status", "ACCEPTED")));
+
+        Result<Map<String, Object>> result = controller.submitDeclaration(5L);
+
+        assertEquals(409, result.getCode());
+        verify(jdbc, never()).update(contains("SET status='SUBMITTED'"), any(Object[].class));
+    }
 }

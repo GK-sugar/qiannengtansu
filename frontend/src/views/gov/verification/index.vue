@@ -52,9 +52,8 @@
             <div class="filters">
               <el-select v-model="epdFilter" size="small" :placeholder="t('状态筛选', 'Filter by status')" clearable style="width:140px" @change="onEpdFilterChange">
                 <el-option :label="t('待核查 DECLARED', 'Pending DECLARED')" value="DECLARED" />
-                <el-option :label="t('已通过 VERIFIED', 'Verified')" value="VERIFIED" />
+                <el-option :label="t('已核验 VERIFIED', 'Verified')" value="VERIFIED" />
                 <el-option :label="t('已驳回 REJECTED', 'Rejected')" value="REJECTED" />
-                <el-option :label="t('已签发 ISSUED', 'Issued')" value="ISSUED" />
               </el-select>
               <el-button size="small" @click="loadEpd">{{ t('刷新', 'Refresh') }}</el-button>
             </div>
@@ -76,6 +75,8 @@
               <template #default="{ row }">
                 <el-button v-if="row.epd_status === 'DECLARED'" link type="success" size="small" :loading="epdApproveLoading === row.id" @click="onEpdApprove(row)">{{ t('通过', 'Approve') }}</el-button>
                 <el-button v-if="row.epd_status === 'DECLARED'" link type="danger" size="small" :loading="epdRejectLoading === row.id" @click="onEpdReject(row)">{{ t('驳回', 'Reject') }}</el-button>
+                <el-button v-if="row.epd_status === 'VERIFIED' && !row.epd_file_id" link type="primary" size="small" :loading="epdIssueLoading === row.id" @click="issueEpdCertificate(row)">{{ t('签发证书', 'Issue Certificate') }}</el-button>
+                <el-button v-if="row.epd_file_id" link type="success" size="small" @click="downloadEpdCertificate(row)">{{ t('下载证书', 'Download Certificate') }}</el-button>
                 <el-button link type="info" size="small" @click="showEpdDetail(row)">{{ t('详情', 'Detail') }}</el-button>
               </template>
             </el-table-column>
@@ -153,6 +154,10 @@
         <el-descriptions-item :label="t('总排放 kgCO2e', 'Total Emission')">{{ epdCurrent.total_co2e }}</el-descriptions-item>
         <el-descriptions-item :label="t('单位足迹 kgCO2e/单位', 'Unit Footprint')">{{ epdCurrent.per_unit }}</el-descriptions-item>
         <el-descriptions-item :label="t('状态', 'Status')">{{ epdStatusLabel(epdCurrent.epd_status) }}</el-descriptions-item>
+        <el-descriptions-item v-if="epdCurrent.epd_verify_hash" :label="t('证书 SHA-256', 'Certificate SHA-256')">
+          <span class="mono">{{ epdCurrent.epd_verify_hash }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="epdCurrent.epd_issue_time" :label="t('签发时间', 'Issue Time')">{{ epdCurrent.epd_issue_time }}</el-descriptions-item>
       </el-descriptions>
     </el-dialog>
 
@@ -187,6 +192,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { t } from '@/utils/i18n'
+import { downloadFileById } from '@/utils/file'
 import type { ApiResult } from '@/types/api'
 import { errorMessage } from '@/types/api'
 
@@ -221,6 +227,9 @@ interface EpdRow {
   epd_status?: string
   city?: string
   create_time?: string
+  epd_file_id?: number | null
+  epd_verify_hash?: string
+  epd_issue_time?: string
 }
 interface VerificationSummary {
   task_total: number
@@ -350,12 +359,13 @@ const epdApproveComment = ref('')
 const epdRejectReason = ref('')
 const epdApproveLoading = ref<number | null>(null)
 const epdRejectLoading = ref<number | null>(null)
+const epdIssueLoading = ref<number | null>(null)
 let _pendingEpdId: number | null = null
 
 function epdStatusLabel(s?: string) {
   const m: Record<string, string> = {
     DRAFT: t('草稿', 'Draft'), NONE: t('未发起', 'None'), DECLARED: t('待核查', 'Declared'),
-    VERIFIED: t('已通过', 'Verified'), REJECTED: t('已驳回', 'Rejected'), ISSUED: t('已签发', 'Issued')
+    VERIFIED: t('已核验', 'Verified'), REJECTED: t('已驳回', 'Rejected'), ISSUED: t('已签发', 'Issued')
   }
   return m[s || ''] || s || '—'
 }
@@ -423,6 +433,28 @@ async function doEpdReject() {
   } finally { epdRejectLoading.value = null; _pendingEpdId = null }
 }
 
+async function issueEpdCertificate(row: EpdRow) {
+  epdIssueLoading.value = row.id
+  try {
+    const r = await request.post(`/v1/gov/verification/epd/${row.id}/issue`) as ApiResult<Record<string, any>>
+    if (r?.code !== 0 || !r?.data?.fileId) throw new Error(r?.message || t('后端未返回证书文件', 'Backend did not return certificate file'))
+    ElMessage.success(t('EPD 证书已签发并写入哈希链（区块 #{seq}）', 'EPD certificate issued and written to hash chain (block #{seq})').replace('{seq}', String(r.data.blockSeq ?? '—')))
+    await loadEpd()
+    await downloadFileById(r.data.fileId, r.data.fileName || `${row.epd_no || 'EPD'}_EPD环境声明.html`)
+  } catch (e) {
+    ElMessage.error(t('证书签发失败', 'Certificate issuance failed') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
+  } finally { epdIssueLoading.value = null }
+}
+
+async function downloadEpdCertificate(row: EpdRow) {
+  if (!row.epd_file_id) return
+  try {
+    await downloadFileById(row.epd_file_id, `${row.epd_no || 'EPD'}_EPD环境声明.html`)
+  } catch (e) {
+    ElMessage.error(t('证书下载失败', 'Certificate download failed') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
+  }
+}
+
 watch(mainTab, (v) => {
   if (v === 'epd') loadEpd()
 })
@@ -437,6 +469,7 @@ onMounted(loadAll)
   .v { font-size: 24px; font-weight: 700; }
   &.warn .v { color: #e6a23c; } &.ok .v { color: #00a97e; } }
 .drawer-head { margin-bottom: 12px; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
 .filters { display: flex; gap: 10px; align-items: center; }
 .pagination { margin-top: 14px; justify-content: flex-end; }
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: 1fr 1fr; } }
