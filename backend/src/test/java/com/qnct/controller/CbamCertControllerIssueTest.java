@@ -88,7 +88,7 @@ class CbamCertControllerIssueTest {
                 eq(Long.class), eq(1L))).thenReturn(0L);
         when(jdbc.queryForObject(contains("SELECT id FROM sys_org WHERE id=?"),
                 eq(Long.class), eq(ORG_ID))).thenReturn(ORG_ID);
-        when(jdbc.queryForObject(contains("COALESCE(MAX(CAST(SUBSTRING_INDEX"), eq(Long.class), any(Object[].class)))
+        when(jdbc.queryForObject(contains("FROM cbam_cert_sequence"), eq(Long.class), eq("2026-001001")))
                 .thenReturn(1L);
         doAnswer(invocation -> {
             CbamCertificate cert = invocation.getArgument(0);
@@ -119,6 +119,11 @@ class CbamCertControllerIssueTest {
         assertEquals(FILE_ID, certCaptor.getValue().getPdfFileId());
 
         verify(jdbc).update(contains("SET pdf_file_id=?, verify_hash=?"), eq(FILE_ID), eq(FILE_SHA), eq(CERT_ID));
+
+        // ISSUE-28：证书编号必须来自 (年度, 企业) 序列表，而不是并发下会读到旧快照的 SELECT MAX
+        verify(jdbc).update(contains("INSERT INTO cbam_cert_sequence"), eq("2026-001001"), eq("CBAM-2026-001001-%"));
+        verify(jdbc).update(contains("UPDATE cbam_cert_sequence SET next_seq = next_seq + 1"),
+                eq("2026-001001"));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
