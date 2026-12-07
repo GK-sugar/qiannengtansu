@@ -8,8 +8,9 @@ import java.util.Map;
  */
 public interface OpenApiKeyService {
 
-    /** 创建：返回明文 key（只在创建时显示一次）+ DB 存 hash */
-    Map<String, Object> create(String keyName, Long orgId, String roleKey, String scope, Integer rateLimitPerMin, String remark, Long createBy);
+    /** 创建：返回明文 key（只在创建时显示一次）+ DB 存 hash；expireTime 为空时默认 365 天 */
+    Map<String, Object> create(String keyName, Long orgId, String roleKey, String scope, Integer rateLimitPerMin,
+                               String remark, java.time.LocalDateTime expireTime, Long createBy);
 
     /** 根据明文 key 查 DB（比对 SHA-256 哈希） */
     com.qnct.entity.SysApiKey resolve(String rawKey);

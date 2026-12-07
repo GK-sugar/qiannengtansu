@@ -69,6 +69,18 @@ public class OpsScheduledTask {
         }
     }
 
+    /** 每日 02:45：把已过 expire_time 的 ACTIVE API Key 置为 EXPIRED。 */
+    @Scheduled(cron = "0 45 2 * * ?")
+    public void expireApiKeys() {
+        try {
+            int updated = jdbc.update("UPDATE sys_api_key SET status='EXPIRED', update_time=NOW() "
+                    + "WHERE status='ACTIVE' AND expire_time IS NOT NULL AND expire_time <= NOW()");
+            log.info("[定时任务] API Key 过期扫描完成，标记 {} 条", updated);
+        } catch (Exception e) {
+            alertOnFailure("expireApiKeys", e);
+        }
+    }
+
     /** 每日 03:00：按最新活动数据刷新企业信誉分（数据不足的企业跳过）。 */
     @Scheduled(cron = "0 0 3 * * ?")
     public void refreshCreditProfiles() {

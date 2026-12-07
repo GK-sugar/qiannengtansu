@@ -5,6 +5,8 @@ import com.qnct.security.SecurityUtils;
 import com.qnct.service.OpenApiKeyService;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,7 +68,23 @@ public class AdminApiKeyController {
         } catch (NumberFormatException ignored) {
         }
         String remark = body.get("remark") == null ? null : String.valueOf(body.get("remark"));
-        return Result.ok(keyService.create(keyName, orgId, roleKey, scope, rate, remark, SecurityUtils.userId()));
+        LocalDateTime expireTime = null;
+        Object rawExpire = body.get("expireTime");
+        if (rawExpire != null && !String.valueOf(rawExpire).isBlank()) {
+            String text = String.valueOf(rawExpire).trim().replace(' ', 'T');
+            try {
+                expireTime = text.length() == 10
+                        ? LocalDate.parse(text).atTime(23, 59, 59)
+                        : LocalDateTime.parse(text);
+            } catch (Exception e) {
+                return Result.fail(400, "过期时间格式应为 YYYY-MM-DD 或 YYYY-MM-DDTHH:mm:ss");
+            }
+            if (!expireTime.isAfter(LocalDateTime.now())) {
+                return Result.fail(400, "过期时间必须晚于当前时间");
+            }
+        }
+        return Result.ok(keyService.create(keyName, orgId, roleKey, scope, rate, remark,
+                expireTime, SecurityUtils.userId()));
     }
 
     @PostMapping("/{id}/revoke")

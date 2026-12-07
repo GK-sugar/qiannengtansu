@@ -32,7 +32,9 @@ public class OpenApiKeyServiceImpl implements OpenApiKeyService {
     }
 
     @Override
-    public Map<String, Object> create(String keyName, Long orgId, String roleKey, String scope, Integer rateLimitPerMin, String remark, Long createBy) {
+    public Map<String, Object> create(String keyName, Long orgId, String roleKey, String scope,
+                                      Integer rateLimitPerMin, String remark,
+                                      java.time.LocalDateTime expireTime, Long createBy) {
         // 生成 32 字符随机 key（base36，避免特殊字符）
         StringBuilder sb = new StringBuilder("qnct_");
         for (int i = 0; i < 32; i++) sb.append(Character.toChars('a' + rand.nextInt(26) + (rand.nextInt(2) == 0 ? 0 : -32))[0]);
@@ -48,9 +50,11 @@ public class OpenApiKeyServiceImpl implements OpenApiKeyService {
         row.setApiKeyHash(sha256(raw));
         row.setOrgId(orgId);
         row.setRoleKey(roleKey);
-        row.setScope(scope == null || scope.isBlank() ? "open:read,open:verify" : scope);
+        row.setScope(scope == null || scope.isBlank() ? "open:read,open:passport,open:verify" : scope);
         row.setRateLimitPerMin(rateLimitPerMin == null ? 600 : rateLimitPerMin);
         row.setStatus("ACTIVE");
+        row.setExpireTime(expireTime == null
+                ? java.time.LocalDateTime.now().plusDays(365) : expireTime);
         row.setRemark(remark);
         row.setCreateBy(createBy);
         mapper.insert(row);
@@ -58,6 +62,8 @@ public class OpenApiKeyServiceImpl implements OpenApiKeyService {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("keyId", row.getId());
         resp.put("apiKey", raw);
+        resp.put("expireTime", row.getExpireTime());
+        resp.put("scope", row.getScope());
         resp.put("tip", "明文只显示一次，请妥善保管。");
         return resp;
     }
@@ -65,10 +71,23 @@ public class OpenApiKeyServiceImpl implements OpenApiKeyService {
     @Override
     public SysApiKey resolve(String rawKey) {
         String hash = sha256(rawKey);
-        return mapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysApiKey>()
+        SysApiKey key = mapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysApiKey>()
                 .eq(SysApiKey::getApiKeyHash, hash)
                 .eq(SysApiKey::getStatus, "ACTIVE")
                 .last("limit 1"));
+        if (key == null) {
+            return null;
+        }
+        if (key.getExpireTime() != null && !key.getExpireTime().isAfter(java.time.LocalDateTime.now())) {
+            try {
+                jdbc.update("UPDATE sys_api_key SET status='EXPIRED', update_time=NOW() "
+                        + "WHERE id=? AND status='ACTIVE'", key.getId());
+            } catch (Exception ignore) {
+                // 懒过期标记失败不阻断鉴权，仍按过期拒绝
+            }
+            return null;
+        }
+        return key;
     }
 
     @Override
