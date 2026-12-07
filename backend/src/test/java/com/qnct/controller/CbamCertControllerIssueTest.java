@@ -80,10 +80,15 @@ class CbamCertControllerIssueTest {
         report.put("org_name", "测试企业");
         report.put("purchased_co2e", new BigDecimal("4500"));
         report.put("eua_price_eur", new BigDecimal("87.27"));
+        report.put("conclusion", "PASS");
 
-        when(jdbc.queryForList("SELECT * FROM cbam_verification_report WHERE id=?", 1L))
+        when(jdbc.queryForList(contains("FROM cbam_verification_report WHERE id=?"), eq(1L)))
                 .thenReturn(List.of(report));
-        when(jdbc.queryForObject(contains("COUNT(*) + 1 FROM cbam_certificate"), eq(Long.class), any(Object[].class)))
+        when(jdbc.queryForObject(contains("COUNT(*) FROM cbam_certificate WHERE report_id"),
+                eq(Long.class), eq(1L))).thenReturn(0L);
+        when(jdbc.queryForObject(contains("SELECT id FROM sys_org WHERE id=?"),
+                eq(Long.class), eq(ORG_ID))).thenReturn(ORG_ID);
+        when(jdbc.queryForObject(contains("COALESCE(MAX(CAST(SUBSTRING_INDEX"), eq(Long.class), any(Object[].class)))
                 .thenReturn(1L);
         doAnswer(invocation -> {
             CbamCertificate cert = invocation.getArgument(0);

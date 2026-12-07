@@ -103,6 +103,21 @@ public class CbamController {
         BigDecimal exportQty = requiredNonNegative(body.get("exportQty"), "出口量 exportQty");
         BigDecimal direct = requiredNonNegative(body.get("directEmission"), "直接排放 directEmission");
         BigDecimal indirect = requiredNonNegative(body.get("indirectEmission"), "间接排放 indirectEmission");
+        Long installationId = null;
+        Object rawInstallation = body.get("installationId");
+        if (rawInstallation != null && !String.valueOf(rawInstallation).isBlank()) {
+            try {
+                installationId = Long.valueOf(String.valueOf(rawInstallation));
+            } catch (NumberFormatException e) {
+                return Result.fail(400, "安装设施 installationId 格式不正确");
+            }
+            Long owned = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ent_cbam_installation WHERE id=? AND org_id=? AND deleted=0",
+                    Long.class, installationId, orgId);
+            if (owned == null || owned == 0) {
+                return Result.fail(403, "无权引用其他企业的安装设施");
+            }
+        }
         String cnCode = str(body.get("cnCode"));
         boolean includeIndirect = CarbonMath.includeIndirect(cnCode);
         BigDecimal embedded = direct.add(includeIndirect ? indirect : BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP);
@@ -129,7 +144,7 @@ public class CbamController {
         BigDecimal cost = exempt ? BigDecimal.ZERO : CarbonMath.cbamCost(embedded, year, price);
 
         jdbc.update("INSERT INTO ent_cbam_declaration (org_id,installation_id,period_year,cn_code,product_name,export_qty,direct_emission,indirect_emission,embedded_emission,free_allowance_pct,eua_price,certificate_cost,exempt,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                orgId, body.get("installationId"), year, cnCode, str(body.get("productName"), "出口产品"),
+                orgId, installationId, year, cnCode, str(body.get("productName"), "出口产品"),
                 exportQty, direct, indirect, embedded, allowance, price, cost, exempt ? 1 : 0, "DRAFT");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("saved", true);

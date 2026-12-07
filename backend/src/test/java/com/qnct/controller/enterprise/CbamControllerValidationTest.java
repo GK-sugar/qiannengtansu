@@ -1,6 +1,7 @@
 package com.qnct.controller.enterprise;
 
 import com.qnct.common.BizException;
+import com.qnct.common.Result;
 import com.qnct.mapper.NatTariffRuleMapper;
 import com.qnct.security.LoginUser;
 import org.junit.jupiter.api.AfterEach;
@@ -20,8 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class CbamControllerValidationTest {
@@ -83,6 +86,18 @@ class CbamControllerValidationTest {
                 () -> controller.declare(Map.of("exportQty", 10)));
 
         assertEquals(400, error.getCode());
+        verify(jdbc, never()).update(contains("INSERT INTO ent_cbam_declaration"), any(Object[].class));
+    }
+
+    @Test
+    void declarationRejectsForeignInstallation() {
+        when(jdbc.queryForObject(contains("FROM ent_cbam_installation"), eq(Long.class),
+                eq(9L), eq(ORG_ID))).thenReturn(0L);
+
+        Result<Map<String, Object>> result = controller.declare(Map.of(
+                "exportQty", 0, "directEmission", 0, "indirectEmission", 0, "installationId", 9));
+
+        assertEquals(403, result.getCode());
         verify(jdbc, never()).update(contains("INSERT INTO ent_cbam_declaration"), any(Object[].class));
     }
 }

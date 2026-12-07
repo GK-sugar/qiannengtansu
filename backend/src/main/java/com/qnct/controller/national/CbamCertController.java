@@ -140,17 +140,38 @@ public class CbamCertController {
     @PostMapping("/issue")
     @Transactional
     public Result<Map<String, Object>> issue(@RequestBody Map<String, Object> body) {
-        Long reportId = Long.valueOf(body.get("reportId").toString());
+        if (body.get("reportId") == null || String.valueOf(body.get("reportId")).isBlank()) {
+            return Result.fail(400, "核查报告 reportId 必填");
+        }
+        Long reportId;
+        try {
+            reportId = Long.valueOf(String.valueOf(body.get("reportId")));
+        } catch (NumberFormatException e) {
+            return Result.fail(400, "核查报告 reportId 格式不正确");
+        }
         Long currentUserId = SecurityUtils.current().getId();
-        var rows = jdbc.queryForList("SELECT * FROM cbam_verification_report WHERE id=?", reportId);
+        var rows = jdbc.queryForList(
+                "SELECT * FROM cbam_verification_report WHERE id=? AND deleted=0 FOR UPDATE", reportId);
         if (rows.isEmpty()) return Result.fail(404, "核查报告不存在");
         Map<String, Object> r = rows.get(0);
-        // 证书编号：查下一张流水
+        String conclusion = r.get("conclusion") == null ? "" : String.valueOf(r.get("conclusion"));
+        if (!"PASS".equalsIgnoreCase(conclusion)) {
+            return Result.fail(409, "核查报告结论为 " + conclusion + "，不能签发证书");
+        }
+        Long issued = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM cbam_certificate WHERE report_id=? AND deleted=0",
+                Long.class, reportId);
+        if (issued != null && issued > 0) {
+            return Result.fail(409, "该核查报告已签发证书，不能重复签发");
+        }
+        // 证书编号：锁企业行后按已有最大流水+1，避免并发 COUNT 冲突；cert_no 唯一键兜底
         String year = ((Number) r.get("period_year")).toString();
         Long orgId = ((Number) r.get("org_id")).longValue();
+        jdbc.queryForObject("SELECT id FROM sys_org WHERE id=? FOR UPDATE", Long.class, orgId);
         String orgPad = String.format("%06d", orgId);
         Long nextSeq = jdbc.queryForObject(
-                "SELECT COUNT(*) + 1 FROM cbam_certificate WHERE cert_no LIKE ?",
+                "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(cert_no,'-',-1) AS UNSIGNED)),0)+1 "
+                        + "FROM cbam_certificate WHERE cert_no LIKE ?",
                 Long.class, "CBAM-" + year + "-" + orgPad + "-%");
         String certNo = String.format("CBAM-%s-%s-%06d", year, orgPad, nextSeq);
         String verifyCode = randomBase36(6);
