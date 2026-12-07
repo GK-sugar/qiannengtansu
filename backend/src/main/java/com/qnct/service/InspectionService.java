@@ -332,6 +332,8 @@ public class InspectionService {
     private Map<String, Object> view(GovInspectionTask t, long checkins) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", t.getId());
+        m.put("taskNo", t.getTaskNo());
+        // 兼容派单页现有链接/展示：taskId 仍放任务编号字符串
         m.put("taskId", t.getTaskNo());
         m.put("title", t.getTitle());
         m.put("orgId", t.getOrgId());

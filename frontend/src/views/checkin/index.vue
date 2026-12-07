@@ -189,7 +189,7 @@ function mapTask(row: any): Task | null {
   const lat = Number(row?.lat)
   const lng = Number(row?.lng)
   const id = row?.id == null ? undefined : Number(row.id)
-  const taskNo = String(row?.taskNo ?? row?.task_no ?? '')
+  const taskNo = String(row?.taskNo ?? row?.task_no ?? row?.taskId ?? '')
   if (!taskNo || !Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return null
   const radius = Number(row?.radiusM ?? row?.radius_m ?? 200)
   return {
@@ -221,10 +221,11 @@ async function loadTask() {
     } else {
       const res: any = await request.get('/v1/gov/inspection/tasks', { params: { page: 1, size: 100 } })
       const records = Array.isArray(res?.data?.records) ? res.data.records : []
-      row = records.find((item: any) => String(item.taskNo ?? item.task_no ?? '').toLowerCase() === raw.toLowerCase())
+      row = records.find((item: any) => String(item.taskNo ?? item.task_no ?? item.taskId ?? '').toLowerCase() === raw.toLowerCase())
     }
+    if (!row) throw new Error(t('任务不存在或无权查看', 'Task not found or no permission'))
     task.value = mapTask(row)
-    if (!task.value) throw new Error(t('任务不存在或缺少有效核查点坐标', 'Task not found or missing valid checkpoint coords'))
+    if (!task.value) throw new Error(t('任务缺少有效核查点坐标，暂不能打卡', 'Task missing valid checkpoint coordinates'))
     locate()
   } catch (e: any) {
     taskError.value = e?.message || t('核查任务加载失败，请稍后重试', 'Failed to load task, please try again')

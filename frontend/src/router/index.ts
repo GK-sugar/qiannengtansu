@@ -8,7 +8,8 @@ import { documentTitleFor } from '@/utils/docTitle'
 /**
  * 路由设计（五端 + 公开页）
  * - 需要登录：/enterprise、/gov、/agency、/admin（守卫校验 Token 与角色）
- * - 免登录：/login、/verify/:token（公开验真页）、/checkin/:taskId（移动执法 H5 打卡）
+ * - 免登录：/login、/verify/:token（公开验真页）
+ * - /checkin/:taskId 属移动执法 H5，需 gov 登录后访问（未登录跳登录并回跳）
  */
 const routes: RouteRecordRaw[] = [
   {
@@ -42,12 +43,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/verify-cert/index.vue'),
     meta: { public: true, title: 'CBAM 证书验真', titleEn: 'CBAM Certificate Verification' }
   },
-  // 移动执法 H5 打卡（核查员手机打开，免登录 / 带任务令牌）
+  // 移动执法 H5 打卡（核查员手机打开；接口在 /api/v1/gov 下，需 gov 登录）
   {
     path: '/checkin/:taskId',
     name: 'Checkin',
     component: () => import('@/views/checkin/index.vue'),
-    meta: { public: true, title: '执法打卡', titleEn: 'Inspection Check-in', wide: true }
+    meta: { roles: ['gov', 'admin'], title: '执法打卡', titleEn: 'Inspection Check-in', wide: true }
   },
   // ============ 企业端 ============
   {
@@ -181,7 +182,7 @@ router.beforeEach((to) => {
   const menuPaths = auth.user?.menuPaths
   if (Array.isArray(menuPaths)) {
     const path = to.path
-    const alwaysAllowed = path === '/profile' || path.startsWith('/gov/city/')
+    const alwaysAllowed = path === '/profile' || path.startsWith('/gov/city/') || path.startsWith('/checkin/')
     if (!alwaysAllowed && !menuPaths.includes(path)) {
       const home = auth.user?.homePath
       return { path: home && menuPaths.includes(home) ? home : '/profile' }
