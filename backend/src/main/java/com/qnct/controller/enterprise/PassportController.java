@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -101,6 +102,69 @@ public class PassportController {
                 "SELECT id, product_name, function_unit FROM ent_product "
                         + "WHERE org_id=? AND deleted=0 AND status='ENABLED' ORDER BY id DESC",
                 currentOrgId()));
+    }
+
+    /** 企业产品建档：新企业先建产品，随后即可发起护照申请。 */
+    @PostMapping("/products")
+    @Transactional(rollbackFor = Exception.class)
+    public Result<Map<String, Object>> createProduct(@RequestBody Map<String, Object> body) {
+        String name = body.get("productName") == null ? "" : body.get("productName").toString().trim();
+        if (name.isEmpty()) {
+            return Result.fail(400, "产品名称 productName 必填");
+        }
+        if (name.length() > 128) {
+            return Result.fail(400, "产品名称最多 128 字");
+        }
+        Long orgId = currentOrgId();
+        Long duplicates = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ent_product WHERE org_id=? AND product_name=? AND deleted=0",
+                Long.class, orgId, name);
+        if (duplicates != null && duplicates > 0) {
+            return Result.fail(409, "产品已存在：" + name);
+        }
+        BigDecimal annualOutput = null;
+        if (body.get("annualOutput") != null && !body.get("annualOutput").toString().isBlank()) {
+            try {
+                annualOutput = new BigDecimal(body.get("annualOutput").toString().trim());
+            } catch (NumberFormatException e) {
+                return Result.fail(400, "年产量 annualOutput 必须是数字");
+            }
+            if (annualOutput.compareTo(BigDecimal.ZERO) < 0) {
+                return Result.fail(400, "年产量 annualOutput 不能为负数");
+            }
+        }
+        String productCode = optionalText(body.get("productCode"), 64);
+        String category = optionalText(body.get("productCategory"), 64);
+        String functionUnit = optionalText(body.get("functionUnit"), 64);
+        String productionLine = optionalText(body.get("productionLine"), 128);
+        jdbc.update("""
+                INSERT INTO ent_product
+                  (org_id, product_code, product_name, product_category, function_unit,
+                   annual_output, production_line, status, create_time, update_time)
+                VALUES (?,?,?,?,?,?,?, 'ENABLED', NOW(), NOW())
+                """, orgId, productCode, name, category, functionUnit, annualOutput, productionLine);
+        Long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        if (id == null || id <= 0) {
+            throw new BizException(500, "产品保存失败，请稍后重试");
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", id);
+        out.put("productName", name);
+        out.put("functionUnit", functionUnit == null ? "1 t" : functionUnit);
+        out.put("status", "ENABLED");
+        out.put("created", true);
+        return Result.ok(out);
+    }
+
+    private String optionalText(Object value, int maxLength) {
+        if (value == null || value.toString().isBlank()) {
+            return null;
+        }
+        String text = value.toString().trim();
+        if (text.length() > maxLength) {
+            throw new BizException(400, "字段长度超过 " + maxLength + " 字");
+        }
+        return text;
     }
 
     /** 新建护照申请：写入 passport_application（DRAFT），签发前不创建 carbon_passport */

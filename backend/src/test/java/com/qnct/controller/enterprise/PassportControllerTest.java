@@ -65,6 +65,50 @@ class PassportControllerTest {
     }
 
     @Test
+    void createProductThenApplySucceedsForNewEnterprise() {
+        when(jdbc.queryForObject(contains("SELECT COUNT(*) FROM ent_product"), eq(Long.class),
+                eq(ORG_ID), eq("新产品"))).thenReturn(0L);
+        when(jdbc.queryForObject(contains("SELECT LAST_INSERT_ID()"), eq(Long.class)))
+                .thenReturn(2050L, 5651L);
+        when(jdbc.update(contains("INSERT INTO ent_product"), any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("新产品")))
+                .thenReturn(List.of(2050L));
+        when(jdbc.update(contains("INSERT INTO passport_application"), any(Object[].class))).thenReturn(1);
+
+        Result<Map<String, Object>> created = controller.createProduct(
+                Map.of("productName", "新产品", "functionUnit", "1 t"));
+        assertEquals(0, created.getCode());
+        assertEquals(2050L, created.getData().get("id"));
+        assertEquals("ENABLED", created.getData().get("status"));
+
+        Result<Map<String, Object>> applied = controller.apply(
+                Map.of("product", "新产品", "standard", "ISO 14067"));
+        assertEquals(0, applied.getCode());
+        assertEquals("SQ-2026-5651", applied.getData().get("no"));
+        verify(jdbc).update(contains("INSERT INTO ent_product"), any(Object[].class));
+        verify(jdbc).update(contains("INSERT INTO passport_application"), any(Object[].class));
+    }
+
+    @Test
+    void createProductRejectsDuplicateName() {
+        when(jdbc.queryForObject(contains("SELECT COUNT(*) FROM ent_product"), eq(Long.class),
+                eq(ORG_ID), eq("精煤"))).thenReturn(1L);
+
+        Result<Map<String, Object>> result = controller.createProduct(Map.of("productName", "精煤"));
+
+        assertEquals(409, result.getCode());
+        verify(jdbc, never()).update(contains("INSERT INTO ent_product"), any(Object[].class));
+    }
+
+    @Test
+    void createProductRejectsBlankName() {
+        Result<Map<String, Object>> result = controller.createProduct(Map.of("productName", "  "));
+
+        assertEquals(400, result.getCode());
+        verify(jdbc, never()).update(contains("INSERT INTO ent_product"), any(Object[].class));
+    }
+
+    @Test
     void applyCreatesDraftApplicationWithoutPassport() {
         when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("精煤")))
                 .thenReturn(List.of(PRODUCT_ID));

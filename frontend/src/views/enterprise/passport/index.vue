@@ -58,9 +58,13 @@
           <el-step :title="t('发证', 'Issuance')" />
         </el-steps>
         <div class="fc-tip"><el-icon><InfoFilled /></el-icon>{{ stageTip }}</div>
-        <el-button type="primary" :icon="Plus" class="fc-btn" @click="applyVisible = true">{{ t('发起新申请', 'New Application') }}</el-button>
+        <el-button type="primary" :icon="Plus" class="fc-btn" @click="openApply">{{ t('发起新申请', 'New Application') }}</el-button>
       </div>
-      <div v-else class="page-card flow-card"><el-empty :description="t('暂无护照申请', 'No passport applications')" /></div>
+      <div v-else class="page-card flow-card">
+        <el-empty :description="t('暂无护照申请', 'No passport applications')">
+          <el-button type="primary" :icon="Plus" @click="openApply">{{ t('发起首张护照申请', 'Start First Application') }}</el-button>
+        </el-empty>
+      </div>
     </div>
 
     <div class="page-card">
@@ -116,14 +120,18 @@
     <el-dialog v-model="applyVisible" :title="t('发起护照申请', 'New Passport Application')" width="560px">
       <el-form label-width="110px">
         <el-form-item :label="t('产品名称', 'Product Name')">
-          <el-select v-model="newApp.product" filterable style="width: 100%" :placeholder="t('请选择企业已有产品', 'Select an enterprise product')">
-            <el-option
-              v-for="p in products"
-              :key="p.id"
-              :label="p.function_unit ? `${p.product_name} · ${p.function_unit}` : p.product_name"
-              :value="p.product_name"
-            />
-          </el-select>
+          <div class="product-pick">
+            <el-select v-model="newApp.product" filterable style="flex: 1" :placeholder="products.length ? t('请选择企业已有产品', 'Select an enterprise product') : t('暂无产品，请先新建', 'No product yet; create one first')">
+              <el-option
+                v-for="p in products"
+                :key="p.id"
+                :label="p.function_unit ? `${p.product_name} · ${p.function_unit}` : p.product_name"
+                :value="p.product_name"
+              />
+            </el-select>
+            <el-button :icon="Plus" @click="openProductDialog">{{ t('新建产品', 'New Product') }}</el-button>
+          </div>
+          <div v-if="!products.length" class="product-empty-tip">{{ t('尚未创建产品，请先新建；创建后会自动选中并用于本次申请。', 'No product yet. Create one first; it will be selected automatically.') }}</div>
         </el-form-item>
         <el-form-item :label="t('适用标准', 'Standard')">
           <el-select v-model="newApp.standard" style="width: 100%">
@@ -135,7 +143,25 @@
       </el-form>
       <template #footer>
         <el-button @click="applyVisible = false">{{ t('取消', 'Cancel') }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="onApply">{{ t('提交申请', 'Submit') }}</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="!newApp.product" @click="onApply">{{ t('提交申请', 'Submit') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="productVisible" :title="t('新建产品', 'New Product')" width="480px">
+      <el-form label-width="100px">
+        <el-form-item :label="t('产品名称', 'Product Name')" required>
+          <el-input v-model="newProduct.productName" maxlength="128" :placeholder="t('例如：精煤（洗选产品）', 'e.g. Washed coal')" />
+        </el-form-item>
+        <el-form-item :label="t('产品大类', 'Category')">
+          <el-input v-model="newProduct.productCategory" maxlength="64" :placeholder="t('例如：原煤 / 精煤 / 磷酸铁锂', 'e.g. Coal / LFP')" />
+        </el-form-item>
+        <el-form-item :label="t('功能单位', 'Functional Unit')">
+          <el-input v-model="newProduct.functionUnit" maxlength="64" :placeholder="t('例如：1 t', 'e.g. 1 t')" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="productVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="productSubmitting" @click="onProductCreate">{{ t('保存产品', 'Save Product') }}</el-button>
       </template>
     </el-dialog>
 
@@ -200,6 +226,9 @@ const loadError = ref('')
 const applyVisible = ref(false)
 const submitting = ref(false)
 const newApp = reactive({ product: '', standard: 'ISO 14067' })
+const productVisible = ref(false)
+const productSubmitting = ref(false)
+const newProduct = reactive({ productName: '', productCategory: '', functionUnit: '1 t' })
 const current = computed(() => apps.value[0] ?? null)
 const issued = computed(() => apps.value.find(row => ['ISSUED', 'VALID', '已发证'].includes(row.status)) ?? null)
 const issuedCount = computed(() => apps.value.filter(row => ['ISSUED', 'VALID', '已发证'].includes(row.status)).length)
@@ -263,8 +292,48 @@ async function loadProducts() {
   try {
     const res: any = await request.get('/v1/enterprise/passport/products')
     products.value = Array.isArray(res?.data) ? res.data : []
+    if (!newApp.product && products.value.length) newApp.product = products.value[0].product_name
   } catch {
     products.value = []
+  }
+}
+
+function openApply() {
+  applyVisible.value = true
+}
+
+function openProductDialog() {
+  productVisible.value = true
+}
+
+async function onProductCreate() {
+  if (productSubmitting.value) return
+  const name = newProduct.productName.trim()
+  if (!name) {
+    ElMessage.warning(t('请输入产品名称', 'Enter product name'))
+    return
+  }
+  productSubmitting.value = true
+  try {
+    const res: any = await request.post('/v1/enterprise/passport/products', {
+      productName: name,
+      productCategory: newProduct.productCategory.trim() || undefined,
+      functionUnit: newProduct.functionUnit.trim() || undefined
+    })
+    if (res?.code !== 0 || res?.data?.id == null) {
+      throw new Error(res?.message || t('后端未返回产品编号', 'Backend did not return product id'))
+    }
+    await loadProducts()
+    newApp.product = name
+    productVisible.value = false
+    newProduct.productName = ''
+    newProduct.productCategory = ''
+    newProduct.functionUnit = '1 t'
+    ElMessage.success(t('产品已创建并选中，可直接提交申请', 'Product created and selected; ready to apply'))
+  } catch (e: any) {
+    ElMessage.error(t('产品创建失败：', 'Failed to create product: ') + (e?.message || t('请稍后重试', 'Please try again later')))
+  } finally {
+    productSubmitting.value = false
   }
 }
 
@@ -387,6 +456,8 @@ onMounted(async () => {
 .attach-icon { color: var(--qn-primary); }
 .attach-name { flex: 1; }
 .attach-empty { color: var(--qn-text-3); font-size: 12px; padding: 8px 0; }
+.product-pick { display: flex; gap: 8px; width: 100%; align-items: center; }
+.product-empty-tip { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--qn-text-3); }
 :deep(.el-tag--success) { background: #e6f9f2; color: #00795c; border-color: #b3ebd9; }
 :deep(.el-tag--warning) { background: #fff7e6; color: #9a5b00; border-color: #ffe1a6; }
 :deep(.el-tag--danger) { background: #fdecec; color: #a9271b; border-color: #f6c6c0; }
