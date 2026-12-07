@@ -124,6 +124,20 @@ interface FactorSource {
   unit: string
   factorValue: number
   factorId?: number
+  factorName?: string
+  source?: 'history' | 'library'
+}
+
+interface FactorOption {
+  id: number
+  factorCode?: string
+  factorName: string
+  category?: string
+  factorValue: number | string
+  unit: string
+  scope: string
+  factorYear?: number
+  geoScope?: string
 }
 
 type RecordRow = {
@@ -150,6 +164,7 @@ const form = reactive({
 
 const products = ref<ProductOption[]>([])
 const productsLoading = ref(false)
+const factorOptions = ref<FactorOption[]>([])
 
 const rawList = ref<ApiRow[]>([])
 const loading = ref(false)
@@ -200,6 +215,7 @@ const filteredRecords = computed(() => records.value.filter((r) => !year.value |
 function latestFactor(scope: string, keyword: string): FactorSource | null {
   const rows = rawList.value
     .filter((r) => r.scope === scope && r.activityName.includes(keyword))
+    .filter((r) => r.factorId != null)
     .filter((r) => r.factorValue != null && Number.isFinite(Number(r.factorValue)) && Number(r.factorValue) > 0)
     .sort((a, b) => String(b.createTime || b.period || '').localeCompare(String(a.createTime || a.period || '')))
   const row = rows[0]
@@ -208,16 +224,68 @@ function latestFactor(scope: string, keyword: string): FactorSource | null {
     activityName: row.activityName,
     unit: row.unit,
     factorValue: Number(row.factorValue),
-    factorId: row.factorId
+    factorId: row.factorId,
+    source: 'history'
   }
 }
 
-const coalFactorSource = computed(() => latestFactor('1', '煤'))
-const powerFactorSource = computed(() => latestFactor('2', '电'))
-const freightFactorSource = computed(() => latestFactor('3', '运输'))
+/** 历史因子仍存在于现行因子库时优先复用，否则回退到因子库默认因子。 */
+function currentHistoryFactor(scope: string, keyword: string): FactorSource | null {
+  const source = latestFactor(scope, keyword)
+  if (!source || source.factorId == null) return null
+  if (!factorOptions.value.length) return source
+  return factorOptions.value.some((f) => Number(f.id) === Number(source.factorId)) ? source : null
+}
+
+/** 按范围与名称关键词挑选现行因子；原煤/电力/公路等首选关键词优先。 */
+function libraryFactor(scope: string, keywords: string[], activityName: string): FactorSource | null {
+  const rank = (name: string) => {
+    const index = keywords.findIndex((keyword) => name.includes(keyword))
+    return index < 0 ? 99 : index
+  }
+  const row = factorOptions.value
+    .filter((f) => String(f.scope) === scope && Number(f.factorValue) > 0)
+    .filter((f) => rank(String(f.factorName)) < 99)
+    .sort((a, b) => {
+      const byRank = rank(String(a.factorName)) - rank(String(b.factorName))
+      if (byRank) return byRank
+      const byProvince = Number(b.geoScope === 'PROVINCE_GZ') - Number(a.geoScope === 'PROVINCE_GZ')
+      if (byProvince) return byProvince
+      const byYear = Number(b.factorYear || 0) - Number(a.factorYear || 0)
+      if (byYear) return byYear
+      return Number(b.id) - Number(a.id)
+    })[0]
+  return row ? {
+    activityName,
+    unit: row.unit,
+    factorValue: Number(row.factorValue),
+    factorId: row.id,
+    factorName: row.factorName,
+    source: 'library'
+  } : null
+}
+
+const coalFactorSource = computed(() => currentHistoryFactor('1', '煤')
+  ?? libraryFactor('1', ['原煤', '煤'], '原煤'))
+const powerFactorSource = computed(() => currentHistoryFactor('2', '电')
+  ?? libraryFactor('2', ['电力', '电网', '供电'], '电力（外购）'))
+const freightFactorSource = computed(() => currentHistoryFactor('3', '运输')
+  ?? libraryFactor('3', ['公路', '运输'], '公路运输'))
 
 function factorText(source: FactorSource | null): string {
-  return source ? `${source.factorValue}（${t('来自活动数据', 'from activity data')}）` : t('暂无，请先由后端配置因子', 'Not available, please configure factors in backend first')
+  if (!source) return t('暂无可用因子，请先在因子库配置生效版本', 'No active factor; configure one in the factor library first')
+  const origin = source.source === 'library' ? t('因子库', 'factor library') : t('活动数据', 'activity data')
+  const name = source.factorName ? ` · ${source.factorName}` : ''
+  return `${source.factorValue}（${origin}${name}）`
+}
+
+async function loadFactors() {
+  try {
+    const response = await request.get('/v1/enterprise/energy-data/factors') as { data?: FactorOption[] }
+    factorOptions.value = Array.isArray(response?.data) ? response.data : []
+  } catch {
+    factorOptions.value = []
+  }
 }
 
 async function loadProducts() {
@@ -279,15 +347,15 @@ function validate(): boolean {
     return false
   }
   if (form.coal && !coalFactorSource.value) {
-    ElMessage.warning(t('原煤排放因子尚未从后端活动数据中获取，暂不能保存', 'Coal emission factor not yet available, cannot save'))
+    ElMessage.warning(t('原煤排放因子尚未从后端因子库获取，暂不能保存', 'Coal emission factor not yet available from factor library, cannot save'))
     return false
   }
   if (form.power && !powerFactorSource.value) {
-    ElMessage.warning(t('外购电力排放因子尚未从后端活动数据中获取，暂不能保存', 'Electricity emission factor not yet available, cannot save'))
+    ElMessage.warning(t('外购电力排放因子尚未从后端因子库获取，暂不能保存', 'Electricity emission factor not yet available from factor library, cannot save'))
     return false
   }
   if (form.freight && !freightFactorSource.value) {
-    ElMessage.warning(t('运输排放因子尚未从后端活动数据中获取，暂不能保存', 'Freight emission factor not yet available, cannot save'))
+    ElMessage.warning(t('运输排放因子尚未从后端因子库获取，暂不能保存', 'Freight emission factor not yet available from factor library, cannot save'))
     return false
   }
   return true
@@ -434,6 +502,7 @@ watch(() => [form.period, form.productId, form.coal, form.power, form.freight, f
 
 onMounted(() => {
   void loadProducts()
+  void loadFactors()
   void loadRecords()
 })
 </script>

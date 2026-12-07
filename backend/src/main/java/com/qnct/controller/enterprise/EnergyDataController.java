@@ -52,7 +52,25 @@ public class EnergyDataController {
         return Result.ok(PageResult.of(mapper.selectPage(new Page<>(page, size), q)));
     }
 
-    /** 保存活动数据 —— 校验必填字段、按业务键 upsert、写入 orgId、异常向上抛出 */
+    /** 企业可用现行因子：平台因子 + 本企业因子，仅返回当前生效且在有效期内的版本。 */
+    @GetMapping("/factors")
+    public Result<List<Map<String, Object>>> factors() {
+        Long orgId = currentOrgId();
+        return Result.ok(jdbc.queryForList("""
+                SELECT id, factor_code AS factorCode, factor_name AS factorName, category,
+                       factor_value AS factorValue, unit, scope, factor_year AS factorYear,
+                       geo_scope AS geoScope, version, source_org AS sourceOrg
+                FROM emission_factor
+                WHERE deleted=0 AND status='EFFECTIVE'
+                  AND data_scope IN ('PLATFORM','ENTERPRISE')
+                  AND (valid_from IS NULL OR valid_from <= CURDATE())
+                  AND (valid_to IS NULL OR valid_to >= CURDATE())
+                  AND (owner_org_id IS NULL OR owner_org_id = ?)
+                ORDER BY scope, factor_year DESC, id DESC
+                """, orgId));
+    }
+
+    /** 保存活动数据 —— 校验必填字段、按因子库校准因子、按业务键 upsert、写入 orgId */
     @PostMapping("/save")
     @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> save(@RequestBody EntActivityData data) {
@@ -69,6 +87,9 @@ public class EnergyDataController {
         if (data.getProductId() == null) {
             return Result.fail(400, "产品 productId 必填");
         }
+        if (data.getFactorId() == null) {
+            return Result.fail(400, "排放因子 factorId 必填");
+        }
 
         // 数据隔离：强制写入当前企业 orgId，前端伪造也无效
         Long orgId = currentOrgId();
@@ -78,6 +99,31 @@ public class EnergyDataController {
         if (productCount == null || productCount == 0) {
             return Result.fail(400, "产品不存在或不属于当前企业");
         }
+        // 因子值/单位/范围一律以因子库现行版本为准，忽略客户端传入的 factorValue
+        List<Map<String, Object>> factors = jdbc.queryForList("""
+                SELECT factor_value AS factorValue, unit, scope FROM emission_factor
+                WHERE id=? AND deleted=0 AND status='EFFECTIVE'
+                  AND data_scope IN ('PLATFORM','ENTERPRISE')
+                  AND (valid_from IS NULL OR valid_from <= CURDATE())
+                  AND (valid_to IS NULL OR valid_to >= CURDATE())
+                  AND (owner_org_id IS NULL OR owner_org_id = ?)
+                """, data.getFactorId(), orgId);
+        if (factors.isEmpty()) {
+            return Result.fail(400, "排放因子不存在、未生效或不可用");
+        }
+        Map<String, Object> factor = factors.get(0);
+        BigDecimal factorValue = factor.get("factorValue") == null
+                ? null : new BigDecimal(factor.get("factorValue").toString());
+        if (factorValue == null || factorValue.compareTo(BigDecimal.ZERO) <= 0) {
+            return Result.fail(400, "排放因子值无效");
+        }
+        data.setFactorValue(factorValue);
+        if (factor.get("unit") != null) {
+            data.setUnit(factor.get("unit").toString());
+        }
+        if (factor.get("scope") != null) {
+            data.setScope(factor.get("scope").toString());
+        }
         data.setOrgId(orgId);
         data.setDataStatus(data.getDataStatus() == null ? "DRAFT" : data.getDataStatus());
         // period_type 为库表必填，按月填报缺省补 MONTH
@@ -85,9 +131,8 @@ public class EnergyDataController {
             data.setPeriodType(data.getPeriod() != null && data.getPeriod().length() == 4 ? "YEAR" : "MONTH");
         }
         data.setCreateTime(LocalDateTime.now());
-        // 计算排放量并落库：emission_co2e = quantity × factorValue，供报告聚合与 AI 上下文使用
-        BigDecimal factor = data.getFactorValue() == null ? BigDecimal.ZERO : data.getFactorValue();
-        data.setEmissionCo2e(data.getQuantity().multiply(factor).setScale(4, java.math.RoundingMode.HALF_UP));
+        // 计算排放量并落库：emission_co2e = quantity × 因子库现行因子，供报告聚合与 AI 上下文使用
+        data.setEmissionCo2e(data.getQuantity().multiply(factorValue).setScale(4, java.math.RoundingMode.HALF_UP));
 
         // 同一表单重复保存：按 org+period+product+活动名+设施+范围定位已有行，改为更新而不是新增
         if (data.getId() == null) {

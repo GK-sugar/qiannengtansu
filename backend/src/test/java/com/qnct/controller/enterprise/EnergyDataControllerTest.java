@@ -76,16 +76,20 @@ class EnergyDataControllerTest {
     void saveForcesOrgAndPersistsProduct() {
         when(jdbc.queryForObject(contains("FROM ent_product"), eq(Long.class), eq(PRODUCT_ID), eq(ORG_ID)))
                 .thenReturn(1L);
+        stubEffectiveFactor();
         Result<Map<String, Object>> result = controller.save(row(PRODUCT_ID));
         assertEquals(0, result.getCode());
         verify(mapper).insert(org.mockito.ArgumentMatchers.argThat(
-                (EntActivityData data) -> data.getOrgId() == ORG_ID && data.getProductId() == PRODUCT_ID));
+                (EntActivityData data) -> data.getOrgId() == ORG_ID && data.getProductId() == PRODUCT_ID
+                        && data.getFactorValue().compareTo(new BigDecimal("5703")) == 0
+                        && "kgCO2e/万kWh".equals(data.getUnit())));
     }
 
     @Test
     void repeatedSaveUpdatesExistingRowInsteadOfInserting() {
         when(jdbc.queryForObject(contains("FROM ent_product"), eq(Long.class), eq(PRODUCT_ID), eq(ORG_ID)))
                 .thenReturn(1L);
+        stubEffectiveFactor();
         when(jdbc.queryForList(contains("FROM ent_activity_data"), eq(Long.class),
                 eq(ORG_ID), eq("2026-10"), eq(PRODUCT_ID), eq("电力（外购）"), eq("2")))
                 .thenReturn(java.util.List.of(9001L));
@@ -104,12 +108,50 @@ class EnergyDataControllerTest {
         verify(mapper, never()).insert(any(EntActivityData.class));
     }
 
+    @Test
+    void saveIgnoresForgedClientFactorValue() {
+        when(jdbc.queryForObject(contains("FROM ent_product"), eq(Long.class), eq(PRODUCT_ID), eq(ORG_ID)))
+                .thenReturn(1L);
+        stubEffectiveFactor();
+        EntActivityData forged = row(PRODUCT_ID);
+        forged.setFactorValue(new BigDecimal("1"));
+
+        Result<Map<String, Object>> result = controller.save(forged);
+
+        assertEquals(0, result.getCode());
+        verify(mapper).insert(org.mockito.ArgumentMatchers.argThat(
+                (EntActivityData data) -> data.getFactorValue().compareTo(new BigDecimal("5703")) == 0
+                        && data.getEmissionCo2e().compareTo(new BigDecimal("570300.0000")) == 0));
+    }
+
+    @Test
+    void saveRejectsUnavailableFactor() {
+        when(jdbc.queryForObject(contains("FROM ent_product"), eq(Long.class), eq(PRODUCT_ID), eq(ORG_ID)))
+                .thenReturn(1L);
+        when(jdbc.queryForList(contains("FROM emission_factor"), eq(6001L), eq(ORG_ID)))
+                .thenReturn(java.util.List.of());
+
+        Result<Map<String, Object>> result = controller.save(row(PRODUCT_ID));
+
+        assertEquals(400, result.getCode());
+        verify(mapper, never()).insert(any(EntActivityData.class));
+    }
+
+    private void stubEffectiveFactor() {
+        when(jdbc.queryForList(contains("FROM emission_factor"), eq(6001L), eq(ORG_ID)))
+                .thenReturn(java.util.List.of(Map.of(
+                        "factorValue", new BigDecimal("5703"),
+                        "unit", "kgCO2e/万kWh",
+                        "scope", "2")));
+    }
+
     private EntActivityData row(Long productId) {
         EntActivityData row = new EntActivityData();
         row.setPeriod("2026-10");
         row.setActivityName("电力（外购）");
         row.setQuantity(new BigDecimal("100"));
         row.setUnit("万kWh");
+        row.setFactorId(6001L);
         row.setFactorValue(new BigDecimal("5703"));
         row.setScope("2");
         row.setProductId(productId);
