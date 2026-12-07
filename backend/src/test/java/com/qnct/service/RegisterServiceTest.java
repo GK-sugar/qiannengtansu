@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +60,26 @@ class RegisterServiceTest {
     @AfterEach
     void tearDown() {
         DataScopeContext.clear();
+    }
+
+    @Test
+    void licenseFileWithoutUploadTokenIsRejected() {
+        BizException error = assertThrows(BizException.class,
+                () -> service.submit(formWithLicense(88L, null)));
+
+        assertEquals(403, error.getCode());
+        verify(jdbc, never()).update(contains("INSERT INTO sys_register_apply"), any(Object[].class));
+    }
+
+    @Test
+    void licenseFileWithWrongUploadTokenIsRejected() {
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.submit(formWithLicense(88L, 123L)));
+
+        assertEquals(403, error.getCode());
+        verify(jdbc, never()).update(contains("INSERT INTO sys_register_apply"), any(Object[].class));
     }
 
     @Test
@@ -185,7 +206,16 @@ class RegisterServiceTest {
                 "ENTERPRISE", "测试碳科技有限公司", "测试碳科", "91520100TEST000001",
                 "张三", "张三", "13800001234", "test@example.com",
                 "贵州省", "贵阳市", "观山湖区", "贵阳市观山湖区测试路 1 号",
-                "新能源材料", "C3985", null,
+                "新能源材料", "C3985", null, null,
+                "regtest01", "Test12345", "张三");
+    }
+
+    private RegisterService.ApplyForm formWithLicense(Long fileId, Long token) {
+        return new RegisterService.ApplyForm(
+                "ENTERPRISE", "测试碳科技有限公司", "测试碳科", "91520100TEST000001",
+                "张三", "张三", "13800001234", "test@example.com",
+                "贵州省", "贵阳市", "观山湖区", "贵阳市观山湖区测试路 1 号",
+                "新能源材料", "C3985", fileId, token,
                 "regtest01", "Test12345", "张三");
     }
 

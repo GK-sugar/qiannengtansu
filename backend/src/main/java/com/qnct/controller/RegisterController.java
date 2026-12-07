@@ -44,7 +44,7 @@ public class RegisterController {
         return Result.ok(registerService.query(applyNo, phone));
     }
 
-    /** 资质附件（营业执照 / 核查机构资质），仅允许 PDF/JPG/PNG 且不超过 10MB */
+    /** 资质附件（营业执照 / 核查机构资质），仅允许 PDF/JPG/PNG 且不超过 10MB；返回一次性上传凭证 */
     @RateLimit(requests = 10, seconds = 60, key = "register-license")
     @PostMapping("/license")
     public Result<Map<String, Object>> license(@RequestParam("file") MultipartFile file) {
@@ -65,12 +65,14 @@ public class RegisterController {
         } catch (Exception e) {
             throw new BizException("读取上传文件失败");
         }
-        var stored = files.store("REG_LICENSE", null, name, ext, bytes, null, null);
+        long uploadToken = java.util.concurrent.ThreadLocalRandom.current().nextLong(Long.MAX_VALUE);
+        var stored = files.store("REG_LICENSE", uploadToken, name, ext, bytes, null, null);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("fileId", stored.id());
         out.put("name", stored.fileName());
         out.put("size", stored.size());
         out.put("sha256", stored.sha256());
+        out.put("uploadToken", uploadToken);
         return Result.ok(out);
     }
 

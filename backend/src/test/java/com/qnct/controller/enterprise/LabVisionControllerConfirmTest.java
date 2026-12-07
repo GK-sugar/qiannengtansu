@@ -96,6 +96,28 @@ class LabVisionControllerConfirmTest {
         verify(jdbc).update(contains("INSERT INTO lab_report_item"), any(), any(), any(), any(), any());
     }
 
+    @Test
+    void coalCheckRejectsOtherOrgReport() {
+        when(jdbc.queryForList(contains("FROM lab_report"), eq(Long.class), eq(4026L)))
+                .thenReturn(List.of(2002L));
+
+        Result<Map<String, Object>> result = controller.coalCheck(4026L);
+
+        assertEquals(403, result.getCode());
+        verify(coalService, never()).check(any());
+    }
+
+    @Test
+    void coalCheckRejectsMissingReport() {
+        when(jdbc.queryForList(contains("FROM lab_report"), eq(Long.class), eq(4026L)))
+                .thenReturn(List.of());
+
+        Result<Map<String, Object>> result = controller.coalCheck(4026L);
+
+        assertEquals(404, result.getCode());
+        verify(coalService, never()).check(any());
+    }
+
     private Map<String, Object> body() {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("reportNo", REPORT_NO);

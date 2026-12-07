@@ -66,7 +66,7 @@ public class RegisterService {
     public record ApplyForm(String orgType, String orgName, String shortName, String orgCode,
                             String legalPerson, String contactName, String contactPhone, String email,
                             String province, String city, String district, String address,
-                            String industryType, String industryCode, Long licenseFileId,
+                            String industryType, String industryCode, Long licenseFileId, Long licenseToken,
                             String username, String password, String realName) {}
 
     /** 提交注册申请：仅接受 ENTERPRISE / AGENCY，密码立即 BCrypt，落库后写入哈希链 */
@@ -119,9 +119,14 @@ public class RegisterService {
             throw conflict("该机构已通过注册，请直接登录或联系平台找回账号");
         }
         Long licenseFileId = f.licenseFileId();
-        if (licenseFileId != null && count("SELECT COUNT(*) FROM sys_file WHERE id = ? AND biz_type = 'REG_LICENSE' AND deleted = 0",
-                licenseFileId) == 0) {
-            throw new BizException("资质附件不存在，请重新上传");
+        if (licenseFileId != null) {
+            if (f.licenseToken() == null) {
+                throw new BizException(403, "资质附件缺少上传凭证，请重新上传");
+            }
+            if (count("SELECT COUNT(*) FROM sys_file WHERE id = ? AND biz_type = 'REG_LICENSE' "
+                            + "AND biz_id = ? AND deleted = 0", licenseFileId, f.licenseToken()) == 0) {
+                throw new BizException(403, "资质附件校验失败或已被使用，请重新上传");
+            }
         }
 
         String realName = trim(f.realName());
@@ -152,6 +157,13 @@ public class RegisterService {
         String applyNo = "REG-" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
                 + "-" + String.format("%06d", id);
         jdbc.update("UPDATE sys_register_apply SET apply_no = ? WHERE id = ?", applyNo, id);
+        if (licenseFileId != null) {
+            int consumed = jdbc.update("UPDATE sys_file SET biz_id = NULL WHERE id = ? AND biz_id = ?",
+                    licenseFileId, f.licenseToken());
+            if (consumed == 0) {
+                throw conflict("资质附件已被使用，请重新上传");
+            }
+        }
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("applyNo", applyNo);

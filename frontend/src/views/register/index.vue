@@ -238,6 +238,7 @@ const form = reactive({
   industryType: '',
   industryCode: '',
   licenseFileId: null as number | null,
+  licenseToken: null as number | null,
   username: '',
   password: '',
   confirmPassword: '',
@@ -279,6 +280,7 @@ async function uploadLicense(options: any) {
     fd.append('file', file)
     const r: any = await request.post('/v1/auth/register/license', fd)
     form.licenseFileId = r?.data?.fileId ?? null
+    form.licenseToken = r?.data?.uploadToken ?? null
     licenseName.value = r?.data?.name || file.name
     ElMessage.success(t('资质文件已上传', 'Qualification uploaded'))
   } catch {
@@ -289,6 +291,7 @@ async function uploadLicense(options: any) {
 }
 function clearLicense() {
   form.licenseFileId = null
+  form.licenseToken = null
   licenseName.value = ''
 }
 
@@ -329,6 +332,7 @@ async function submitApply() {
       industryType: form.industryType.trim(),
       industryCode: form.industryCode.trim(),
       licenseFileId: form.licenseFileId,
+      licenseToken: form.licenseToken,
       username: form.username.trim(),
       password: form.password,
       realName: form.realName.trim()
@@ -359,7 +363,7 @@ async function submitApply() {
 function resetForm() {
   Object.assign(form, {
     orgName: '', shortName: '', orgCode: '', legalPerson: '', contactName: '', contactPhone: '',
-    email: '', district: '', address: '', industryType: '', industryCode: '', licenseFileId: null,
+    email: '', district: '', address: '', industryType: '', industryCode: '', licenseFileId: null, licenseToken: null,
     username: '', password: '', confirmPassword: '', realName: ''
   })
   licenseName.value = ''
@@ -388,7 +392,8 @@ function reapply() {
     password: '',
     confirmPassword: '',
     realName: q.realName || q.contactName || '',
-    licenseFileId: null
+    licenseFileId: null,
+    licenseToken: null
   })
   licenseName.value = ''
   agreed.value = false

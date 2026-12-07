@@ -217,9 +217,18 @@ public class LabVisionController {
         }
     }
 
-    /** FR-09 煤质合规校验（单独查询） */
+    /** FR-09 煤质合规校验（单独查询；仅限本企业化验单） */
     @GetMapping("/{id}/coal-check")
     public Result<Map<String, Object>> coalCheck(@PathVariable Long id) {
+        Long orgId = SecurityUtils.orgId();
+        List<Long> owners = jdbc.queryForList(
+                "SELECT org_id FROM lab_report WHERE id=? AND deleted=0", Long.class, id);
+        if (owners.isEmpty()) {
+            return Result.fail(404, "化验单不存在");
+        }
+        if (!orgId.equals(owners.get(0))) {
+            return Result.fail(403, "无权查看其他企业的化验单");
+        }
         ComplianceResult r = coalService.check(id);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("reportId", id);
