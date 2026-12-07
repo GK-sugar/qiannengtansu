@@ -262,7 +262,9 @@ watch(() => route.params.token, loadVerify)
 .total-row { margin-top: 16px; padding: 13px 16px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: linear-gradient(90deg, rgba(0,181,129,0.16), rgba(0,209,255,0.08)); border: 1px solid rgba(0,209,255,0.25);
   span { font-size: 12px; color: #9cc9bb; }
   b { font-size: 16px; color: #4ce6b8; text-align: right; } }
-.chain-desc :deep(.el-descriptions__label) { color: #8fb3d4; }
+.chain-desc :deep(.el-descriptions__body) { background-color: transparent; }
+.chain-desc :deep(.el-descriptions__cell) { background: rgba(255, 255, 255, 0.04); border-color: rgba(120, 190, 255, 0.18); }
+.chain-desc :deep(.el-descriptions__label) { background: rgba(255, 255, 255, 0.06); color: #8fb3d4; }
 .chain-desc :deep(.el-descriptions__content) { color: #dce8f5; word-break: break-all; }
 .chain-result { margin-top: 16px; display: flex; gap: 14px; align-items: center; padding: 15px 18px; border-radius: 14px;
   &.good { background: rgba(0,181,129,0.16); border: 1px solid rgba(0,230,162,0.4); }

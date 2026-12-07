@@ -259,3 +259,11 @@ html, body, #app {
 .el-descriptions__content .cell {
   white-space: normal;
 }
+
+/* ---------- 可访问性：success 标签文字对比度（#67 Lighthouse 实测 #67c23a/#f0f9eb 仅 2.07）---------- */
+.el-tag.el-tag--success {
+  --el-tag-text-color: #2f7d1f !important;
+}
+.el-tag.el-tag--success .el-tag__content {
+  color: #2f7d1f !important;
+}
