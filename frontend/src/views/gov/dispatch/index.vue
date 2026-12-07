@@ -25,7 +25,7 @@
             <el-option :label="t('已取消', 'Canceled')" value="CANCELED" />
           </el-select>
           <el-button size="small" :loading="loading" @click="loadTasks">{{ t('刷新', 'Refresh') }}</el-button>
-          <el-button type="primary" :icon="Plus" @click="createVisible = true">{{ t('新建派单', 'New Dispatch') }}</el-button>
+          <el-button type="primary" :icon="Plus" @click="openCreate">{{ t('新建派单', 'New Dispatch') }}</el-button>
         </div>
       </div>
 
@@ -65,8 +65,16 @@
     <el-dialog v-model="createVisible" :title="t('新建核查任务', 'New Verification Task')" width="620px">
       <el-form label-width="110px">
         <el-form-item :label="t('任务标题', 'Task Title')"><el-input v-model="newTask.title" :placeholder="t('填写核查事项', 'Enter subject')" /></el-form-item>
-        <el-form-item :label="t('企业 ID', 'Enterprise ID')"><el-input v-model="newTask.orgId" :placeholder="t('被核查企业数字 ID', 'Numeric enterprise ID')" inputmode="numeric" /></el-form-item>
-        <el-form-item :label="t('核查员 ID', 'Verifier ID')"><el-input v-model="newTask.executorId" :placeholder="t('执行核查员数字 ID', 'Numeric verifier ID')" inputmode="numeric" /></el-form-item>
+        <el-form-item :label="t('被核查企业', 'Enterprise')">
+          <el-select v-model="newTask.orgId" filterable :placeholder="t('请选择企业', 'Select enterprise')" style="width: 100%">
+            <el-option v-for="e in enterpriseOptions" :key="e.id" :label="`${e.name}${e.city ? ' · ' + e.city : ''}`" :value="String(e.id)" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('执行核查员', 'Verifier')">
+          <el-select v-model="newTask.executorId" filterable :placeholder="t('请选择核查员', 'Select verifier')" style="width: 100%">
+            <el-option v-for="u in inspectorOptions" :key="u.id" :label="`${u.name}${u.city ? ' · ' + u.city : ''}`" :value="String(u.id)" />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="t('任务类型', 'Task Type')"><el-input v-model="newTask.type" :placeholder="t('如数据核查、现场执法、飞检', 'e.g. data check, field visit')" /></el-form-item>
         <el-form-item :label="t('计划开始', 'Planned Start')"><el-date-picker v-model="newTask.planStart" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
         <el-form-item :label="t('完成期限', 'Deadline')"><el-date-picker v-model="newTask.planEnd" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" style="width: 100%" /></el-form-item>
@@ -115,6 +123,8 @@ const loading = ref(false)
 const creating = ref(false)
 const loadError = ref('')
 const createVisible = ref(false)
+const enterpriseOptions = ref<Array<{ id: number; name: string; city?: string }>>([])
+const inspectorOptions = ref<Array<{ id: number; name: string; city?: string }>>([])
 const statusFilter = ref('')
 const page = ref(1)
 const pageSize = ref(10)
@@ -184,6 +194,20 @@ async function copyLink(row: InspectionTask) {
 async function openCheckin(row: InspectionTask) {
   const base = await publicOrigin()
   window.open(`${base}/checkin/${encodeURIComponent(row.taskId)}`, '_blank')
+}
+
+async function openCreate() {
+  createVisible.value = true
+  try {
+    const res = await request.get('/v1/gov/inspection/options') as {
+      data?: { enterprises?: Array<{ id: number; name: string; city?: string }>; inspectors?: Array<{ id: number; name: string; city?: string }> }
+    }
+    enterpriseOptions.value = Array.isArray(res?.data?.enterprises) ? res.data.enterprises : []
+    inspectorOptions.value = Array.isArray(res?.data?.inspectors) ? res.data.inspectors : []
+  } catch {
+    enterpriseOptions.value = []
+    inspectorOptions.value = []
+  }
 }
 
 async function onCreate() {

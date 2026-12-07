@@ -321,7 +321,11 @@ async function save() {
 }
 
 async function onDelete(row: EvidenceRow) {
-  await ElMessageBox.confirm(t('确认删除该条证据？', 'Confirm deletion of this evidence?'), t('提示', 'Confirm'), { type: 'warning' })
+  try {
+    await ElMessageBox.confirm(t('确认删除该条证据？', 'Confirm deletion of this evidence?'), t('提示', 'Confirm'), { type: 'warning' })
+  } catch {
+    return
+  }
   delId.value = row.id
   try {
     await request.delete('/v1/enterprise/evidence/' + row.id)

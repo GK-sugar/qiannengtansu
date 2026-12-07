@@ -76,7 +76,6 @@
               <template #default="{ row }">
                 <el-button v-if="row.epd_status === 'DECLARED'" link type="success" size="small" :loading="epdApproveLoading === row.id" @click="onEpdApprove(row)">{{ t('通过', 'Approve') }}</el-button>
                 <el-button v-if="row.epd_status === 'DECLARED'" link type="danger" size="small" :loading="epdRejectLoading === row.id" @click="onEpdReject(row)">{{ t('驳回', 'Reject') }}</el-button>
-                <el-button v-if="row.epd_status === 'VERIFIED'" link type="primary" size="small">{{ t('签发', 'Issue') }}</el-button>
                 <el-button link type="info" size="small" @click="showEpdDetail(row)">{{ t('详情', 'Detail') }}</el-button>
               </template>
             </el-table-column>

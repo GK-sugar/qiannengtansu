@@ -114,8 +114,10 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const form = reactive({ username: '', password: '' })
-const remember = ref(true)
+const REMEMBER_KEY = 'qnct_login_username'
+const rememberedUsername = localStorage.getItem(REMEMBER_KEY) || ''
+const form = reactive({ username: rememberedUsername, password: '' })
+const remember = ref(!!rememberedUsername)
 const loading = ref(false)
 const demoLoginEnabled = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === 'true'
 const QUICK_ACCOUNTS = computed(() => [
@@ -135,6 +137,10 @@ async function onLogin() {
   loading.value = true
   try {
     const user = await auth.login(form.username, form.password)
+    try {
+      if (remember.value) localStorage.setItem(REMEMBER_KEY, form.username)
+      else localStorage.removeItem(REMEMBER_KEY)
+    } catch { /* 隐私模式忽略 */ }
     ElMessage.success(t('欢迎回来，', 'Welcome back, ') + user.realName)
     router.push((route.query.redirect as string) || user.homePath)
   } catch (e: any) {

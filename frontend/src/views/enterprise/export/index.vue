@@ -54,7 +54,7 @@
         </el-table-column>
         <el-table-column :label="t('操作', 'Action')" width="120">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" :disabled="!row.file" @click="onDownload(row)">{{ t('下载', 'Download') }}</el-button>
+            <el-button link type="primary" size="small" :disabled="!row.fileId && !row.file" @click="onDownload(row)">{{ t('下载', 'Download') }}</el-button>
           </template>
         </el-table-column>
       </el-table>

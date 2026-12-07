@@ -17,6 +17,7 @@ import router from './router'
 import './styles/index.scss'
 import { dictLabel, autoLabel, statusTagType, loadDictsFromBackend } from './utils/statusDict'
 import { locale } from './utils/i18n'
+import { useAuthStore } from './stores/auth'
 import { applyDomI18n, installDomI18n } from './utils/domI18n'
 import { watch } from 'vue'
 
@@ -99,6 +100,13 @@ installDomI18n()
 applyDomI18n()
 watch(locale, () => { window.setTimeout(() => applyDomI18n(), 0) })
 router.afterEach(() => { window.setTimeout(() => applyDomI18n(), 0) })
+// 多 tab 会话同步：任一标签页退出/切换账号，其他页立即跟随
+window.addEventListener('storage', (event) => {
+  if (event.key !== 'qnct_token' && event.key !== 'qnct_user') return
+  const auth = useAuthStore()
+  auth.syncFromStorage()
+  if (!auth.isLoggedIn) router.push('/login').catch(() => {})
+})
 
 // 已登录状态下启动时同步一次后端字典（管理端改字典后刷新页面即可生效）
 if (localStorage.getItem('qnct_token')) {

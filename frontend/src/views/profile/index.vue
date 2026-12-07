@@ -46,7 +46,7 @@
               <div class="sr-name">{{ t('登录密码', 'Login Password') }}</div>
               <div class="sr-desc">{{ t('当前环境请联系系统管理员重置密码', 'Please contact admin to reset password') }}</div>
             </div>
-            <el-button size="small" plain disabled>{{ t('修改密码', 'Change Password') }}</el-button>
+            <el-tag size="small" type="info" round>{{ t('由管理员重置', 'Reset by admin') }}</el-tag>
           </div>
           <div class="sec-row">
             <div class="sr-main">

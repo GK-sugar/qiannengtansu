@@ -77,6 +77,10 @@ export const useAuthStore = defineStore('auth', {
       void loadDictsFromBackend()
       return user
     },
+    syncFromStorage() {
+      this.token = localStorage.getItem(TOKEN_KEY) || ''
+      this.user = this.token ? readStoredUser() : null
+    },
     setSession(token: string, user: AuthUser) {
       this.token = token
       this.user = user
