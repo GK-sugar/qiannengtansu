@@ -93,7 +93,7 @@
         <el-table-column :label="t('参考单价（元）', 'Unit Price (CNY)')" width="150">
           <template #default="{ row }"><el-input-number v-model="row.price" :min="0" :step="1000" size="small" controls-position="right" style="width: 126px" /></template>
         </el-table-column>
-        <el-table-column :label="t('金额（万元）', 'Amount (W CNY)')" width="122" align="right">
+        <el-table-column :label="t('金额（万元）', 'Amount (10k CNY)')" width="122" align="right">
           <template #default="{ row }"><b class="money">{{ ((row.qty * row.price) / 10000).toFixed(2) }}</b></template>
         </el-table-column>
       </el-table>
@@ -280,7 +280,7 @@ async function savePlan() {
 function summaryRow({ columns, data }: { columns: { property?: string }[]; data: BudgetRow[] }) {
   const idx = columns.findIndex(c => c.property === 'cat')
   const amount = data.reduce((sum, row) => sum + row.qty * row.price, 0)
-  return columns.map((_, i) => (i === idx ? t('分项小计（不含预备费）', 'Subtotal (no contingency)') : i === idx + 4 ? (amount / 10000).toFixed(2) + ' W CNY' : ''))
+  return columns.map((_, i) => (i === idx ? t('分项小计（不含预备费）', 'Subtotal (no contingency)') : i === idx + 4 ? (amount / 10000).toFixed(2) + ' 10k CNY' : ''))
 }
 
 onMounted(loadIssues)

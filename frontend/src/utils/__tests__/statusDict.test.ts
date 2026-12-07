@@ -21,6 +21,10 @@ describe('statusDict', () => {
     expect(dictLabel('RISK_LEVEL', 'HIGH')).toBe('High risk')
     expect(dictLabel('TRANSPORT_MODE', 'RAIL')).toBe('Rail')
     expect(autoLabel('PENDING_PROVINCE')).toBe('Pending provincial review')
+    expect(dictLabel('APPLY_STATUS', 'GOV_REJECTED')).toBe('Provincial rejected')
+    expect(dictLabel('APPLY_STATUS', 'AGENCY_REJECTED')).toBe('Agency rejected')
+    expect(dictLabel('MODULE', 'PASSPORT')).toBe('Passport')
+    expect(dictLabel('SCAN_RESULT', 'DISCREPANCY')).toBe('Discrepancy')
   })
 
   it('statusTagType returns a valid Element Plus tag type', () => {

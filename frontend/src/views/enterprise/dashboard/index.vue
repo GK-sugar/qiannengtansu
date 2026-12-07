@@ -157,7 +157,7 @@ const statCards = computed(() => [
   {
     label: t('绿色金融信誉分', 'Green Finance Credit Score'), value: finance.value?.score ?? null, suffix: ' 分', icon: 'Money',
     tint: '#ffb020', decimals: 0,
-    extra: finance.value?.level ? `${finance.value.level} ${t('级 · 预授信 ', '· Pre-credit ')}${Number(finance.value.creditQuotaWan || 0).toLocaleString()} ${t('万', 'W')}` : '',
+    extra: finance.value?.level ? `${finance.value.level} ${t('级 · 预授信 ', '· Pre-credit ')}${Number(finance.value.creditQuotaWan || 0).toLocaleString()} ${t('万', '10k')}` : '',
     emptyText: t('暂无真实金融数据', 'No finance data yet')
   }
 ])

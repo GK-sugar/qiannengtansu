@@ -46,7 +46,7 @@
               <div class="op-cell"><span class="op-avatar">{{ row.operator.charAt(0) }}</span>{{ row.operator }}</div>
             </template>
           </el-table-column>
-          <el-table-column prop="module" :label="t('模块', 'Module')" width="100" />
+          <el-table-column prop="module" :label="t('模块', 'Module')" width="100"><template #default="{ row }">{{ $dict('MODULE', row.module) }}</template></el-table-column>
           <el-table-column prop="action" :label="t('操作行为', 'Action')" min-width="180" show-overflow-tooltip />
           <el-table-column :label="t('请求参数', 'Request Params')" min-width="260">
             <template #default="{ row }">

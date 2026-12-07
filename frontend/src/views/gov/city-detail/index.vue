@@ -142,7 +142,7 @@ const share = computed(() => {
 
 const metrics = computed(() => [
   { label: t('排放总量', 'Total Emissions'), value: toNumber(city.value?.emission ?? city.value?.value), unit: ' tCO₂e', extra: t('市州接口汇总值', 'City API sum') },
-  { label: t('碳强度', 'Carbon Intensity'), value: toNumber(city.value?.intensity), unit: ' t/万元', extra: t('单位工业增加值', 'per 10k CNY industry VA') },
+  { label: t('碳强度', 'Carbon Intensity'), value: toNumber(city.value?.intensity), unit: t(' t/万元', ' t/10k CNY'), extra: t('单位工业增加值', 'per 10k CNY industry VA') },
   { label: t('待处置预警', 'Pending Alerts'), value: toNumber(city.value?.warnings), unit: ' 项', extra: t('市级预警字段', 'City alert field') },
   { label: t('纳入企业', 'Enterprises'), value: toNumber(city.value?.enterprises), unit: ' 家', extra: t('市级企业字段', 'City enterprise field') }
 ])

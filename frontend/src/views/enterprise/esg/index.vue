@@ -76,7 +76,7 @@
           <div class="stat-grid">
             <div class="mini-card"><div class="k">{{ t('碳数据信誉分（F7）', 'Carbon Credit Score (F7)') }}</div><div class="v">{{ fmt(data.G.score) }}<i> / 100</i></div></div>
             <div class="mini-card"><div class="k">{{ t('信用评级', 'Credit Rating') }}</div><div class="v">{{ data.G.level || '—' }}</div></div>
-            <div class="mini-card"><div class="k">{{ t('预授信额度（F8）', 'Pre-credit Quota (F8)') }}</div><div class="v">{{ fmt(data.G.creditQuotaWan) }}<i>{{ t(' 万元', '') }}</i></div></div>
+            <div class="mini-card"><div class="k">{{ t('预授信额度（F8）', 'Pre-credit Quota (F8)') }}</div><div class="v">{{ fmt(data.G.creditQuotaWan) }}<i>{{ t(' 万元', ' 10k CNY') }}</i></div></div>
             <div class="mini-card" :class="data.G.pendingAlerts > 0 ? 'danger' : ''"><div class="k">{{ t('待处理预警', 'Pending Alerts') }}</div><div class="v">{{ data.G.pendingAlerts ?? 0 }}<i>{{ t(' 条', '') }}</i></div></div>
           </div>
           <div class="sub-grid">

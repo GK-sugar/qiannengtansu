@@ -43,10 +43,10 @@
         <div class="page-card-title"><h3>{{ t('预授信额度（F8）', 'Pre-credit Quota (F8)') }}</h3><span class="f-hint" :title="formulaHint('F8')">?</span></div>
         <el-empty v-if="!profileLoaded" :description="t('暂无预授信测算', 'No pre-credit available')" />
         <template v-else>
-          <div class="credit-num">￥<b>{{ fmtWan(profile.creditQuotaWan) }}</b> {{ t('万', 'W') }}</div>
-          <div class="credit-sub">Q = {{ t('基准(', 'Base ') }}{{ fmtWan(profile.baseQuotaWan) }}{{ t('万) × k(', 'W) × k(') }}{{ profile.levelCoefficient }}，{{ profile.level }} {{ t('级系数', ' level coefficient') }} {{ profile.levelCoefficient }}</div>
+          <div class="credit-num">￥<b>{{ fmtWan(profile.creditQuotaWan) }}</b> {{ t('万', '10k') }}</div>
+          <div class="credit-sub">Q = {{ t('基准(', 'Base ') }}{{ fmtWan(profile.baseQuotaWan) }}{{ t('万) × k(', '10k) × k(') }}{{ profile.levelCoefficient }}，{{ profile.level }} {{ t('级系数', ' level coefficient') }} {{ profile.levelCoefficient }}</div>
           <el-descriptions :column="1" size="small" border>
-            <el-descriptions-item :label="t('基准额度', 'Base Quota')">{{ fmtWan(profile.baseQuotaWan) }} {{ t('万元', 'W CNY') }}</el-descriptions-item>
+            <el-descriptions-item :label="t('基准额度', 'Base Quota')">{{ fmtWan(profile.baseQuotaWan) }} {{ t('万元', '10k CNY') }}</el-descriptions-item>
             <el-descriptions-item :label="t('等级系数 k', 'Level Coefficient k')">{{ profile.levelCoefficient }}（{{ profile.level }}{{ t(' 级', ' level') }}）</el-descriptions-item>
             <el-descriptions-item :label="t('测算时间', 'Calc Time')">{{ profile.calcTime || '—' }}</el-descriptions-item>
           </el-descriptions>
@@ -64,7 +64,7 @@
         <div class="ap-head"><img src="@/assets/logo/logo.svg" style="width:30px" alt="" /><b>{{ t('碳数据信誉与预授信申请单', 'Carbon Credit & Pre-Credit Application') }}</b></div>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item :label="t('信誉分 S', 'Credit Score S')">{{ profile.score }}（{{ profile.level }}{{ t(' 级', ' level') }}）</el-descriptions-item>
-          <el-descriptions-item :label="t('预授信额度', 'Pre-credit')">{{ fmtWan(profile.creditQuotaWan) }} {{ t('万元', 'W CNY') }}</el-descriptions-item>
+          <el-descriptions-item :label="t('预授信额度', 'Pre-credit')">{{ fmtWan(profile.creditQuotaWan) }} {{ t('万元', '10k CNY') }}</el-descriptions-item>
           <el-descriptions-item :label="t('活动数据量', 'Activity Records')">{{ profile.historyCount }}{{ t(' 条', '') }}</el-descriptions-item>
           <el-descriptions-item :label="t('测算时间', 'Calc Time')">{{ profile.calcTime || '—' }}</el-descriptions-item>
         </el-descriptions>

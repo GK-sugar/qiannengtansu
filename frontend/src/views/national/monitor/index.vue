@@ -47,7 +47,7 @@
         <el-table-column :label="t('验真结果', 'Verification Result')" width="140">
           <template #default="{ row }">
             <el-tag :type="row.verifyResult === 'VERIFIED' ? 'success' : row.verifyResult === 'DISCREPANCY' ? 'danger' : 'info'" size="small" round effect="dark">
-              {{ row.verifyResult || t('未知', 'Unknown') }}
+              {{ row.verifyResult ? $dict('SCAN_RESULT', row.verifyResult) : t('未知', 'Unknown') }}
             </el-tag>
           </template>
         </el-table-column>

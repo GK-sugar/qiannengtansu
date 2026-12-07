@@ -70,13 +70,13 @@
         </div>
         <el-alert v-if="recon.deadline?.daysLeft != null" class="hint"
           :type="recon.deadline.daysLeft <= 30 ? 'warning' : 'info'" :closable="false"
-          :title="`${recon.deadline.title}${t('：截止 ', ': deadline ')}${String(recon.deadline.deadline).slice(0, 10)}${t('，还有 ', ', ')}${recon.deadline.daysLeft}${t(' 天', ' days left')}`" />
+          :title="`${localizeBackendText(recon.deadline.title)}${t('：截止 ', ': deadline ')}${String(recon.deadline.deadline).slice(0, 10)}${t('，还有 ', ', ')}${recon.deadline.daysLeft}${t(' 天', ' days left')}`" />
         <div class="sugg-list">
           <div v-for="(s, i) in recon.suggestions" :key="i" class="sugg-item">
-            <el-icon class="s-dot" :size="16"><Checked /></el-icon><span>{{ s }}</span>
+            <el-icon class="s-dot" :size="16"><Checked /></el-icon><span>{{ localizeBackendText(s) }}</span>
           </div>
         </div>
-        <div class="dim recon-note">{{ recon.note }}</div>
+        <div class="dim recon-note">{{ localizeBackendText(recon.note) }}</div>
       </template>
     </div>
   </div>
@@ -88,6 +88,7 @@ import { ElMessage } from 'element-plus'
 import { Checked } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { t } from '@/utils/i18n'
+import { localizeBackendText } from '@/utils/backendI18n'
 
 const years = [2026, 2025, 2024]
 const year = ref(2026)

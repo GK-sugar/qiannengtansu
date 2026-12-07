@@ -103,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
@@ -118,13 +118,13 @@ const form = reactive({ username: '', password: '' })
 const remember = ref(true)
 const loading = ref(false)
 const demoLoginEnabled = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === 'true'
-const QUICK_ACCOUNTS = [
+const QUICK_ACCOUNTS = computed(() => [
   { key: 'enterprise', label: t('企业端', 'Enterprise'), desc: t('煤矿 / 新能源材料', 'Coal / New Energy Materials'), username: 'enterprise', password: 'ent888', color: '#00b581' },
   { key: 'gov', label: t('省厅监管端', 'Provincial Regulator'), desc: t('省级审批部门', 'Provincial Approval Dept'), username: 'gov', password: 'gov888', color: '#4da3ff' },
   { key: 'agency', label: t('核查机构端', 'Verifier Agency'), desc: t('国际合规复核', 'International Compliance Review'), username: 'agency', password: 'agency888', color: '#a06bff' },
   { key: 'national', label: t('国家级审批端', 'National Approver'), desc: t('终审发证 · 跨国互认', 'Final Certification · Mutual Recognition'), username: 'national', password: 'nat888', color: '#ff5f56' },
   { key: 'admin', label: t('超级管理员', 'Super Admin'), desc: t('平台运维与安全', 'Platform Ops & Security'), username: 'superadmin', password: 'admin888', color: '#ffb020' }
-]
+])
 
 async function onLogin() {
   if (loading.value) return
@@ -144,7 +144,7 @@ async function onLogin() {
   }
 }
 
-async function quickLogin(account: (typeof QUICK_ACCOUNTS)[number]) {
+async function quickLogin(account: { username: string; password: string }) {
   if (!demoLoginEnabled || loading.value) return
   form.username = account.username
   form.password = account.password
