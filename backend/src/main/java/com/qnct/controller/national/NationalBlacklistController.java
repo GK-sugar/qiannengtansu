@@ -51,50 +51,69 @@ public class NationalBlacklistController {
     /** 冻结违规企业权限（全国/省/市三级同步生效） */
     @PostMapping("/freeze")
     public Result<Map<String, Object>> freeze(@RequestBody Map<String, String> body) {
-        Long id = parseLong(body.getOrDefault("id", ""), null);
-        String entName = body.getOrDefault("entName", "").trim();
-        Map<String, Object> m = new LinkedHashMap<>();
-        boolean done;
-        if (id != null) {
-            NatBlacklist r = new NatBlacklist();
-            r.setId(id);
-            r.setPenaltyStatus("FROZEN");
-            r.setUpdateTime(LocalDateTime.now());
-            done = blacklistMapper.updateById(r) > 0;
-        } else {
-            done = blacklistMapper.update(null, new UpdateWrapper<NatBlacklist>()
-                    .eq("ent_name", entName)
-                    .set("penalty_status", "FROZEN")
-                    .set("update_time", LocalDateTime.now())) > 0;
-        }
-        m.put("frozen", done);
-        m.put("entName", entName);
-        m.put("effectiveAt", LocalDateTime.now().toString());
-        return Result.ok(m);
+        return changePenaltyStatus(body, "FROZEN", "frozen");
     }
 
     /** 解除冻结 / 移出黑名单（转为观察名单） */
     @PostMapping("/release")
     public Result<Map<String, Object>> release(@RequestBody Map<String, String> body) {
-        Long id = parseLong(body.getOrDefault("id", ""), null);
+        return changePenaltyStatus(body, "OBSERVING", "released");
+    }
+
+    /**
+     * 统一的冻结/解除逻辑：
+     * - id 或 entName 至少一个，空 entName 且无 id → 400；
+     * - 记录不存在（含已逻辑删除）→ 404；
+     * - 已是目标状态 → 幂等返回 already=true；
+     * - 更新影响 0 行 → 404，不再把无效操作当成功。
+     */
+    private Result<Map<String, Object>> changePenaltyStatus(Map<String, String> body,
+                                                            String targetStatus, String resultKey) {
+        Long id = parseLong(body.get("id"), null);
         String entName = body.getOrDefault("entName", "").trim();
-        Map<String, Object> m = new LinkedHashMap<>();
-        boolean done;
-        if (id != null) {
-            NatBlacklist r = new NatBlacklist();
-            r.setId(id);
-            r.setPenaltyStatus("OBSERVING");
-            r.setUpdateTime(LocalDateTime.now());
-            done = blacklistMapper.updateById(r) > 0;
-        } else {
-            done = blacklistMapper.update(null, new UpdateWrapper<NatBlacklist>()
-                    .eq("ent_name", entName)
-                    .set("penalty_status", "OBSERVING")
-                    .set("update_time", LocalDateTime.now())) > 0;
+        if (id == null && entName.isEmpty()) {
+            return Result.fail(400, "id 或 entName 至少填写一个，entName 不能为空");
         }
-        m.put("released", done);
-        m.put("entName", entName);
-        m.put("releasedAt", LocalDateTime.now().toString());
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        boolean already;
+        if (id != null) {
+            NatBlacklist existing = blacklistMapper.selectById(id);
+            if (existing == null) {
+                return Result.fail(404, "黑名单记录不存在");
+            }
+            m.put("entName", existing.getEntName());
+            already = targetStatus.equals(existing.getPenaltyStatus());
+            if (!already) {
+                NatBlacklist r = new NatBlacklist();
+                r.setId(id);
+                r.setPenaltyStatus(targetStatus);
+                r.setUpdateTime(LocalDateTime.now());
+                if (blacklistMapper.updateById(r) == 0) {
+                    return Result.fail(404, "黑名单记录不存在");
+                }
+            }
+        } else {
+            List<NatBlacklist> matches = blacklistMapper.selectList(
+                    new QueryWrapper<NatBlacklist>().eq("ent_name", entName));
+            if (matches.isEmpty()) {
+                return Result.fail(404, "未找到企业黑名单记录：" + entName);
+            }
+            already = matches.stream().allMatch(r -> targetStatus.equals(r.getPenaltyStatus()));
+            if (!already) {
+                int updated = blacklistMapper.update(null, new UpdateWrapper<NatBlacklist>()
+                        .eq("ent_name", entName)
+                        .set("penalty_status", targetStatus)
+                        .set("update_time", LocalDateTime.now()));
+                if (updated == 0) {
+                    return Result.fail(404, "未找到企业黑名单记录：" + entName);
+                }
+            }
+            m.put("entName", entName);
+        }
+        m.put(resultKey, true);
+        m.put("already", already);
+        m.put("effectiveAt", LocalDateTime.now().toString());
         return Result.ok(m);
     }
 
