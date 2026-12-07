@@ -258,12 +258,37 @@ public class CbamCertController {
         return total == null ? Result.ok(rows) : Result.okPage(rows, total);
     }
 
-    /** 吊销 */
+    /** 吊销：不存在 404，已吊销幂等 */
     @PostMapping("/{id}/revoke")
-    public Result<Void> revoke(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        jdbc.update("UPDATE cbam_certificate SET status='REVOKED', revoke_by=?, revoke_time=NOW(), revoke_reason=?, update_time=NOW() WHERE id=?",
-                SecurityUtils.current().getId(), body.get("reason"), id);
-        return Result.ok(null);
+    public Result<Map<String, Object>> revoke(@PathVariable Long id,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT status, deleted FROM cbam_certificate WHERE id=?", id);
+        if (rows.isEmpty() || Integer.valueOf(1).equals(num(rows.get(0).get("deleted")))) {
+            return Result.fail(404, "证书不存在");
+        }
+        if ("REVOKED".equals(String.valueOf(rows.get(0).get("status")))) {
+            return Result.ok(Map.of("revoked", true, "already", true, "status", "REVOKED"));
+        }
+        Object reason = body == null ? null : body.get("reason");
+        int updated = jdbc.update("UPDATE cbam_certificate SET status='REVOKED', revoke_by=?, revoke_time=NOW(), "
+                        + "revoke_reason=?, update_time=NOW() WHERE id=? AND deleted=0 AND status<>'REVOKED'",
+                SecurityUtils.current().getId(), reason == null ? "国家级吊销" : String.valueOf(reason), id);
+        if (updated == 0) {
+            return Result.fail(409, "证书状态已变化，请刷新后重试");
+        }
+        return Result.ok(Map.of("revoked", true, "already", false, "status", "REVOKED"));
+    }
+
+    private Integer num(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return value == null ? null : Integer.valueOf(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private String randomBase36(int len) {

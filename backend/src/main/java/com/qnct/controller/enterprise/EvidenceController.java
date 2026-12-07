@@ -86,11 +86,10 @@ public class EvidenceController {
         return Result.ok(List.of());
     }
 
-    /** 删除一条证据（校验归属机构） */
+    /** 删除一条证据（校验归属机构）；不存在 404，重复删除幂等 */
     @DeleteMapping("/{id}")
     public Result<Map<String, Object>> delete(@PathVariable Long id) {
-        service.delete(id, SecurityUtils.orgId());
-        return Result.ok(Map.of("deleted", true));
+        return Result.ok(service.delete(id, SecurityUtils.orgId()));
     }
 
     private String str(Object o) {

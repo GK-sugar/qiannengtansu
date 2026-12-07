@@ -56,14 +56,22 @@ public class EvidenceChainService {
                         .orderByDesc("id"));
     }
 
-    /** 删除（校验归属机构，防止越权删除） */
-    public void delete(Long id, Long orgId) {
+    /** 删除（校验归属机构；不存在 404，重复删除幂等） */
+    public Map<String, Object> delete(Long id, Long orgId) {
         EntEvidenceChain row = mapper.selectById(id);
-        if (row == null) return;
+        if (row == null) {
+            Long exists = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ent_evidence_chain WHERE id=?", Long.class, id);
+            if (exists == null || exists == 0) {
+                throw new BizException(404, "证据不存在");
+            }
+            return Map.of("deleted", true, "already", true);
+        }
         if (orgId != null && !orgId.equals(row.getOrgId())) {
-            throw new com.qnct.common.BizException("无权删除其他机构的证据");
+            throw new BizException(403, "无权删除其他机构的证据");
         }
         mapper.deleteById(id);
+        return Map.of("deleted", true, "already", false);
     }
 
     /**

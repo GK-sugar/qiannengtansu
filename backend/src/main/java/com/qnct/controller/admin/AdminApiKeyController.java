@@ -70,9 +70,9 @@ public class AdminApiKeyController {
     }
 
     @PostMapping("/{id}/revoke")
-    public Result<Void> revoke(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> revoke(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
         String reason = body == null || body.get("reason") == null ? "管理员吊销" : String.valueOf(body.get("reason"));
-        keyService.revoke(id, reason);
-        return Result.ok(null);
+        boolean already = keyService.revoke(id, reason);
+        return Result.ok(Map.of("revoked", true, "already", already));
     }
 }

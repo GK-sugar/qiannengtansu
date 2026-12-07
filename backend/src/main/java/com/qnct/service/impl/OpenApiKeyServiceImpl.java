@@ -92,9 +92,18 @@ public class OpenApiKeyServiceImpl implements OpenApiKeyService {
     }
 
     @Override
-    public void revoke(Long id, String reason) {
+    public boolean revoke(Long id, String reason) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT status FROM sys_api_key WHERE id=?", id);
+        if (rows.isEmpty()) {
+            throw new com.qnct.common.BizException(404, "API Key 不存在");
+        }
+        if ("DISABLED".equals(String.valueOf(rows.get(0).get("status")))) {
+            return true;
+        }
         jdbc.update("UPDATE sys_api_key SET status='DISABLED', "
                         + "remark=CONCAT(IFNULL(remark,''), ' | REVOKED(', ?, ')'), update_time=NOW() WHERE id=?",
                 reason, id);
+        return false;
     }
 }

@@ -20,9 +20,8 @@ public interface OpenApiKeyService {
     /** 列表（按 org 过滤） */
     List<com.qnct.entity.SysApiKey> list(Long orgId, String roleKey);
 
-    /** 吊销 */
-    void revoke(Long id, String reason);
-
+    /** 吊销；返回 true 表示此前已吊销（幂等），不存在抛 404 */
+    boolean revoke(Long id, String reason);
     /** 内部工具：sha256 字符串 */
     String sha256(String raw);
 }
