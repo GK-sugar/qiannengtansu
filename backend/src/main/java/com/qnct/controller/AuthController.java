@@ -9,6 +9,7 @@ import com.qnct.dto.UserInfoDto;
 import com.qnct.security.JwtUtil;
 import com.qnct.security.LoginUser;
 import com.qnct.security.UserDetailsServiceImpl;
+import com.qnct.service.BlacklistGuard;
 import com.qnct.service.PermissionService;
 import jakarta.validation.Valid;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -27,11 +28,14 @@ public class AuthController {
     private final UserDetailsServiceImpl users;
     private final JwtUtil jwtUtil;
     private final PermissionService permissions;
+    private final BlacklistGuard blacklist;
 
-    public AuthController(UserDetailsServiceImpl users, JwtUtil jwtUtil, PermissionService permissions) {
+    public AuthController(UserDetailsServiceImpl users, JwtUtil jwtUtil,
+                          PermissionService permissions, BlacklistGuard blacklist) {
         this.users = users;
         this.jwtUtil = jwtUtil;
         this.permissions = permissions;
+        this.blacklist = blacklist;
     }
 
     @RateLimit(requests = 10, seconds = 60, key = "login")
@@ -44,6 +48,7 @@ public class AuthController {
             // 仅账号、账户状态或密码认证失败转 401；数据库等系统异常必须原样冒泡。
             throw new BizException(401, "账号或密码错误");
         }
+        blacklist.checkLogin(user);
         Map<String, Object> claims = new HashMap<>();
         claims.put("realName", user.getRealName());
         claims.put("roleKey", user.getRoleKey());

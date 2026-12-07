@@ -5,6 +5,7 @@ import com.qnct.common.Result;
 import com.qnct.controller.AuthController;
 import com.qnct.dto.LoginRequest;
 import com.qnct.dto.LoginResponse;
+import com.qnct.service.BlacklistGuard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,12 +28,14 @@ class AuthControllerTest {
     private JwtUtil jwtUtil;
     @Mock
     private com.qnct.service.PermissionService permissions;
+    @Mock
+    private BlacklistGuard blacklist;
 
     private AuthController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new AuthController(users, jwtUtil, permissions);
+        controller = new AuthController(users, jwtUtil, permissions, blacklist);
         lenient().when(permissions.userPerms(any())).thenReturn(
                 new com.qnct.service.PermissionService.UserPerms(java.util.Set.of(), java.util.List.of()));
     }
@@ -55,6 +58,20 @@ class AuthControllerTest {
                 "ROLE_ENTERPRISE".equals(claims.get("authority"))
                         && Long.valueOf(20L).equals(claims.get("orgId"))
                         && "测试企业".equals(claims.get("orgName"))));
+    }
+
+    @Test
+    void frozenEnterpriseLoginIsRejected() {
+        LoginUser user = new LoginUser(10L, "alice", "Alice", "enterprise", 20L,
+                "测试企业", "ROLE_ENTERPRISE", "ORG");
+        when(users.authenticate("alice", "secret")).thenReturn(user);
+        doThrow(new BizException(403, "企业已被列入黑名单并冻结")).when(blacklist).checkLogin(user);
+
+        BizException failure = assertThrows(BizException.class,
+                () -> controller.login(new LoginRequest("alice", "secret")));
+
+        assertEquals(403, failure.getCode());
+        verifyNoInteractions(jwtUtil);
     }
 
     @Test

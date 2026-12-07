@@ -12,10 +12,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final RbacInterceptor rbacInterceptor;
     private final PermissionInterceptor permissionInterceptor;
+    private final BlacklistInterceptor blacklistInterceptor;
 
-    public WebMvcConfig(RbacInterceptor rbacInterceptor, PermissionInterceptor permissionInterceptor) {
+    public WebMvcConfig(RbacInterceptor rbacInterceptor, PermissionInterceptor permissionInterceptor,
+                        BlacklistInterceptor blacklistInterceptor) {
         this.rbacInterceptor = rbacInterceptor;
         this.permissionInterceptor = permissionInterceptor;
+        this.blacklistInterceptor = blacklistInterceptor;
     }
 
     @Override
@@ -28,6 +31,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/v1/auth/login",
                         "/api/v1/auth/register/**",
                         "/api/v1/public/**",
+                        "/error",
+                        "/actuator/**"
+                );
+        // 黑名单冻结：企业非只读请求直接拒绝（登录在 AuthController 校验）
+        registry.addInterceptor(blacklistInterceptor)
+                .addPathPatterns("/api/**")
+                .excludePathPatterns(
+                        "/api/v1/auth/**",
+                        "/api/v1/public/**",
+                        "/api/v1/open/**",
                         "/error",
                         "/actuator/**"
                 );
