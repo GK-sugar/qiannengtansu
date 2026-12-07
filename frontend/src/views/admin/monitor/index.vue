@@ -72,9 +72,19 @@
       </div>
 
       <div class="page-card session-card">
-        <div class="page-card-title"><h3>{{ t('在线会话', 'Online Sessions') }}</h3></div>
-        <el-empty :description="t('后端暂未提供真实会话数据源', 'Backend does not provide real session data source')" :image-size="90" />
-        <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ t('当前认证使用无状态 JWT，不展示模拟 Redis 会话或在线人数。', 'Current auth uses stateless JWT. No simulated Redis sessions or online count displayed.') }}</div>
+        <div class="page-card-title">
+          <h3>{{ t('在线会话', 'Online Sessions') }}</h3>
+          <el-tag size="small" round type="success">{{ sessions.length }} {{ t('人', 'users') }}</el-tag>
+        </div>
+        <el-table :data="sessions" size="small" max-height="250" :empty-text="t('最近 30 分钟无活跃会话', 'No active sessions in the last 30 minutes')">
+          <el-table-column prop="username" :label="t('账号', 'Account')" width="120"><template #default="{ row }"><span class="mono">{{ row.username }}</span></template></el-table-column>
+          <el-table-column prop="real_name" :label="t('姓名', 'Name')" width="100" />
+          <el-table-column prop="org_name" :label="t('机构', 'Organization')" min-width="140" show-overflow-tooltip />
+          <el-table-column :label="t('最近活跃', 'Last Active')" width="150">
+            <template #default="{ row }">{{ formatSessionTime(row.last_active_time) }}</template>
+          </el-table-column>
+        </el-table>
+        <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ t('按 JWT 最近活跃时间统计（30 分钟窗口），不伪造会话。', 'Based on latest JWT activity within 30 minutes. No simulated sessions.') }}</div>
       </div>
     </div>
 
@@ -143,9 +153,19 @@ interface Sample {
   memory: number | null
 }
 
+interface SessionRow {
+  id: number
+  username: string
+  real_name?: string
+  org_name?: string
+  user_type?: string
+  last_active_time?: string
+}
+
 const metrics = ref<Metrics | null>(null)
 const samples = ref<Sample[]>([])
 const logs = ref<AuditLog[]>([])
+const sessions = ref<SessionRow[]>([])
 const metricsLoading = ref(false)
 const logsLoading = ref(false)
 const refreshing = ref(false)
@@ -272,10 +292,23 @@ async function loadAuditLogs() {
   }
 }
 
+async function loadSessions() {
+  try {
+    const res = await request.get('/v1/admin/monitor/sessions') as { data?: SessionRow[] }
+    sessions.value = Array.isArray(res?.data) ? res.data : []
+  } catch {
+    sessions.value = []
+  }
+}
+
+function formatSessionTime(value?: string) {
+  return value ? String(value).replace('T', ' ').slice(0, 19) : '—'
+}
+
 async function refresh() {
   refreshing.value = true
   errors.value = []
-  await Promise.all([loadMetrics(true), loadAuditLogs()])
+  await Promise.all([loadMetrics(true), loadAuditLogs(), loadSessions()])
   refreshing.value = false
 }
 

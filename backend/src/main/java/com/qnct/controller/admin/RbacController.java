@@ -17,6 +17,7 @@ import com.qnct.service.PermissionService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,6 +36,7 @@ import java.util.Set;
 public class RbacController {
 
     private static final Set<String> USER_STATUSES = Set.of("ENABLED", "DISABLED", "LOCKED");
+    private static final Set<String> USER_TYPES = Set.of("ADMIN", "GOV", "AGENCY", "ENTERPRISE");
 
     private final SysUserMapper userMapper;
     private final SysRoleMapper roleMapper;
@@ -42,16 +44,19 @@ public class RbacController {
     private final UserDetailsServiceImpl userService;
     private final JdbcTemplate jdbc;
     private final PermissionService permissionService;
+    private final PasswordEncoder passwordEncoder;
 
     public RbacController(SysUserMapper userMapper, SysRoleMapper roleMapper,
                           SysUserRoleMapper userRoleMapper, UserDetailsServiceImpl userService,
-                          JdbcTemplate jdbc, PermissionService permissionService) {
+                          JdbcTemplate jdbc, PermissionService permissionService,
+                          PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
         this.roleMapper = roleMapper;
         this.userRoleMapper = userRoleMapper;
         this.userService = userService;
         this.jdbc = jdbc;
         this.permissionService = permissionService;
+        this.passwordEncoder = passwordEncoder;
     }
 
     /** 管理员重置用户密码：BCrypt 编码后写入 sys_user，下次登录立即生效。 */
@@ -69,6 +74,156 @@ public class RbacController {
         }
         return Result.ok(Map.of("username", username, "reset", true,
                 "note", "密码已编码写入 sys_user，请通知用户尽快登录修改"));
+    }
+
+    /** 新增用户：BCrypt 初始密码 + 角色绑定；用户名唯一 */
+    @PostMapping("/users")
+    @Transactional
+    public Result<Map<String, Object>> createUser(@RequestBody Map<String, Object> body) {
+        String username = str(body.get("username"));
+        String password = str(body.get("password"));
+        String realName = str(body.get("realName"));
+        if (!username.matches("[A-Za-z0-9_.-]{3,64}")) {
+            return Result.fail(400, "用户名 3-64 位，仅允许字母/数字/._-");
+        }
+        if (password.length() < 6) {
+            return Result.fail(400, "初始密码至少 6 位");
+        }
+        if (realName.isBlank()) {
+            return Result.fail(400, "姓名 realName 必填");
+        }
+        Long orgId = asLong(body.get("orgId"));
+        if (orgId == null || count("SELECT COUNT(*) FROM sys_org WHERE id=? AND deleted=0", orgId) == 0) {
+            return Result.fail(400, "所属组织不存在");
+        }
+        String userType = str(body.get("userType")).toUpperCase();
+        if (!USER_TYPES.contains(userType)) {
+            return Result.fail(400, "用户类型必须是 " + USER_TYPES);
+        }
+        List<Long> roleIds = asLongList(body.get("roleIds"));
+        if (roleIds.isEmpty()) {
+            return Result.fail(400, "至少绑定一个角色");
+        }
+        String placeholders = String.join(",", roleIds.stream().map(ignored -> "?").toList());
+        Long roleCount = jdbc.queryForObject("SELECT COUNT(*) FROM sys_role WHERE deleted=0 "
+                + "AND status='ENABLED' AND id IN (" + placeholders + ")", Long.class, roleIds.toArray());
+        if (roleCount == null || roleCount.longValue() != roleIds.size()) {
+            return Result.fail(400, "存在无效或停用的角色");
+        }
+        SysUser user = new SysUser();
+        user.setOrgId(orgId);
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setRealName(realName);
+        user.setPhone(str(body.get("phone")));
+        user.setEmail(str(body.get("email")));
+        user.setPosition(str(body.get("position")));
+        user.setUserType(userType);
+        user.setStatus("ENABLED");
+        user.setTokenVersion(0);
+        user.setCreateTime(LocalDateTime.now());
+        user.setUpdateTime(LocalDateTime.now());
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            return Result.fail(409, "用户名已存在：" + username);
+        }
+        for (Long roleId : roleIds) {
+            SysUserRole link = new SysUserRole();
+            link.setUserId(user.getId());
+            link.setRoleId(roleId);
+            userRoleMapper.insert(link);
+        }
+        return Result.ok(Map.of("saved", true, "userId", user.getId(), "username", username));
+    }
+
+    /** 编辑用户资料：用户名不可改；密码可选重置（递增 token_version 使旧 Token 失效） */
+    @PutMapping("/users/{id}")
+    @Transactional
+    public Result<Map<String, Object>> updateUser(@PathVariable Long id,
+                                                  @RequestBody Map<String, Object> body) {
+        SysUser user = userMapper.selectById(id);
+        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+            return Result.fail(404, "用户不存在：" + id);
+        }
+        LambdaUpdateWrapper<SysUser> update = new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getId, id)
+                .set(SysUser::getUpdateTime, LocalDateTime.now());
+        if (body.get("realName") != null) {
+            String realName = str(body.get("realName"));
+            if (realName.isBlank()) return Result.fail(400, "姓名不能为空");
+            update.set(SysUser::getRealName, realName);
+        }
+        if (body.get("phone") != null) update.set(SysUser::getPhone, str(body.get("phone")));
+        if (body.get("email") != null) update.set(SysUser::getEmail, str(body.get("email")));
+        if (body.get("position") != null) update.set(SysUser::getPosition, str(body.get("position")));
+        if (body.get("userType") != null) {
+            String userType = str(body.get("userType")).toUpperCase();
+            if (!USER_TYPES.contains(userType)) return Result.fail(400, "用户类型必须是 " + USER_TYPES);
+            update.set(SysUser::getUserType, userType);
+        }
+        if (body.get("orgId") != null) {
+            Long orgId = asLong(body.get("orgId"));
+            if (orgId == null || count("SELECT COUNT(*) FROM sys_org WHERE id=? AND deleted=0", orgId) == 0) {
+                return Result.fail(400, "所属组织不存在");
+            }
+            update.set(SysUser::getOrgId, orgId);
+        }
+        if (body.get("password") != null) {
+            String password = str(body.get("password"));
+            if (password.length() < 6) return Result.fail(400, "新密码至少 6 位");
+            update.set(SysUser::getPassword, passwordEncoder.encode(password))
+                    .setSql("token_version = token_version + 1");
+        }
+        userMapper.update(null, update);
+        return Result.ok(Map.of("saved", true, "userId", id));
+    }
+
+    /** 角色启停：超管角色固定启用 */
+    @PutMapping("/roles/{id}/status")
+    public Result<Map<String, Object>> roleStatus(@PathVariable Long id,
+                                                  @RequestBody Map<String, String> body) {
+        SysRole role = roleMapper.selectById(id);
+        if (role == null || Integer.valueOf(1).equals(role.getDeleted())) {
+            return Result.fail(404, "角色不存在：" + id);
+        }
+        if ("SUPER_ADMIN".equals(role.getRoleCode())) {
+            return Result.fail(400, "超管角色固定启用，不允许停用");
+        }
+        String status = body == null ? null : body.get("status");
+        if (!"ENABLED".equals(status) && !"DISABLED".equals(status)) {
+            return Result.fail(400, "状态只能是 ENABLED 或 DISABLED");
+        }
+        roleMapper.update(null, new LambdaUpdateWrapper<SysRole>()
+                .eq(SysRole::getId, id)
+                .set(SysRole::getStatus, status)
+                .set(SysRole::getUpdateTime, LocalDateTime.now()));
+        permissionService.clearAll();
+        return Result.ok(Map.of("roleId", id, "status", status));
+    }
+
+    private long count(String sql, Object arg) {
+        Long n = jdbc.queryForObject(sql, Long.class, arg);
+        return n == null ? 0 : n;
+    }
+
+    private static String str(Object value) {
+        return value == null ? "" : String.valueOf(value).trim();
+    }
+
+    private static Long asLong(Object value) {
+        if (value instanceof Number n) return n.longValue();
+        if (value == null) return null;
+        try {
+            return Long.valueOf(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static List<Long> asLongList(Object value) {
+        if (!(value instanceof List<?> list)) return List.of();
+        return list.stream().map(RbacController::asLong).filter(Objects::nonNull).distinct().toList();
     }
 
     @GetMapping("/users")
@@ -184,8 +339,34 @@ public class RbacController {
     }
 
     @GetMapping("/roles")
-    public Result<List<SysRole>> roles() {
-        return Result.ok(roleMapper.selectList(new LambdaQueryWrapper<SysRole>().orderByAsc(SysRole::getId)));
+    public Result<List<Map<String, Object>>> roles() {
+        List<SysRole> list = roleMapper.selectList(new LambdaQueryWrapper<SysRole>().orderByAsc(SysRole::getId));
+        Map<Long, Long> userCounts = new HashMap<>();
+        for (Map<String, Object> row : jdbc.queryForList(
+                "SELECT ur.role_id, COUNT(*) AS c FROM sys_user_role ur "
+                        + "JOIN sys_user u ON u.id=ur.user_id AND u.deleted=0 GROUP BY ur.role_id")) {
+            userCounts.put(((Number) row.get("role_id")).longValue(), ((Number) row.get("c")).longValue());
+        }
+        Map<Long, Long> permCounts = new HashMap<>();
+        for (Map<String, Object> row : jdbc.queryForList(
+                "SELECT role_id, COUNT(*) AS c FROM sys_role_permission GROUP BY role_id")) {
+            permCounts.put(((Number) row.get("role_id")).longValue(), ((Number) row.get("c")).longValue());
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (SysRole role : list) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", role.getId());
+            m.put("roleCode", role.getRoleCode());
+            m.put("roleName", role.getRoleName());
+            m.put("roleType", role.getRoleType());
+            m.put("dataScope", role.getDataScope());
+            m.put("remark", role.getRemark());
+            m.put("status", role.getStatus());
+            m.put("userCount", userCounts.getOrDefault(role.getId(), 0L));
+            m.put("permCount", permCounts.getOrDefault(role.getId(), 0L));
+            out.add(m);
+        }
+        return Result.ok(out);
     }
 
     @PostMapping("/roles")

@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * JWT 认证过滤器：Authorization: Bearer <token>
@@ -29,6 +30,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final PermissionService permissions;
     private final JdbcTemplate jdbc;
+    /** 活跃时间刷新节流：同一用户每分钟最多写一次库 */
+    private static final Map<Long, Long> LAST_TOUCH = new ConcurrentHashMap<>();
+    private static final long TOUCH_INTERVAL_MS = 60_000L;
 
     public JwtAuthFilter(JwtUtil jwtUtil, PermissionService permissions, JdbcTemplate jdbc) {
         this.jwtUtil = jwtUtil;
@@ -66,6 +70,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         new UsernamePasswordAuthenticationToken(user, null, authorities);
                 auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(req));
                 SecurityContextHolder.getContext().setAuthentication(auth);
+                touchActive(userId);
             }
         }
         chain.doFilter(req, res);
@@ -88,6 +93,23 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return tokenVersion == currentVersion;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** 记录最近活跃时间，供管理端在线会话统计；写库失败不影响请求。 */
+    private void touchActive(Long userId) {
+        if (userId == null) return;
+        long now = System.currentTimeMillis();
+        Long previous = LAST_TOUCH.get(userId);
+        if (previous != null && now - previous < TOUCH_INTERVAL_MS) return;
+        LAST_TOUCH.put(userId, now);
+        if (LAST_TOUCH.size() > 10_000) {
+            LAST_TOUCH.entrySet().removeIf(e -> now - e.getValue() > TOUCH_INTERVAL_MS * 10);
+        }
+        try {
+            jdbc.update("UPDATE sys_user SET last_active_time=NOW() WHERE id=? AND deleted=0", userId);
+        } catch (Exception ignored) {
+            // 在线统计非关键路径，数据库抖动时不影响认证
         }
     }
 

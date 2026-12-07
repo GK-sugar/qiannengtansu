@@ -78,6 +78,20 @@
         <el-button type="danger" :loading="submitting" @click="submitAdd">{{ t('确认通报', 'Confirm Notification') }}</el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="detailVisible" :title="t('黑名单通报详情', 'Blacklist Notification Detail')" width="520px">
+      <el-descriptions v-if="detailRow" :column="1" border size="small">
+        <el-descriptions-item :label="t('违规企业', 'Enterprise')">{{ detailRow.entName || '—' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('违规事项', 'Violation')">{{ detailRow.reason || '—' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('严重级别', 'Severity')">{{ detailRow.severity === 'HIGH' ? t('重大违规', 'Major Violation') : t('一般违规', 'Minor Violation') }}</el-descriptions-item>
+        <el-descriptions-item :label="t('证据编号', 'Evidence No.')"><span class="mono">{{ detailRow.evidenceNo || '—' }}</span></el-descriptions-item>
+        <el-descriptions-item :label="t('证据来源', 'Evidence Source')">{{ sourceText(detailRow.source) }}</el-descriptions-item>
+        <el-descriptions-item :label="t('处置状态', 'Disposal Status')">{{ statusText(detailRow.penaltyStatus) }}</el-descriptions-item>
+        <el-descriptions-item :label="t('通报时间', 'Notification Time')">{{ fmt(detailRow.createTime) }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button type="primary" @click="detailVisible = false">{{ t('关闭', 'Close') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -103,6 +117,8 @@ interface Row {
 const list = ref<Row[]>([])
 const loading = ref(false)
 const addVisible = ref(false)
+const detailVisible = ref(false)
+const detailRow = ref<Row | null>(null)
 const submitting = ref(false)
 const form = reactive({ entName: '', reason: '', severity: 'HIGH', source: '数据核查', evidenceNo: '' })
 
@@ -214,7 +230,8 @@ async function submitAdd() {
 }
 
 function detail(row: Row) {
-  ElMessage.info(t('证据链', 'Evidence Chain') + '：' + (row.evidenceNo || t('暂无编号', 'No No.')) + ' · ' + (row.source || t('暂无来源', 'No Source')))
+  detailRow.value = row
+  detailVisible.value = true
 }
 
 onMounted(load)

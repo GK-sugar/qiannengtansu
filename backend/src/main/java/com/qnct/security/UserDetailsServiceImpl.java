@@ -72,6 +72,15 @@ public class UserDetailsServiceImpl implements UserDetailsService {
                 || !passwordEncoder.matches(rawPassword, user.getPassword())) {
             throw invalidCredentials();
         }
+        try {
+            LocalDateTime now = LocalDateTime.now();
+            userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                    .eq(SysUser::getId, user.getId())
+                    .set(SysUser::getLastLoginTime, now)
+                    .set(SysUser::getLastActiveTime, now));
+        } catch (Exception ignored) {
+            // 登录时间仅用于展示与在线统计，写失败不阻断认证
+        }
         return toLoginUser(user);
     }
 

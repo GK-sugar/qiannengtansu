@@ -28,7 +28,7 @@
             @keyup.enter="searchUsers"
           />
           <el-button :icon="Search" @click="searchUsers">{{ t('查询', 'Search') }}</el-button>
-          <span class="dim">{{ t('新增 / 编辑用户接口尚未提供，不在前端本地构造用户数据', 'Add / edit user API not yet available. No local user creation on frontend.') }}</span>
+          <el-button type="primary" :icon="Plus" @click="openUser()">{{ t('新增用户', 'Add User') }}</el-button>
         </div>
         <el-table :data="users" size="small" v-loading="usersLoading" :empty-text="t('暂无用户数据', 'No user data')">
           <el-table-column prop="realName" :label="t('姓名', 'Name')" width="120" />
@@ -48,8 +48,9 @@
           <el-table-column :label="t('状态', 'Status')" width="90">
             <template #default="{ row }"><el-tag size="small" :type="isEnabled(row) ? 'success' : 'info'" round>{{ isEnabled(row) ? t('启用', 'Enabled') : t('停用', 'Disabled') }}</el-tag></template>
           </el-table-column>
-          <el-table-column :label="t('操作', 'Actions')" width="250" fixed="right">
+          <el-table-column :label="t('操作', 'Actions')" width="330" fixed="right">
             <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="openUser(row)">{{ t('编辑', 'Edit') }}</el-button>
               <el-button link type="primary" size="small" @click="openBind(row)">{{ t('绑定角色', 'Bind Roles') }}</el-button>
               <el-button link type="primary" size="small" @click="openInfo(row)">{{ t('账号信息', 'Account Info') }}</el-button>
               <el-button link type="warning" size="small" @click="openReset(row)">{{ t('重置密码', 'Reset Password') }}</el-button>
@@ -76,7 +77,7 @@
       <div v-if="tab === 'roles'" class="pane">
         <div class="pane-toolbar">
           <el-button type="primary" :icon="Plus" @click="openRole">{{ t('新增角色', 'Add Role') }}</el-button>
-          <span class="dim">{{ t('角色状态、权限码和用户数没有对应读取 / 更新接口，不做本地模拟', 'Role status, permission code and user count have no read/update API. No local simulation.') }}</span>
+          <span class="dim">{{ t('角色状态与绑定用户数/权限项数由后端汇总；停用后该角色不再获得新授权。', 'Role status, bound user count and permission count are aggregated by backend.') }}</span>
         </div>
         <div v-if="roles.length" class="role-cards">
           <div v-for="role in roles" :key="role.id" class="role-card">
@@ -88,11 +89,15 @@
             <div class="role-fields">
               <div><span>{{ t('角色类型', 'Role Type') }}</span><b>{{ role.roleType || '—' }}</b></div>
               <div><span>{{ t('数据范围', 'Data Scope') }}</span><b>{{ scopeText(role.dataScope) }}</b></div>
-              <div><span>{{ t('当前页绑定用户', 'Bound Users (This Page)') }}</span><b>{{ usersOfRole(role.id).length }} {{ t('人', ' users') }}</b></div>
+              <div><span>{{ t('绑定用户', 'Bound Users') }}</span><b>{{ role.userCount ?? 0 }} {{ t('人', 'users') }}</b></div>
+              <div><span>{{ t('权限项', 'Permissions') }}</span><b>{{ role.permCount ?? 0 }}</b></div>
             </div>
             <div class="role-remark">{{ role.remark || t('暂无角色说明', 'No role description') }}</div>
             <el-button link type="primary" size="small" @click="openRolePermissions(role)">{{ t('配置菜单/接口权限', 'Configure Permissions') }}</el-button>
             <el-button link type="primary" size="small" @click="openRoleDetail(role)">{{ t('查看当前页绑定用户', 'View Bound Users on This Page') }}</el-button>
+            <el-button v-if="role.roleCode !== 'SUPER_ADMIN'" link :type="role.status === 'ENABLED' ? 'danger' : 'success'" size="small" @click="toggleRole(role)">
+              {{ role.status === 'ENABLED' ? t('停用', 'Disable') : t('启用', 'Enable') }}
+            </el-button>
           </div>
         </div>
         <el-empty v-else :description="t('暂无角色数据', 'No role data')" :image-size="80" />
@@ -133,6 +138,38 @@
         <div class="info-note">{{ t('说明：菜单权限控制侧边栏/路由可见性；接口权限由后端 PermissionInterceptor 校验；共享接口权限（认证、文件、通知、标准库、能效、AI）已默认授予所有角色。', 'Menu permissions control sidebar/route visibility; API permissions are enforced by backend PermissionInterceptor; shared API permissions (auth, files, notify, standards, energy, AI) are granted to all roles by default.') }}</div>
       </div>
     </div>
+
+    <!-- 新增 / 编辑用户 -->
+    <el-dialog v-model="userDlg" :title="userEditing ? t('编辑用户', 'Edit User') : t('新增用户', 'Add User')" width="560px">
+      <el-form :model="userForm" label-width="100px">
+        <el-form-item :label="t('登录账号', 'Username')">
+          <el-input v-model="userForm.username" :disabled="userEditing" :placeholder="t('字母/数字/._-，3-64 位', '3-64 letters/numbers/._-')" />
+        </el-form-item>
+        <el-form-item :label="userEditing ? t('重置密码', 'Reset Password') : t('初始密码', 'Initial Password')">
+          <el-input v-model="userForm.password" show-password :placeholder="userEditing ? t('留空则不修改', 'Leave blank to keep') : t('至少 6 位', 'At least 6 chars')" />
+        </el-form-item>
+        <el-form-item :label="t('姓名', 'Name')"><el-input v-model="userForm.realName" /></el-form-item>
+        <el-form-item :label="t('所属组织 ID', 'Org ID')"><el-input-number v-model="userForm.orgId" :min="1" :controls="false" style="width: 50%" /></el-form-item>
+        <el-form-item :label="t('用户类型', 'User Type')">
+          <el-select v-model="userForm.userType" style="width: 60%">
+            <el-option label="ADMIN" value="ADMIN" /><el-option label="GOV" value="GOV" />
+            <el-option label="AGENCY" value="AGENCY" /><el-option label="ENTERPRISE" value="ENTERPRISE" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('手机号', 'Phone')"><el-input v-model="userForm.phone" /></el-form-item>
+        <el-form-item :label="t('邮箱', 'Email')"><el-input v-model="userForm.email" /></el-form-item>
+        <el-form-item :label="t('岗位', 'Position')"><el-input v-model="userForm.position" /></el-form-item>
+        <el-form-item v-if="!userEditing" :label="t('绑定角色', 'Roles')">
+          <el-select v-model="userForm.roleIds" multiple style="width: 100%" :placeholder="t('至少选择一个角色', 'Select at least one role')">
+            <el-option v-for="role in roles" :key="role.id" :label="role.roleName + '（' + role.roleCode + '）'" :value="role.id" :disabled="role.status === 'DISABLED'" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="userDlg = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="userSaving" @click="saveUser">{{ t('保存', 'Save') }}</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 角色绑定 -->
     <el-dialog v-model="bindVisible" :title="t('绑定角色', 'Bind Roles') + ' · ' + (bindingRow?.username ?? '')" width="520px">
@@ -231,6 +268,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Lock, Plus, Search } from '@element-plus/icons-vue'
 import request, { unwrapData } from '@/utils/request'
 import { t } from '@/utils/i18n'
+import { errorMessage } from '@/types/api'
 
 interface UserRow {
   id: number
@@ -256,6 +294,8 @@ interface Role {
   dataScope?: string
   remark?: string
   status: string
+  userCount?: number
+  permCount?: number
 }
 
 interface PermRow {
@@ -301,6 +341,114 @@ const roleSaving = ref(false)
 const roleForm = reactive({ roleName: '', roleCode: '', roleType: 'CUSTOM', dataScope: 'ALL', remark: '' })
 const roleDetailVisible = ref(false)
 const roleDetail = ref<Role | null>(null)
+
+const userDlg = ref(false)
+const userEditing = ref(false)
+const userSaving = ref(false)
+const userEditId = ref<number | null>(null)
+const userForm = reactive({
+  username: '',
+  password: '',
+  realName: '',
+  orgId: undefined as number | undefined,
+  userType: 'ENTERPRISE',
+  phone: '',
+  email: '',
+  position: '',
+  roleIds: [] as number[]
+})
+
+function openUser(row?: UserRow) {
+  userEditing.value = !!row
+  userEditId.value = row?.id ?? null
+  Object.assign(userForm, {
+    username: row?.username ?? '',
+    password: '',
+    realName: row?.realName ?? '',
+    orgId: row?.orgId ?? undefined,
+    userType: row?.userType ?? 'ENTERPRISE',
+    phone: row?.phone ?? '',
+    email: row?.email ?? '',
+    position: row?.position ?? '',
+    roleIds: row ? [...row.roleIds] : []
+  })
+  userDlg.value = true
+}
+
+async function saveUser() {
+  if (!userForm.realName.trim()) { ElMessage.warning(t('请填写姓名', 'Enter name')); return }
+  if (!userForm.orgId) { ElMessage.warning(t('请填写所属组织 ID', 'Enter org ID')); return }
+  if (!userEditing.value && !/^[A-Za-z0-9_.-]{3,64}$/.test(userForm.username)) {
+    ElMessage.warning(t('用户名 3-64 位，仅允许字母/数字/._-', 'Username must be 3-64 chars')); return
+  }
+  if (!userEditing.value && userForm.password.length < 6) {
+    ElMessage.warning(t('初始密码至少 6 位', 'Initial password needs 6+ chars')); return
+  }
+  if (userEditing.value && userForm.password && userForm.password.length < 6) {
+    ElMessage.warning(t('新密码至少 6 位', 'New password needs 6+ chars')); return
+  }
+  if (!userEditing.value && !userForm.roleIds.length) {
+    ElMessage.warning(t('至少绑定一个角色', 'Select at least one role')); return
+  }
+  userSaving.value = true
+  try {
+    if (userEditing.value && userEditId.value) {
+      const res = await request.put(`/v1/admin/rbac/users/${userEditId.value}`, {
+        realName: userForm.realName.trim(),
+        phone: userForm.phone || undefined,
+        email: userForm.email || undefined,
+        position: userForm.position || undefined,
+        userType: userForm.userType,
+        orgId: userForm.orgId,
+        password: userForm.password || undefined
+      }) as { code?: number; msg?: string }
+      if (res?.code !== 0) throw new Error(res?.msg || t('后端未确认保存结果', 'Backend did not confirm save'))
+    } else {
+      const res = await request.post('/v1/admin/rbac/users', {
+        username: userForm.username.trim(),
+        password: userForm.password,
+        realName: userForm.realName.trim(),
+        orgId: userForm.orgId,
+        userType: userForm.userType,
+        phone: userForm.phone || undefined,
+        email: userForm.email || undefined,
+        position: userForm.position || undefined,
+        roleIds: userForm.roleIds
+      }) as { code?: number; msg?: string; data?: { saved?: boolean } }
+      if (res?.code !== 0 || !res?.data?.saved) throw new Error(res?.msg || t('后端未确认保存结果', 'Backend did not confirm save'))
+    }
+    ElMessage.success(userEditing.value ? t('用户已更新', 'User updated') : t('用户已创建', 'User created'))
+    userDlg.value = false
+    await Promise.all([loadUsers(), loadRoles()])
+  } catch (error) {
+    ElMessage.error(t('保存失败', 'Save failed') + '：' + errorMessage(error, t('请稍后重试', 'Retry later')))
+  } finally {
+    userSaving.value = false
+  }
+}
+
+async function toggleRole(role: Role) {
+  const nextStatus = role.status === 'ENABLED' ? 'DISABLED' : 'ENABLED'
+  try {
+    await ElMessageBox.confirm(
+      t('确认{action}角色「{name}」？', 'Confirm {action} role "{name}"?')
+        .replace('{action}', nextStatus === 'ENABLED' ? t('启用', 'enable') : t('停用', 'disable'))
+        .replace('{name}', role.roleName),
+      t('角色状态', 'Role Status'),
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await request.put(`/v1/admin/rbac/roles/${role.id}/status`, { status: nextStatus }) as { code?: number; msg?: string }
+    if (res?.code !== 0) throw new Error(res?.msg || t('后端未确认角色状态', 'Backend did not confirm role status'))
+    ElMessage.success(t('角色状态已更新', 'Role status updated'))
+    await loadRoles()
+  } catch (error) {
+    ElMessage.error(t('角色状态更新失败', 'Role status update failed') + '：' + errorMessage(error, t('请稍后重试', 'Retry later')))
+  }
+}
 
 const infoVisible = ref(false)
 const infoRow = ref<UserRow | null>(null)

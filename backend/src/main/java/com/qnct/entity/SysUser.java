@@ -26,6 +26,7 @@ public class SysUser {
     private String status;
     private LocalDateTime lastLoginTime;
     private String lastLoginIp;
+    private LocalDateTime lastActiveTime;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     private Long createBy;

@@ -23,6 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -47,6 +48,8 @@ class RbacControllerTest {
     private JdbcTemplate jdbc;
     @Mock
     private PermissionService permissionService;
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     private RbacController controller;
 
@@ -56,7 +59,7 @@ class RbacControllerTest {
         TableInfoHelper.initTableInfo(assistant, SysUser.class);
         TableInfoHelper.initTableInfo(assistant, SysUserRole.class);
         TableInfoHelper.initTableInfo(assistant, SysRole.class);
-        controller = new RbacController(userMapper, roleMapper, userRoleMapper, userService, jdbc, permissionService);
+        controller = new RbacController(userMapper, roleMapper, userRoleMapper, userService, jdbc, permissionService, passwordEncoder);
     }
 
     @Test
@@ -242,6 +245,53 @@ class RbacControllerTest {
 
         assertEquals(400, result.getCode());
         verify(jdbc, never()).update(contains("DELETE FROM sys_role_permission"), anyLong());
+    }
+
+    @Test
+    void createUserEncodesPasswordAndBindsRoles() {
+        when(passwordEncoder.encode("secret123")).thenReturn("ENC");
+        when(jdbc.queryForObject(contains("FROM sys_org"), eq(Long.class), eq(55L))).thenReturn(1L);
+        when(jdbc.queryForObject(contains("FROM sys_role"), eq(Long.class), any(Object[].class))).thenReturn(1L);
+        when(userMapper.insert(org.mockito.ArgumentMatchers.<SysUser>any())).thenAnswer(invocation -> {
+            SysUser saved = invocation.getArgument(0);
+            saved.setId(900L);
+            return 1;
+        });
+
+        Result<Map<String, Object>> result = controller.createUser(Map.of(
+                "username", "alice", "password", "secret123", "realName", "Alice",
+                "orgId", 55, "userType", "ENTERPRISE", "roleIds", List.of(6)));
+
+        assertEquals(0, result.getCode());
+        assertEquals(900L, result.getData().get("userId"));
+        verify(userRoleMapper).insert(org.mockito.ArgumentMatchers.<SysUserRole>argThat(
+                link -> link.getUserId() == 900L && link.getRoleId() == 6L));
+    }
+
+    @Test
+    void updateUserPersistsProfileChanges() {
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "alice"));
+        when(jdbc.queryForObject(contains("FROM sys_org"), eq(Long.class), eq(55L))).thenReturn(1L);
+        when(userMapper.update(isNull(), any())).thenReturn(1);
+
+        Result<Map<String, Object>> result = controller.updateUser(10L, Map.of(
+                "realName", "Alice2", "orgId", 55, "userType", "GOV"));
+
+        assertEquals(0, result.getCode());
+        verify(userMapper).update(isNull(), any());
+    }
+
+    @Test
+    void roleStatusToggleUpdatesAndClearsPermissionCache() {
+        SysRole target = role(9L, "CUSTOM_ROLE", "自定义角色");
+        when(roleMapper.selectById(9L)).thenReturn(target);
+        when(roleMapper.update(isNull(), any())).thenReturn(1);
+
+        Result<Map<String, Object>> result = controller.roleStatus(9L, Map.of("status", "DISABLED"));
+
+        assertEquals(0, result.getCode());
+        assertEquals("DISABLED", result.getData().get("status"));
+        verify(permissionService).clearAll();
     }
 
     private SysUser user(Long id, String username) {
