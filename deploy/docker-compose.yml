@@ -34,6 +34,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+    security_opt:
+      - no-new-privileges:true
 
   redis:
     image: redis:7-alpine
@@ -51,6 +53,8 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+    security_opt:
+      - no-new-privileges:true
 
   backend:
     build:
@@ -111,6 +115,13 @@ services:
       - "8082"
     volumes:
       - backend-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
   frontend:
     build:
@@ -119,14 +130,21 @@ services:
     container_name: qnct-frontend
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-80}:80"
+      - "${HTTP_PORT:-80}:8080"
       # HTTPS：默认配置不启用；启用时改为 nginx.ssl.conf 并取消下行注释
-      # - "${HTTPS_PORT:-443}:443"
+      # - "${HTTPS_PORT:-443}:8443"
     volumes:
       # 默认 HTTP 配置（开箱可用）；生产 HTTPS 改为 ./nginx.ssl.conf
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
       # HTTPS 证书目录（启用 nginx.ssl.conf 时挂载）
       # - ./ssl:/etc/nginx/ssl:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       - backend
 

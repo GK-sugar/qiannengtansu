@@ -12,6 +12,8 @@ ARG VITE_USE_MOCK=false
 ENV VITE_USE_MOCK=${VITE_USE_MOCK}
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.27-alpine
 COPY --from=build /workspace/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 8080
+# 跳过需写入 /etc/nginx 的入口脚本，支持只读根容器
+ENTRYPOINT ["nginx", "-g", "daemon off;"]

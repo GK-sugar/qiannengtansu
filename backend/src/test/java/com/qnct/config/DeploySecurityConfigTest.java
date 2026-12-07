@@ -23,6 +23,31 @@ class DeploySecurityConfigTest {
     }
 
     @Test
+    void nginxUsesRealIpRateLimitsAndNoDeadFilesRoute() throws Exception {
+        for (String file : new String[]{"../deploy/nginx.conf", "../deploy/nginx.ssl.conf"}) {
+            String nginx = Files.readString(Path.of(file));
+            assertTrue(nginx.contains("real_ip_header X-Forwarded-For"));
+            assertTrue(nginx.contains("zone=open_api"));
+            assertTrue(nginx.contains("zone=admin_api"));
+            assertFalse(nginx.contains("location /files/"));
+        }
+    }
+
+    @Test
+    void containersRunNonRootWithReadOnlyRootAndDroppedCapabilities() throws Exception {
+        String backend = Files.readString(Path.of("Dockerfile"));
+        String frontend = Files.readString(Path.of("../frontend/Dockerfile"));
+        String compose = Files.readString(Path.of("../deploy/docker-compose.yml"));
+
+        assertTrue(backend.contains("USER 10001:10001"));
+        assertTrue(frontend.contains("nginxinc/nginx-unprivileged"));
+        assertTrue(frontend.contains("EXPOSE 8080"));
+        assertTrue(compose.contains("read_only: true"));
+        assertTrue(compose.contains("cap_drop:"));
+        assertTrue(compose.contains("no-new-privileges:true"));
+    }
+
+    @Test
     void prometheusIsNotOpenToPublicAndSpringAllowsInternalScrape() throws Exception {
         String security = Files.readString(Path.of("src/main/java/com/qnct/config/SecurityConfig.java"));
         assertTrue(security.contains(".requestMatchers(\"/actuator/prometheus\").permitAll()"));

@@ -199,10 +199,12 @@ jobs:
           npm run build
       - name: Start Nginx with production config
         run: |
-          docker run -d --name qnct-nginx-smoke --add-host backend:127.0.0.1 -p 8088:80 \
+          docker run -d --name qnct-nginx-smoke --add-host backend:127.0.0.1 -p 8088:8080 \
             -v "$GITHUB_WORKSPACE/frontend/dist:/usr/share/nginx/html:ro" \
             -v "$GITHUB_WORKSPACE/deploy/nginx.conf:/etc/nginx/nginx.conf:ro" \
-            nginx:1.27-alpine
+            --read-only --tmpfs /tmp \
+            --entrypoint nginx \
+            nginxinc/nginx-unprivileged:1.27-alpine -g 'daemon off;'
           for i in $(seq 1 20); do
             if curl -sf http://127.0.0.1:8088/ >/dev/null; then break; fi
             sleep 1

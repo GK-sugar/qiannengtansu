@@ -16,6 +16,10 @@ FROM eclipse-temurin:17-jre
 LABEL maintainer="qh-energy-carbon-trace platform"
 WORKDIR /app
 COPY --from=build /workspace/backend/target/qnct-backend.jar /app/qnct-backend.jar
+RUN groupadd --system --gid 10001 qnct \
+    && useradd --system --uid 10001 --gid qnct --home-dir /app --shell /usr/sbin/nologin qnct \
+    && mkdir -p /app/data && chown -R 10001:10001 /app
+USER 10001:10001
 ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-Xms512m -Xmx1024m"
 EXPOSE 8082

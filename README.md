@@ -495,7 +495,7 @@ docker compose --env-file .env up -d --build
 - 访问 http://localhost/ （Nginx 托管 `frontend/dist` + `/api` 反代后端）。
 - 种子哈希链会在 V44 迁移中按 `HASH_SALT` 统一重算，自定义盐后启动验链仍应通过；更换盐后需保持 `.env` 不变。
 - **`deploy/.env` 与 `backend/.env` 不能互用**：前者给 Compose（`MYSQL_HOST=mysql`、`MYSQL_PORT=3306`、`SPRING_PROFILES_ACTIVE=prod`，且必须显式提供 `CORS_ORIGINS` / `REDIS_PASSWORD`），后者给本机 jar（`127.0.0.1` + `dev`）。直接拿 `backend/.env` 跑 `docker compose` 会在变量插值阶段失败。
-- 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `443:443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
+- 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `${HTTPS_PORT:-443}:8443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
 - MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V31，Docker 与单独 jar 的初始化路径完全一致。
