@@ -1,5 +1,6 @@
 package com.qnct.controller.enterprise;
 
+import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.CarbonPassport;
 import com.qnct.mapper.CarbonPassportMapper;
@@ -20,6 +21,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -109,6 +112,45 @@ class PassportControllerTest {
     }
 
     @Test
+    void applyLinksLatestReceivablePackage() {
+        when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("精煤")))
+                .thenReturn(List.of(PRODUCT_ID));
+        when(jdbc.queryForList(contains("FROM data_package"), eq(Long.class), eq(ORG_ID), eq(PRODUCT_ID)))
+                .thenReturn(List.of(5401L));
+        when(jdbc.queryForObject(contains("SELECT LAST_INSERT_ID()"), eq(Long.class))).thenReturn(5651L);
+        AtomicReference<Object[]> insertArgs = new AtomicReference<>();
+        when(jdbc.update(contains("INSERT INTO passport_application"), any(Object[].class)))
+                .thenAnswer(invocation -> {
+                    Object[] raw = invocation.getArguments();
+                    insertArgs.set(raw.length == 2 && raw[1] instanceof Object[]
+                            ? (Object[]) raw[1]
+                            : java.util.Arrays.copyOfRange(raw, 1, raw.length));
+                    return 1;
+                });
+
+        Result<Map<String, Object>> result = controller.apply(
+                Map.of("product", "精煤", "standard", "ISO 14067"));
+
+        assertEquals(0, result.getCode());
+        assertEquals(5401L, result.getData().get("dataPackageId"));
+        assertEquals(5401L, insertArgs.get()[3]);
+    }
+
+    @Test
+    void applyRejectsForeignDataPackage() {
+        when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("精煤")))
+                .thenReturn(List.of(PRODUCT_ID));
+        when(jdbc.queryForList(contains("FROM data_package"), eq(Long.class), eq(5401L), eq(ORG_ID)))
+                .thenReturn(List.of());
+
+        BizException error = assertThrows(BizException.class, () -> controller.apply(
+                Map.of("product", "精煤", "standard", "ISO 14067", "dataPackageId", "5401")));
+
+        assertEquals(400, error.getCode());
+        verify(jdbc, never()).update(contains("INSERT INTO passport_application"), any(Object[].class));
+    }
+
+    @Test
     void applyCreatesDraftApplicationWithoutPassport() {
         when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("精煤")))
                 .thenReturn(List.of(PRODUCT_ID));
@@ -131,14 +173,15 @@ class PassportControllerTest {
         assertEquals("DRAFT", result.getData().get("status"));
 
         Object[] args = insertArgs.get();
-        assertEquals(7, args.length);
+        assertEquals(8, args.length);
         assertTrue(String.valueOf(args[0]).startsWith("TMP-"));
         assertEquals(ORG_ID, args[1]);
         assertEquals(PRODUCT_ID, args[2]);
-        assertEquals("精煤", args[3]);
-        assertEquals("CARBON_FOOTPRINT", args[4]);
-        assertEquals("ISO 14067", args[5]);
-        assertEquals(USER_ID, args[6]);
+        assertNull(args[3]);
+        assertEquals("精煤", args[4]);
+        assertEquals("CARBON_FOOTPRINT", args[5]);
+        assertEquals("ISO 14067", args[6]);
+        assertEquals(USER_ID, args[7]);
 
         verify(jdbc).update(contains("UPDATE passport_application SET application_no=?"),
                 eq("SQ-2026-5651"), eq(5651L));

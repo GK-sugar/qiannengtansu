@@ -167,6 +167,34 @@ public class PassportController {
         return text;
     }
 
+    /** 护照申请关联数据包：显式传入则校验归属，否则自动关联该产品/企业最近一个可接收的数据包。 */
+    private Long resolveDataPackage(Map<String, String> body, Long orgId, Long productId) {
+        Object raw = body.get("dataPackageId");
+        if (raw != null && !String.valueOf(raw).isBlank()) {
+            long id;
+            try {
+                id = Long.parseLong(String.valueOf(raw).trim());
+            } catch (NumberFormatException e) {
+                throw new BizException(400, "数据包 id 无效");
+            }
+            List<Long> owned = jdbc.queryForList(
+                    "SELECT id FROM data_package WHERE id=? AND org_id=? AND deleted=0",
+                    Long.class, id, orgId);
+            if (owned.isEmpty()) {
+                throw new BizException(400, "数据包不存在或不属于当前企业");
+            }
+            return id;
+        }
+        List<Long> latest = jdbc.queryForList("""
+                SELECT id FROM data_package
+                WHERE org_id=? AND deleted=0
+                  AND status IN ('SUBMITTED','BUILT','RETURNED','REVIEWING','PASSED')
+                ORDER BY CASE WHEN product_id=? THEN 0 ELSE 1 END, create_time DESC, id DESC
+                LIMIT 1
+                """, Long.class, orgId, productId);
+        return latest.isEmpty() ? null : latest.get(0);
+    }
+
     /** 新建护照申请：写入 passport_application（DRAFT），签发前不创建 carbon_passport */
     @PostMapping("/apply")
     @Transactional(rollbackFor = Exception.class)
@@ -190,15 +218,16 @@ public class PassportController {
             return Result.fail(400, "请选择企业已有产品");
         }
         Long productId = productIds.get(0);
+        Long dataPackageId = resolveDataPackage(body, orgId, productId);
 
         String tempNo = "TMP-" + UUID.randomUUID();
         try {
             jdbc.update("""
                     INSERT INTO passport_application
-                      (application_no, org_id, product_id, product_name, apply_type, standard,
+                      (application_no, org_id, product_id, data_package_id, product_name, apply_type, standard,
                        status, create_by, create_time)
-                    VALUES (?,?,?,?,?,?, 'DRAFT', ?, NOW())
-                    """, tempNo, orgId, productId, product, applyTypeOf(standard), standard, userId);
+                    VALUES (?,?,?,?,?,?,?, 'DRAFT', ?, NOW())
+                    """, tempNo, orgId, productId, dataPackageId, product, applyTypeOf(standard), standard, userId);
         } catch (Exception e) {
             throw new BizException(500, "护照申请保存失败，请稍后重试");
         }
@@ -212,6 +241,7 @@ public class PassportController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("no", no);
         out.put("status", "DRAFT");
+        out.put("dataPackageId", dataPackageId);
         out.put("step", "草稿已保存，可补充核算报告后提交省审");
         return Result.ok(out);
     }

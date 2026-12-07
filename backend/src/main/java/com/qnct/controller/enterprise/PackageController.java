@@ -85,6 +85,9 @@ public class PackageController {
         List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
                 .eq(EntActivityData::getOrgId, orgId)).stream()
                 .filter(r -> matchPeriod(r.getPeriod(), period)).toList();
+        List<Long> productIds = rows.stream().map(EntActivityData::getProductId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        Long packageProductId = productIds.size() == 1 ? productIds.get(0) : null;
 
         String csv = buildCsv(orgName, period, standard, rows);
         String fileName = "CBAM-" + period + "-" + orgName + ".csv";
@@ -98,21 +101,22 @@ public class PackageController {
         long pkgId;
         String no = "PKG-" + tpl.toUpperCase() + "-" + period + "-"
                 + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS"));
-        String insert = "INSERT INTO data_package (package_no,org_id,name,package_type,target_region,standard,period,"
+        String insert = "INSERT INTO data_package (package_no,org_id,product_id,name,package_type,target_region,standard,period,"
                 + "package_file_id,encrypt_flag,hash_value,status,submit_time,create_by) "
-                + "VALUES (?,?,?,?,'欧盟',?,?,?,1,?,'SUBMITTED',NOW(),?)";
+                + "VALUES (?,?,?,?,?,'欧盟',?,?,?,1,?,'SUBMITTED',NOW(),?)";
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, no);
             ps.setLong(2, orgId);
-            ps.setString(3, fileName);
-            ps.setString(4, tpl.toUpperCase());
-            ps.setString(5, standard);
-            ps.setString(6, period);
-            ps.setLong(7, stored.id());
-            ps.setString(8, stored.sha256());
-            ps.setLong(9, SecurityUtils.userId());
+            ps.setObject(3, packageProductId);
+            ps.setString(4, fileName);
+            ps.setString(5, tpl.toUpperCase());
+            ps.setString(6, standard);
+            ps.setString(7, period);
+            ps.setLong(8, stored.id());
+            ps.setString(9, stored.sha256());
+            ps.setLong(10, SecurityUtils.userId());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -121,6 +125,14 @@ public class PackageController {
         }
         pkgId = key.longValue();
 
+        // 明细逐条落库，机构端 item_count 与接收校验都依赖 data_package_item
+        for (EntActivityData row : rows) {
+            jdbc.update("INSERT INTO data_package_item "
+                            + "(package_id,item_type,item_name,ref_type,ref_id,include_flag) "
+                            + "VALUES (?,?,?,?,?,1)",
+                    pkgId, "ACTIVITY", row.getActivityName(), "ent_activity_data", row.getId());
+        }
+
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("fileId", stored.id());
         m.put("file", stored.path());
@@ -128,6 +140,7 @@ public class PackageController {
         m.put("sha256", stored.sha256());
         m.put("size", stored.size());
         m.put("rows", rows.size());
+        m.put("items", rows.size());
         m.put("packageId", pkgId);
         m.put("blockSeq", block.getBlockSeq());
         m.put("hash", block.getDataHash());
