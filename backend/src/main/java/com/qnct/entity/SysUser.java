@@ -16,6 +16,7 @@ public class SysUser {
     private Long orgId;
     private String username;
     private String password;
+    private Integer tokenVersion;
     private String realName;
     private String phone;
     private String email;

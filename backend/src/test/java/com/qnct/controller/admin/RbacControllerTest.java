@@ -184,6 +184,7 @@ class RbacControllerTest {
         ArgumentCaptor<LambdaUpdateWrapper<SysUser>> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
         verify(userMapper).update(isNull(), captor.capture());
         assertTrue(captor.getValue().getSqlSet().contains("status="));
+        assertTrue(captor.getValue().getSqlSet().contains("token_version = token_version + 1"));
         assertTrue(captor.getValue().getParamNameValuePairs().containsValue("DISABLED"));
     }
 

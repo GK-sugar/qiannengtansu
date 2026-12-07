@@ -51,6 +51,7 @@ public class AuthController {
         claims.put("orgName", user.getOrgName());
         claims.put("authority", user.getAuthority());
         claims.put("dataScope", user.getDataScope());
+        claims.put("tokenVersion", users.tokenVersion(user.getId()));
         String token = jwtUtil.issue(user.getId(), user.getUsername(), claims);
         PermissionService.UserPerms perms = permissions.userPerms(user.getId());
         UserInfoDto info = new UserInfoDto(user.getId(), user.getUsername(), user.getRealName(),

@@ -86,10 +86,20 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         int updated = userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                 .eq(SysUser::getId, user.getId())
                 .set(SysUser::getPassword, encoded)
+                .setSql("token_version = token_version + 1")
                 .set(SysUser::getUpdateTime, LocalDateTime.now()));
         if (updated == 0) {
             throw new UsernameNotFoundException("用户不存在：" + username);
         }
+    }
+
+    /** 当前用户令牌版本，登录时写入 JWT。 */
+    public int tokenVersion(Long userId) {
+        if (userId == null) {
+            return 0;
+        }
+        SysUser user = userMapper.selectById(userId);
+        return user == null || user.getTokenVersion() == null ? 0 : user.getTokenVersion();
     }
 
     private SysUser requireEnabledUser(String username) {

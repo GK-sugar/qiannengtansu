@@ -175,6 +175,7 @@ public class RbacController {
         int updated = userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                 .eq(SysUser::getId, id)
                 .set(SysUser::getStatus, status)
+                .setSql("token_version = token_version + 1")
                 .set(SysUser::getUpdateTime, LocalDateTime.now()));
         if (updated == 0) {
             return Result.fail(404, "用户不存在：" + id);

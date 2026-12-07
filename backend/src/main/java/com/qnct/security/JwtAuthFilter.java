@@ -11,12 +11,14 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * JWT 认证过滤器：Authorization: Bearer <token>
@@ -26,10 +28,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final PermissionService permissions;
+    private final JdbcTemplate jdbc;
 
-    public JwtAuthFilter(JwtUtil jwtUtil, PermissionService permissions) {
+    public JwtAuthFilter(JwtUtil jwtUtil, PermissionService permissions, JdbcTemplate jdbc) {
         this.jwtUtil = jwtUtil;
         this.permissions = permissions;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -40,8 +44,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String token = header.substring(7);
             if (jwtUtil.valid(token)) {
                 Claims c = jwtUtil.parse(token);
+                Long userId = Long.valueOf(c.getId());
+                if (!currentTokenValid(userId, c.get("tokenVersion"))) {
+                    unauthorized(res, "登录状态已失效，请重新登录");
+                    return;
+                }
                 LoginUser user = new LoginUser(
-                        Long.valueOf(c.getId()),
+                        userId,
                         c.getSubject(),
                         c.get("realName", String.class),
                         c.get("roleKey", String.class),
@@ -60,5 +69,31 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(req, res);
+    }
+
+    /** 每次请求比对用户状态与 token_version：改密/停用/锁定后旧 token 立即失效。 */
+    private boolean currentTokenValid(Long userId, Object tokenVersionClaim) {
+        if (userId == null) {
+            return false;
+        }
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT status, token_version FROM sys_user WHERE id=? AND deleted=0", userId);
+            if (rows.isEmpty() || !"ENABLED".equals(String.valueOf(rows.get(0).get("status")))) {
+                return false;
+            }
+            Object dbVersion = rows.get(0).get("token_version");
+            int tokenVersion = tokenVersionClaim instanceof Number number ? number.intValue() : 0;
+            int currentVersion = dbVersion instanceof Number number ? number.intValue() : 0;
+            return tokenVersion == currentVersion;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void unauthorized(HttpServletResponse res, String msg) throws IOException {
+        res.setStatus(401);
+        res.setContentType("application/json;charset=UTF-8");
+        res.getWriter().write("{\"code\":401,\"msg\":\"" + msg + "\",\"data\":null}");
     }
 }
