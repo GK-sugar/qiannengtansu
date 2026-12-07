@@ -16,6 +16,7 @@ import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -108,44 +109,82 @@ public class RectifyController {
         }
     }
 
-    /** 提交整改计划并上链存证 */
+    /** 提交整改计划并上链存证：仅能提交本企业已存在的整改事项；重复提交幂等 */
     @PostMapping("/submit")
+    @Transactional(rollbackFor = Exception.class)
     public Result<Map<String, Object>> submit(@RequestBody Map<String, Object> body) {
-        String issueNo = String.valueOf(body.getOrDefault("issueNo", "ZG-2026-041"));
+        String issueNo = body.get("issueNo") == null ? "" : String.valueOf(body.get("issueNo")).trim();
+        if (issueNo.isEmpty()) {
+            throw new BizException(400, "整改编号 issueNo 必填");
+        }
         Long orgId = SecurityUtils.orgId();
         Long operatorId = SecurityUtils.userId();
-        Long issueId = null;
-        try {
-            String planJson = objectMapper.writeValueAsString(body.get("plan"));
-            String budgetJson = objectMapper.writeValueAsString(body.get("budget"));
-            EntRectifyIssue issue = new EntRectifyIssue();
-            issue.setIssueNo(issueNo);
-            issue.setOrgId(orgId);
-            issue.setSourceType(String.valueOf(body.getOrDefault("source", "波动预警")));
-            issue.setTopic(String.valueOf(body.getOrDefault("topic", "")));
-            issue.setRiskLevel(String.valueOf(body.getOrDefault("risk", "中")));
-            issue.setStatus("整改中");
-            issue.setPlanJson(planJson);
-            issue.setBudgetJson(budgetJson);
-            issue.setCreateTime(LocalDateTime.now());
-            issue.setUpdateTime(LocalDateTime.now());
-            issueMapper.insert(issue);
-            issueId = issue.getId();
-        } catch (BizException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new BizException(500, "整改计划保存失败，请稍后重试");
+        List<EntRectifyIssue> matches = issueMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<EntRectifyIssue>()
+                        .eq(EntRectifyIssue::getIssueNo, issueNo));
+        if (matches.isEmpty()) {
+            throw new BizException(404, "整改事项不存在");
         }
+        EntRectifyIssue issue = matches.get(0);
+        if (!orgId.equals(issue.getOrgId())) {
+            throw new BizException(403, "无权提交其他企业的整改事项");
+        }
+        if ("CLOSED".equals(issue.getStatus()) || "已闭环".equals(issue.getStatus())) {
+            throw new BizException(409, "整改事项已闭环，不能重复提交");
+        }
+        if (issue.getSubmitTime() != null || issue.getHashChainSeq() != null) {
+            Map<String, Object> done = new LinkedHashMap<>();
+            done.put("submitted", true);
+            done.put("already", true);
+            done.put("blockSeq", issue.getHashChainSeq());
+            return Result.ok(done);
+        }
+
+        String planJson;
+        String budgetJson;
+        try {
+            planJson = objectMapper.writeValueAsString(body.get("plan"));
+            budgetJson = objectMapper.writeValueAsString(body.get("budget"));
+        } catch (Exception e) {
+            throw new BizException(400, "整改计划或预算数据格式不正确");
+        }
+        issue.setSourceType(str(body.get("source"), issue.getSourceType(), "波动预警"));
+        issue.setTopic(str(body.get("topic"), issue.getTopic(), ""));
+        issue.setRiskLevel(str(body.get("risk"), issue.getRiskLevel(), "中"));
+        issue.setStatus("整改中");
+        issue.setPlanJson(planJson);
+        issue.setBudgetJson(budgetJson);
+        issue.setSubmitTime(LocalDateTime.now());
+        issue.setUpdateTime(LocalDateTime.now());
+
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("issueNo", issueNo);
         snap.put("orgId", orgId);
         snap.put("plan", body.get("plan"));
         snap.put("budget", body.get("budget"));
         snap.put("status", "整改中");
-        var block = hashChain.append("RECTIFY", issueId, issueNo, snap, operatorId);
+        var block = hashChain.append("RECTIFY", issue.getId(), issueNo, snap, operatorId);
+        issue.setHashChainSeq(block.getBlockSeq());
+        try {
+            issueMapper.updateById(issue);
+        } catch (Exception e) {
+            throw new BizException(500, "整改计划保存失败，请稍后重试");
+        }
         events.publishEvent(new BizNotificationEvent("RECTIFY", null, 1L,
                 "企业提交整改计划", "企业 " + orgId + " 提交了整改事项 " + issueNo
                         + " 的措施与预算，已上链存证（区块 #" + block.getBlockSeq() + "），待审核。"));
-        return Result.ok(Map.of("submitted", true, "blockSeq", block.getBlockSeq(), "hash", block.getDataHash()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("submitted", true);
+        out.put("already", false);
+        out.put("blockSeq", block.getBlockSeq());
+        out.put("hash", block.getDataHash());
+        return Result.ok(out);
+    }
+
+    private String str(Object value, String fallback, String defaultValue) {
+        if (value != null && !value.toString().isBlank()) {
+            return value.toString();
+        }
+        return fallback == null || fallback.isBlank() ? defaultValue : fallback;
     }
 }

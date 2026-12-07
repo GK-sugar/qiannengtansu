@@ -35,11 +35,22 @@ class AuditSnapshotRegistryTest {
     @Test
     void matchesCreateRuleWithoutKey() {
         AuditSnapshotRegistry.MatchedRule matched = registry.match(
-                "POST", "/api/v1/enterprise/rectify/submit", Map.of("issueNo", "ZG-1"));
+                "POST", "/api/v1/admin/rbac/roles", Map.of("roleName", "审核员"));
 
         assertNotNull(matched);
         assertEquals(AuditSnapshotRule.SnapshotMode.CREATE, matched.rule().mode());
         assertNull(matched.resourceKey());
+    }
+
+    @Test
+    void rectifySubmitMatchesUpdateRuleByIssueNo() {
+        AuditSnapshotRegistry.MatchedRule matched = registry.match(
+                "POST", "/api/v1/enterprise/rectify/submit", Map.of("issueNo", "ZG-2026-041"));
+
+        assertNotNull(matched);
+        assertEquals(AuditSnapshotRule.SnapshotMode.UPDATE, matched.rule().mode());
+        assertEquals("ent_rectify_issue", matched.rule().table());
+        assertEquals("ZG-2026-041", matched.resourceKey());
     }
 
     @Test

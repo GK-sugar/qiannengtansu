@@ -60,8 +60,10 @@ public class AuditSnapshotRegistry {
                     "PASSPORT", "SUBMIT_PASSPORT", "PASSPORT_APPLICATION", "passport_application",
                     "id,application_no,org_id,product_id,data_package_id,product_name,standard,status,submit_time",
                     AuditSnapshotRule.IdSource.PATH, "passportNo", "application_no"),
-            AuditSnapshotRule.create("POST", "/api/v1/enterprise/rectify/submit",
-                    "RECTIFY", "SUBMIT_RECTIFY", "ENT_RECTIFY_ISSUE"),
+            AuditSnapshotRule.update("POST", "/api/v1/enterprise/rectify/submit",
+                    "RECTIFY", "SUBMIT_RECTIFY", "ENT_RECTIFY_ISSUE", "ent_rectify_issue",
+                    "id,issue_no,org_id,source_type,topic,risk_level,status,hash_chain_seq,submit_time",
+                    AuditSnapshotRule.IdSource.BODY, "issueNo", "issue_no"),
 
             // ---------- 国家级：黑名单、终审、CBAM 证书 ----------
             AuditSnapshotRule.update("POST", "/api/v1/national/blacklist/freeze",
