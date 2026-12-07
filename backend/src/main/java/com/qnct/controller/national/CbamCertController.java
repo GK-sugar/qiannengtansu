@@ -1,5 +1,6 @@
 package com.qnct.controller.national;
 
+import com.qnct.common.BizException;
 import com.qnct.common.PageQuery;
 import com.qnct.common.Result;
 import com.qnct.entity.CbamCertificate;
@@ -10,6 +11,8 @@ import com.qnct.service.HashChainService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -164,16 +167,11 @@ public class CbamCertController {
         if (issued != null && issued > 0) {
             return Result.fail(409, "该核查报告已签发证书，不能重复签发");
         }
-        // 证书编号：锁企业行后按已有最大流水+1，避免并发 COUNT 冲突；cert_no 唯一键兜底
+        // 证书编号：按 (年度, 企业) 序列表在事务内锁行分配，避免并发读到旧快照；cert_no 唯一键兜底
         String year = ((Number) r.get("period_year")).toString();
         Long orgId = ((Number) r.get("org_id")).longValue();
         jdbc.queryForObject("SELECT id FROM sys_org WHERE id=? FOR UPDATE", Long.class, orgId);
-        String orgPad = String.format("%06d", orgId);
-        Long nextSeq = jdbc.queryForObject(
-                "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(cert_no,'-',-1) AS UNSIGNED)),0)+1 "
-                        + "FROM cbam_certificate WHERE cert_no LIKE ?",
-                Long.class, "CBAM-" + year + "-" + orgPad + "-%");
-        String certNo = String.format("CBAM-%s-%s-%06d", year, orgPad, nextSeq);
+        String certNo = nextCertNo(year, orgId);
         String verifyCode = randomBase36(6);
 
         String cnCode = (String) body.get("cnCode");
@@ -204,7 +202,13 @@ public class CbamCertController {
         c.setIssueBy(currentUserId);
         c.setIssueTime(LocalDateTime.now());
         c.setVerifyCode(verifyCode);
-        mapper.insert(c);
+        try {
+            mapper.insert(c);
+        } catch (DuplicateKeyException e) {
+            // 序列分配正常情况下不会撞号；唯一键兜底时返回 409，避免 500
+            log.warn("CBAM 证书编号冲突，certNo={} reportId={}", certNo, reportId, e);
+            throw new BizException(409, "证书编号冲突，请刷新后重试");
+        }
 
         // 签发即渲染证书文件（A4 可打印）→ sys_file 落库 → SHA-256 写哈希链
         Map<String, Object> doc = generateDocument(c);
@@ -317,6 +321,49 @@ public class CbamCertController {
         String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         for (int i = 0; i < len; i++) sb.append(chars.charAt(rand.nextInt(chars.length())));
         return sb.toString();
+    }
+
+    /**
+     * 按 (年度, 企业) 分配证书流水号：
+     *   1. 首次为 seq_key 建行时用历史 MAX(流水)+1 初始化，避免与已发证书撞号；
+     *   2. SELECT ... FOR UPDATE 锁行取号并自增，保证并发下编号唯一且递增。
+     */
+    /**
+     * 按 (年度, 企业) 分配证书流水号：
+     *   1. 首次为 seq_key 建行时用历史 MAX(流水)+1 初始化，避免与已发证书撞号；
+     *   2. SELECT ... FOR UPDATE 锁行取号并自增，保证并发下编号唯一且递增。
+     * 注意：初始化用普通 SELECT + INSERT VALUES，不使用 INSERT ... SELECT，
+     *       否则 RR 下两个事务会互相持有对方前缀区间的 gap lock 而进入死锁。
+     */
+    private String nextCertNo(String year, Long orgId) {
+        String orgPad = String.format("%06d", orgId);
+        String seqKey = year + "-" + orgPad;
+        String prefix = "CBAM-" + year + "-" + orgPad + "-";
+        // 先做无锁一致性读判断序列行是否存在；缺失时再初始化。
+        // 不能对不存在的行直接 FOR UPDATE：RR 下会拿 gap lock，跨前缀并发插入互相等待甚至死锁。
+        try {
+            jdbc.queryForObject(
+                    "SELECT next_seq FROM cbam_cert_sequence WHERE seq_key=?", Long.class, seqKey);
+        } catch (EmptyResultDataAccessException absent) {
+            Long init = jdbc.queryForObject(
+                    "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(cert_no,'-',-1) AS UNSIGNED)),0)+1 "
+                            + "FROM cbam_certificate WHERE cert_no LIKE ?",
+                    Long.class, prefix + "%");
+            try {
+                jdbc.update("INSERT INTO cbam_cert_sequence (seq_key, next_seq) VALUES (?, ?)",
+                        seqKey, init == null ? 1L : init);
+            } catch (DuplicateKeyException race) {
+                // 另一事务刚建好序列行；下面加锁读最新值即可
+            }
+        }
+        // 行一定存在，FOR UPDATE 只锁该行，不再持有 gap lock
+        Long seq = jdbc.queryForObject(
+                "SELECT next_seq FROM cbam_cert_sequence WHERE seq_key=? FOR UPDATE", Long.class, seqKey);
+        if (seq == null || seq <= 0) {
+            throw new BizException(500, "证书流水号分配失败");
+        }
+        jdbc.update("UPDATE cbam_cert_sequence SET next_seq = next_seq + 1 WHERE seq_key=?", seqKey);
+        return prefix + String.format("%06d", seq);
     }
 
     /**
