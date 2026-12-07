@@ -37,6 +37,9 @@ app:
   redis:
     # 生产 Docker 环境必须启用，配合 Redis 缓存使用
     enabled: true
+  bootstrap:
+    # 首次部署可用该变量为 superadmin 设置强密码（≥12 位），避免默认口令被禁用后无法登录
+    admin-password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
   jwt:
     # 生产环境必须由环境变量提供，禁止回退到演示密钥
     secret: ${JWT_SECRET}

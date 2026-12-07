@@ -1,18 +1,22 @@
 package com.qnct.security;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.qnct.entity.SysUser;
 import com.qnct.mapper.SysUserMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -70,6 +74,35 @@ class DemoAccountStartupGuardTest {
         assertDoesNotThrow(() -> guard.run(null));
 
         verify(userMapper, never()).update(isNull(), any());
+    }
+
+    @Test
+    void bootstrapPasswordInitializesSuperadminInsteadOfDisabling() {
+        when(userMapper.selectList(any())).thenReturn(List.of(user("superadmin", "admin888")));
+        when(userMapper.update(isNull(), any())).thenReturn(1);
+        ReflectionTestUtils.setField(guard, "bootstrapPassword", "Strong-Bootstrap-2026!");
+
+        assertDoesNotThrow(() -> guard.run(null));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<SysUser>> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(userMapper).update(isNull(), captor.capture());
+        assertTrue(captor.getValue().getSqlSet().contains("password="));
+        assertFalse(captor.getValue().getSqlSet().contains("status="));
+    }
+
+    @Test
+    void weakBootstrapPasswordStillDisablesSuperadmin() {
+        when(userMapper.selectList(any())).thenReturn(List.of(user("superadmin", "admin888")));
+        when(userMapper.update(isNull(), any())).thenReturn(1);
+        ReflectionTestUtils.setField(guard, "bootstrapPassword", "short");
+
+        assertDoesNotThrow(() -> guard.run(null));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<SysUser>> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(userMapper).update(isNull(), captor.capture());
+        assertTrue(captor.getValue().getSqlSet().contains("status="));
     }
 
     private SysUser user(String username, String rawPassword) {

@@ -226,7 +226,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 
 > 生产环境建议锁定 MySQL 8.1.x（本项目 Flyway 10.22 已兼容 8.4，但生产按已在 CI 验证的小版本锁定更稳）。
 >
-> **生产账号安全**：使用 `prod` profile 首次启动时，若 `enterprise / gov / agency / national / superadmin` 仍启用且密码仍是 README 公布的演示默认值，后端会自动把这些账号置为 `DISABLED` 并记录 WARN，启动继续进行，不会带着公开口令运行。首启后如需使用这些账号，请改为强 BCrypt 密码并重新启用，或直接创建正式账号。
+> **生产账号安全**：使用 `prod` profile 首次启动时，若 `enterprise / gov / agency / national / superadmin` 仍启用且密码仍是 README 公布的演示默认值，后端会自动把这些账号置为 `DISABLED` 并记录 WARN，启动继续进行，不会带着公开口令运行。首启若需超级管理员，可设置 `APP_BOOTSTRAP_ADMIN_PASSWORD`（≥12 位、非默认口令），后端会用它初始化 `superadmin` 并保持启用；其余账号请改为强 BCrypt 密码后重新启用，或直接创建正式账号。
 
 > MySQL 不可用时认证和业务查询直接失败，不再返回演示账号或假数据；外部能力未配 Key 时：AI 走知识库降级、地图走 Canvas 兜底、OSS 走本地磁盘，**化验单识别会明确返回 503「服务未配置」**。
 
@@ -363,18 +363,13 @@ Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行
 
 > 登录一律走后端 `/auth/login` + JWT（BCrypt 校验），前后端均已关闭 Mock 模式（`VITE_USE_MOCK=false`），后端不可达时直接报错而不是降级本地假登录。
 >
+> **生产安全**：生产构建默认隐藏登录页“演示账号一键进入”（仅 `VITE_DEMO_LOGIN=true` 的演示部署显示）；`prod` profile 首启会把仍使用公开默认口令的演示账号自动置为 `DISABLED`。如需首启拿到超级管理员，请设置 `APP_BOOTSTRAP_ADMIN_PASSWORD`（≥12 位、非默认口令），应用会用它初始化 `superadmin` 密码并保持启用。
+>
 > 注册开通演示账号（当前本地库已走完两级审批）：`qntnew` / `ent888`（企业，org #1016 / user #19）、`qnjgnew` / `agency888`（核查机构，org #1017 / user #20）。全新初始化的库中，需先在省厅「注册审批」通过 9001/9002，再到国家「注册终审」通过，账号才会自动创建。
 
-### 演示 API Key（仅 dev）
+### 演示 API Key
 
-开放 API 使用请求头 `X-API-Key`。种子数据中的演示 Key（仅开发/演示环境）：
-
-| 角色 | 明文 Key | scope |
-| --- | --- | --- |
-| 企业端 | `qnct_demo_enterprise_2026` | `open:read,open:passport,open:verify` |
-| 核查机构 | `qnct_demo_agency_2026` | `open:read,open:verify` |
-
-生产环境请删除或禁用演示 Key，并通过管理端重新签发。
+开放 API 使用请求头 `X-API-Key`。V40 已移除 V7 中不可用的占位演示 Key，生产/演示环境请由超级管理员在「开放 API 管理」中签发；新建 Key 默认 scope 为 `open:read,open:passport,open:verify`，默认 365 天过期。
 
 ## 角色与界面入口
 

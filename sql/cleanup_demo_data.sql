@@ -11,6 +11,8 @@
 --      权限表、sys_dict_*（字典）、sys_config、V2 基础因子、methodology_library /
 --      policy_document / compliance_calendar / energy_benchmark / ref_cn_product /
 --      sc_scope3_rule（V6-V8 标准库种子）、sys_api_key。
+--      注意：公开默认口令演示账号会在脚本末尾统一置为 DISABLED；生产首启请用
+--      APP_BOOTSTRAP_ADMIN_PASSWORD（≥12 位）引导 superadmin 密码。
 --   3) sys_hash_chain 清空后，应用在下一次上链时会自动重建创世块（GENESIS），
 --      启动验链从新创世块开始；旧存证随业务数据一并作废，属预期行为。
 --   4) sys_file 仅清登记记录，磁盘 uploads/ 目录下的历史文件仍存在，
@@ -82,6 +84,16 @@ TRUNCATE TABLE sys_file;
 -- 注册申请（保留账号，清申请记录）
 TRUNCATE TABLE sys_register_apply;
 
+-- 演示账号：禁用全部公开默认口令账号（含 superadmin）
+-- 生产首启用 APP_BOOTSTRAP_ADMIN_PASSWORD 引导；开发环境可手工重置密码后重新启用。
+UPDATE sys_user
+SET status = 'DISABLED', update_time = NOW()
+WHERE username IN (
+  'superadmin', 'gov', 'gov2', 'gov3', 'agency', 'national',
+  'enterprise', 'ent2', 'ent3', 'ent4', 'ent5', 'ent6', 'ent7',
+  'ent8', 'ent9', 'ent10', 'ent11', 'ent12'
+);
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ----------------------------------------------------------------------------
@@ -89,6 +101,6 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ----------------------------------------------------------------------------
 -- DELETE FROM emission_factor WHERE owner_org_id IS NOT NULL;
 
--- 清理后校验：账号应保留（admin 可登录），业务表应为 0 行
--- SELECT COUNT(*) AS users FROM sys_user;
+-- 清理后校验：业务表应为 0 行，演示账号应为 DISABLED
 -- SELECT COUNT(*) AS activity FROM ent_activity_data;
+-- SELECT username, status FROM sys_user WHERE username IN ('superadmin','enterprise','gov','agency','national');

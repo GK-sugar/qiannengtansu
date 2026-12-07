@@ -63,15 +63,17 @@
           <a @click.prevent="router.push('/verify-cert')">{{ t('证书验真', 'Certificate Verification') }}</a>
         </div>
 
-        <el-divider class="quick-divider"><span>{{ t('演示账号 · 一键进入', 'Demo Accounts · One-Click Entry') }}</span></el-divider>
-        <div class="quick-grid">
-          <button v-for="account in QUICK_ACCOUNTS" :key="account.key" class="quick-btn"
-                  :style="{ '--c': account.color }" :disabled="loading" @click="quickLogin(account)">
-            <span class="qb-dot"></span>
-            <span class="qb-main">{{ account.label }}</span>
-            <span class="qb-sub">{{ account.desc }}</span>
-          </button>
-        </div>
+        <template v-if="demoLoginEnabled">
+          <el-divider class="quick-divider"><span>{{ t('演示账号 · 一键进入', 'Demo Accounts · One-Click Entry') }}</span></el-divider>
+          <div class="quick-grid">
+            <button v-for="account in QUICK_ACCOUNTS" :key="account.key" class="quick-btn"
+                    :style="{ '--c': account.color }" :disabled="loading" @click="quickLogin(account)">
+              <span class="qb-dot"></span>
+              <span class="qb-main">{{ account.label }}</span>
+              <span class="qb-sub">{{ account.desc }}</span>
+            </button>
+          </div>
+        </template>
 
         <div class="card-foot">
           <el-icon><Lock /></el-icon>
@@ -115,6 +117,7 @@ const auth = useAuthStore()
 const form = reactive({ username: '', password: '' })
 const remember = ref(true)
 const loading = ref(false)
+const demoLoginEnabled = import.meta.env.DEV || import.meta.env.VITE_DEMO_LOGIN === 'true'
 const QUICK_ACCOUNTS = [
   { key: 'enterprise', label: t('企业端', 'Enterprise'), desc: t('煤矿 / 新能源材料', 'Coal / New Energy Materials'), username: 'enterprise', password: 'ent888', color: '#00b581' },
   { key: 'gov', label: t('省厅监管端', 'Provincial Regulator'), desc: t('省级审批部门', 'Provincial Approval Dept'), username: 'gov', password: 'gov888', color: '#4da3ff' },
@@ -142,7 +145,7 @@ async function onLogin() {
 }
 
 async function quickLogin(account: (typeof QUICK_ACCOUNTS)[number]) {
-  if (loading.value) return
+  if (!demoLoginEnabled || loading.value) return
   form.username = account.username
   form.password = account.password
   await onLogin()

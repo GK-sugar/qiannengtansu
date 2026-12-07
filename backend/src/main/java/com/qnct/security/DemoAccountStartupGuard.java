@@ -6,6 +6,7 @@ import com.qnct.entity.SysUser;
 import com.qnct.mapper.SysUserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -43,6 +44,9 @@ public class DemoAccountStartupGuard implements ApplicationRunner {
     private final SysUserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
 
+    @Value("${app.bootstrap.admin-password:}")
+    private String bootstrapPassword;
+
     public DemoAccountStartupGuard(SysUserMapper userMapper, PasswordEncoder passwordEncoder) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
@@ -55,6 +59,7 @@ public class DemoAccountStartupGuard implements ApplicationRunner {
                 .in(SysUser::getUsername, PUBLISHED_DEFAULTS.keySet())
                 .eq(SysUser::getStatus, "ENABLED"));
         List<String> disabled = new ArrayList<>();
+        String bootstrap = bootstrapPassword == null ? "" : bootstrapPassword.trim();
         if (users != null) {
             for (SysUser user : users) {
                 if (Integer.valueOf(1).equals(user.getDeleted())) continue;
@@ -62,6 +67,26 @@ public class DemoAccountStartupGuard implements ApplicationRunner {
                 if (defaultPassword == null || user.getPassword() == null
                         || !passwordEncoder.matches(defaultPassword, user.getPassword())) {
                     continue;
+                }
+                // 首启引导：superadmin 通过环境变量注入强密码时不禁用，直接改密
+                if ("superadmin".equals(user.getUsername()) && !bootstrap.isEmpty()) {
+                    if (bootstrap.length() < 12 || PUBLISHED_DEFAULTS.containsValue(bootstrap)) {
+                        log.warn("APP_BOOTSTRAP_ADMIN_PASSWORD 强度不足（需 ≥12 位且不能是公开默认口令），"
+                                + "superadmin 将继续被禁用");
+                    } else {
+                        int updated = userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                                .eq(SysUser::getId, user.getId())
+                                .eq(SysUser::getStatus, "ENABLED")
+                                .set(SysUser::getPassword, passwordEncoder.encode(bootstrap))
+                                .setSql("token_version = token_version + 1")
+                                .set(SysUser::getUpdateTime, LocalDateTime.now()));
+                        if (updated == 0) {
+                            throw new IllegalStateException(
+                                    "Unable to initialize bootstrap superadmin password");
+                        }
+                        log.info("Production superadmin password initialized from APP_BOOTSTRAP_ADMIN_PASSWORD");
+                        continue;
+                    }
                 }
                 int updated = userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
                         .eq(SysUser::getId, user.getId())
