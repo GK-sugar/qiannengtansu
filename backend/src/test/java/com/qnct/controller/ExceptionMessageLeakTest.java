@@ -1,6 +1,7 @@
 package com.qnct.controller;
 
 import com.qnct.common.BizException;
+import com.qnct.audit.AuditLogWriter;
 import com.qnct.controller.gov.FactorController;
 import com.qnct.mapper.EmissionFactorMapper;
 import com.qnct.security.LoginUser;
@@ -8,6 +9,7 @@ import com.qnct.service.FileService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.multipart.MultipartFile;
@@ -43,7 +45,8 @@ class ExceptionMessageLeakTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
 
-        FileController controller = new FileController(mock(FileService.class));
+        FileController controller = new FileController(mock(FileService.class),
+                mock(JdbcTemplate.class), mock(AuditLogWriter.class));
         BizException error = assertThrows(BizException.class,
                 () -> controller.upload(file, "EVIDENCE", 1L));
 
