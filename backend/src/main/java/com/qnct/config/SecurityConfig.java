@@ -66,8 +66,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/open/**").permitAll()
                 // 字典全量只允许已登录角色读取（前端登录后动态加载）
                 .requestMatchers("/api/v1/admin/dict/allItems").authenticated()
-                // /actuator/health 公开；其余（metrics、prometheus、info、beans、env、configprops、mappings、threaddump）仅 admin 可访问
+                // /actuator/health 公开；prometheus 仅经 nginx 内网白名单反代后放开，
+                // 其余（metrics、info、beans、env、configprops、mappings、threaddump）仅 admin 可访问
                 .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/prometheus").permitAll()
                 .requestMatchers("/actuator/**").hasAuthority("ROLE_SUPER_ADMIN")
                 .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_SUPER_ADMIN")
                 .requestMatchers("/api/v1/gov/**").hasAnyAuthority("ROLE_GOV", "ROLE_SUPER_ADMIN")
