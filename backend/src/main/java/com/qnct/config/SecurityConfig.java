@@ -59,12 +59,13 @@ public class SecurityConfig {
                         "/api/v1/auth/login",      // 仅登录公开；/auth/me、/logout 必须鉴权
                         "/api/v1/auth/register/**", // 企业/核查机构注册申请与进度查询（免登录）
                         "/api/v1/public/**",        // 扫码验真（免登录）
-                        "/api/v1/admin/dict/allItems", // 系统字典（所有已登录角色只读拉取，支持前端动态加载）
                         "/actuator/health",
                         "/error"
                 ).permitAll()
                 // 开放 API 由 APIKeyAuthFilter 鉴权（不依赖 JWT，放行后 Filter 内部验证）
                 .requestMatchers("/api/v1/open/**").permitAll()
+                // 字典全量只允许已登录角色读取（前端登录后动态加载）
+                .requestMatchers("/api/v1/admin/dict/allItems").authenticated()
                 // /actuator/health 公开；其余（metrics、prometheus、info、beans、env、configprops、mappings、threaddump）仅 admin 可访问
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/actuator/**").hasAuthority("ROLE_SUPER_ADMIN")

@@ -3,6 +3,7 @@ package com.qnct.controller.open;
 import com.qnct.common.BizException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -52,5 +53,26 @@ class OpenApiControllerTest {
         authenticate("ROLE_ADMIN", 1L);
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
         assertEquals(0, controller.latestPassports(1002L).getCode());
+    }
+
+    @Test
+    void reportsOnlyReturnPublishedRows() {
+        authenticate("ROLE_ENTERPRISE", 1001L);
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+
+        controller.latestReports(1001L);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(jdbc).queryForList(sql.capture(), any(Object[].class));
+        org.junit.jupiter.api.Assertions.assertTrue(sql.getValue().contains("status = 'PUBLISHED'"));
+    }
+
+    @Test
+    void nonAdminKeyCannotReadOtherOrgReports() {
+        authenticate("ROLE_ENTERPRISE", 1001L);
+
+        BizException e = assertThrows(BizException.class, () -> controller.latestReports(1002L));
+
+        assertEquals(403, e.getCode());
     }
 }

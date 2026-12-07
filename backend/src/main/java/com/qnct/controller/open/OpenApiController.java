@@ -74,7 +74,8 @@ public class OpenApiController {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id, report_no, period, org_id, status, total_co2e, status AS audit_status, "
                         + "hash_value, LEFT(update_time, 10) AS update_time "
-                        + "FROM carbon_report WHERE org_id = ? AND deleted = 0 ORDER BY period DESC, id DESC LIMIT 5", target);
+                        + "FROM carbon_report WHERE org_id = ? AND deleted = 0 AND status = 'PUBLISHED' "
+                        + "ORDER BY period DESC, id DESC LIMIT 5", target);
         return Result.ok(rows);
     }
 
