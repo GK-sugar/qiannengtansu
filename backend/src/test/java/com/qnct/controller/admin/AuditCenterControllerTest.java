@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,6 +43,8 @@ class AuditCenterControllerTest {
     private SysAuditSnapshotMapper snapshotMapper;
     @Mock
     private HashChainService hashChain;
+    @Mock
+    private JdbcTemplate jdbc;
 
     private AuditCenterController controller;
 
@@ -48,7 +53,7 @@ class AuditCenterControllerTest {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
         TableInfoHelper.initTableInfo(assistant, SysAuditLog.class);
         TableInfoHelper.initTableInfo(assistant, SysAuditSnapshot.class);
-        controller = new AuditCenterController(auditMapper, snapshotMapper, hashChain, new ObjectMapper());
+        controller = new AuditCenterController(auditMapper, snapshotMapper, hashChain, new ObjectMapper(), jdbc);
     }
 
     @Test
@@ -90,6 +95,30 @@ class AuditCenterControllerTest {
         Result<Map<String, Object>> result = controller.change(7300L);
 
         assertEquals(false, result.getData().get("snapshotAvailable"));
+    }
+
+    @Test
+    void changeReturnsHashChainSeqFromSnapshotJson() {
+        when(auditMapper.selectById(7300L)).thenReturn(log(7300L, "SUCCESS"));
+        SysAuditSnapshot snapshot = snapshot();
+        snapshot.setAfterJson("{\"status\":\"APPROVED\",\"hash_chain_seq\":42}");
+        when(snapshotMapper.selectOne(any())).thenReturn(snapshot);
+
+        Result<Map<String, Object>> result = controller.change(7300L);
+
+        assertEquals(42L, ((Number) result.getData().get("hashChainSeq")).longValue());
+    }
+
+    @Test
+    void changeFallsBackToLatestChainBlockByBusinessNo() {
+        when(auditMapper.selectById(7300L)).thenReturn(log(7300L, "SUCCESS"));
+        when(snapshotMapper.selectOne(any())).thenReturn(snapshot());
+        when(jdbc.queryForList(contains("FROM sys_hash_chain WHERE biz_no"), eq(Long.class), eq("1")))
+                .thenReturn(List.of(88L));
+
+        Result<Map<String, Object>> result = controller.change(7300L);
+
+        assertEquals(88L, ((Number) result.getData().get("hashChainSeq")).longValue());
     }
 
     @Test

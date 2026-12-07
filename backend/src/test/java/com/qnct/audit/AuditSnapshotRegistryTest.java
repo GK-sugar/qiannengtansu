@@ -43,6 +43,18 @@ class AuditSnapshotRegistryTest {
     }
 
     @Test
+    void passportSubmitSnapshotTargetsApplicationTable() {
+        AuditSnapshotRegistry.MatchedRule matched = registry.match(
+                "POST", "/api/v1/enterprise/passport/submit/SQ-2026-5651", null);
+
+        assertNotNull(matched);
+        assertEquals("PASSPORT_APPLICATION", matched.rule().resourceType());
+        assertEquals("passport_application", matched.rule().table());
+        assertEquals("application_no", matched.rule().idColumn());
+        assertEquals("SQ-2026-5651", matched.resourceKey());
+    }
+
+    @Test
     void ignoresReadRequests() {
         assertNull(registry.match("GET", "/api/v1/admin/rbac/users/5/status", null));
     }

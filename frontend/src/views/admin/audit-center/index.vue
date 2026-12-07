@@ -26,7 +26,7 @@
       <div v-if="tab === 'log'" class="pane">
         <div class="toolbar">
           <el-select v-model="module" :placeholder="t('全部模块', 'All Modules')" clearable style="width: 150px" @change="searchLogs">
-            <el-option v-for="item in moduleOptions" :key="item" :label="item" :value="item" />
+            <el-option v-for="item in moduleOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
           <el-input
             v-model="kw"
@@ -138,7 +138,7 @@
           </div>
         </div>
         <el-empty v-else-if="!changeLoading && !changeError" :description="t('请选择一条审计记录查看快照', 'Please select an audit record to view snapshot')" :image-size="80" />
-        <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ t('快照由后端 /api/v1/admin/audit-center/changes/{id} 返回，前端不构造 before / after 数据。', 'Snapshots are returned by backend /api/v1/admin/audit-center/changes/{id}. Frontend does not construct before / after data.') }}</div>
+        <div class="dim-note"><el-icon><InfoFilled /></el-icon>{{ t('快照由后端 /api/v1/admin/audit-center/changes/{id} 返回，前端不构造 before / after 数据。', 'Snapshots are returned by backend /api/v1/admin/audit-center/changes/{id}. Frontend does not construct before / after data.') }}<span v-if="cur?.hashChainSeq"> · {{ t('关联链块序号', 'Linked block seq') }} <b class="mono">#{{ cur.hashChainSeq }}</b></span></div>
       </div>
 
       <!-- 哈希资源 -->
@@ -254,7 +254,14 @@ interface VerifyResult {
 }
 
 const tab = ref('log')
-const moduleOptions = computed(() => [t('护照签发', 'Passport Issue'), t('因子库', 'Factor Library'), t('初审', 'Preliminary Review'), 'RBAC', t('登录', 'Login'), t('核算', 'Accounting')])
+const moduleOptions = computed(() => [
+  { value: 'PASSPORT', label: t('护照签发', 'Passport Issue') },
+  { value: 'FACTOR', label: t('因子库', 'Factor Library') },
+  { value: 'REVIEW', label: t('初审', 'Preliminary Review') },
+  { value: 'RBAC', label: 'RBAC' },
+  { value: 'AUTH', label: t('登录', 'Login') },
+  { value: 'REPORT', label: t('核算', 'Accounting') }
+])
 const module = ref('')
 const kw = ref('')
 const page = ref(1)

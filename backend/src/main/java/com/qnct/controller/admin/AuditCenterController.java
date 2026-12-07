@@ -12,6 +12,8 @@ import com.qnct.entity.SysAuditSnapshot;
 import com.qnct.mapper.SysAuditLogMapper;
 import com.qnct.mapper.SysAuditSnapshotMapper;
 import com.qnct.service.HashChainService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -24,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/admin/audit-center")
 public class AuditCenterController {
@@ -32,13 +35,15 @@ public class AuditCenterController {
     private final SysAuditSnapshotMapper snapshotMapper;
     private final HashChainService hashChain;
     private final ObjectMapper objectMapper;
+    private final JdbcTemplate jdbc;
 
     public AuditCenterController(SysAuditLogMapper auditMapper, SysAuditSnapshotMapper snapshotMapper,
-                                 HashChainService hashChain, ObjectMapper objectMapper) {
+                                 HashChainService hashChain, ObjectMapper objectMapper, JdbcTemplate jdbc) {
         this.auditMapper = auditMapper;
         this.snapshotMapper = snapshotMapper;
         this.hashChain = hashChain;
         this.objectMapper = objectMapper;
+        this.jdbc = jdbc;
     }
 
     @GetMapping("/logs")
@@ -96,7 +101,7 @@ public class AuditCenterController {
         out.put("before", before);
         out.put("after", after);
         out.put("changedFields", changed);
-        out.put("hashChainSeq", null);
+        out.put("hashChainSeq", resolveHashChainSeq(snapshot, before, after));
         if (!snapshotAvailable) {
             out.put("message", "该记录未采集字段级快照（历史日志或非变更类操作）");
         }
@@ -184,6 +189,57 @@ public class AuditCenterController {
         left.keySet().forEach(key -> keys.add(String.valueOf(key)));
         right.keySet().forEach(key -> keys.add(String.valueOf(key)));
         return keys.stream().filter(key -> !Objects.equals(left.get(key), right.get(key))).sorted().toList();
+    }
+
+    /** 审计记录关联链块：优先取快照内的 hash_chain_seq，再按业务编号/护照申请回查真实链块。 */
+    private Long resolveHashChainSeq(SysAuditSnapshot snapshot, Object before, Object after) {
+        Long seq = chainSeqFromSnapshot(after);
+        if (seq == null) {
+            seq = chainSeqFromSnapshot(before);
+        }
+        if (seq != null || snapshot == null || snapshot.getResourceKey() == null
+                || snapshot.getResourceKey().isBlank()) {
+            return seq;
+        }
+        seq = queryChainSeq("SELECT MAX(block_seq) FROM sys_hash_chain WHERE biz_no = ?",
+                snapshot.getResourceKey());
+        if (seq == null && "PASSPORT_APPLICATION".equals(snapshot.getResourceType())) {
+            seq = queryChainSeq("""
+                    SELECT MAX(h.block_seq) FROM sys_hash_chain h
+                    JOIN carbon_passport cp ON cp.id = h.biz_id
+                    JOIN passport_application pa ON pa.id = cp.application_id
+                    WHERE h.biz_type = 'PASSPORT' AND pa.application_no = ?
+                    """, snapshot.getResourceKey());
+        }
+        return seq;
+    }
+
+    private Long chainSeqFromSnapshot(Object value) {
+        if (!(value instanceof Map<?, ?> map)) {
+            return null;
+        }
+        Object raw = map.containsKey("hash_chain_seq") ? map.get("hash_chain_seq") : map.get("hashChainSeq");
+        if (raw instanceof Number number) {
+            return number.longValue();
+        }
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(String.valueOf(raw));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Long queryChainSeq(String sql, String key) {
+        try {
+            List<Long> seqs = jdbc.queryForList(sql, Long.class, key);
+            return seqs.isEmpty() ? null : seqs.get(0);
+        } catch (Exception e) {
+            log.warn("审计记录关联链块查询失败 key={}: {}", key, e.getMessage());
+            return null;
+        }
     }
 
     /** 日志列表视图：显式带 hasSnapshot，前端可标记“有快照/无快照”。 */

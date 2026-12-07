@@ -57,9 +57,9 @@ public class AuditSnapshotRegistry {
 
             // ---------- 企业：护照与整改 ----------
             AuditSnapshotRule.update("POST", "/api/v1/enterprise/passport/submit/{passportNo}",
-                    "PASSPORT", "SUBMIT_PASSPORT", "CARBON_PASSPORT", "carbon_passport",
-                    "id,passport_no,product_name,standard,status,total_co2e,intensity",
-                    AuditSnapshotRule.IdSource.PATH, "passportNo", "passport_no"),
+                    "PASSPORT", "SUBMIT_PASSPORT", "PASSPORT_APPLICATION", "passport_application",
+                    "id,application_no,org_id,product_id,data_package_id,product_name,standard,status,submit_time",
+                    AuditSnapshotRule.IdSource.PATH, "passportNo", "application_no"),
             AuditSnapshotRule.create("POST", "/api/v1/enterprise/rectify/submit",
                     "RECTIFY", "SUBMIT_RECTIFY", "ENT_RECTIFY_ISSUE"),
 
