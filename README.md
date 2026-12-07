@@ -485,10 +485,15 @@ cd frontend && npm run build      # 产物 frontend/dist
 # Docker Compose 一键部署
 cd deploy
 cp .env.example .env              # 按需回填 API Key（不填也能起）
+# 生成强密钥并填入 .env（prod 守卫会拒绝模板占位/短密钥）
+openssl rand -hex 32              # JWT_SECRET / HASH_SALT
+openssl rand -hex 24              # MYSQL_*_PASSWORD / REDIS_PASSWORD
+# 如宿主机 3306/6379/80 被占用，修改 MYSQL_BIND_PORT / REDIS_BIND_PORT / HTTP_PORT
 docker compose --env-file .env up -d --build
 ```
 
 - 访问 http://localhost/ （Nginx 托管 `frontend/dist` + `/api` 反代后端）。
+- 种子哈希链会在 V44 迁移中按 `HASH_SALT` 统一重算，自定义盐后启动验链仍应通过；更换盐后需保持 `.env` 不变。
 - **`deploy/.env` 与 `backend/.env` 不能互用**：前者给 Compose（`MYSQL_HOST=mysql`、`MYSQL_PORT=3306`、`SPRING_PROFILES_ACTIVE=prod`，且必须显式提供 `CORS_ORIGINS` / `REDIS_PASSWORD`），后者给本机 jar（`127.0.0.1` + `dev`）。直接拿 `backend/.env` 跑 `docker compose` 会在变量插值阶段失败。
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `443:443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。

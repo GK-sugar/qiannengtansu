@@ -1,0 +1,17 @@
+.git
+.github
+.qoder
+.workbuddy
+.gitignore
+README.md
+backend/target
+backend/.env
+backend/start.err
+backend/uploads
+backend/data
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+**/*.log
+deploy/.env
