@@ -21,8 +21,9 @@ import java.util.TreeMap;
  * 修复 issue #38：种子哈希链 401–483 的 PASSPORT payload 与
  * carbon_passport 记录不一致，并重算整段种子链哈希。
  *
- * 只在链恰好是原始种子链（401–483，83 块）时执行，避免篡改真实审计链。
- * 使用运行时 HASH_SALT（默认 dev salt）计算，保证自定义 salt 环境也能验链。
+ * 注意：V23 会在种子链后追加到 516 块，因此迁移顺序下 V35 的“恰好 83 块”
+ * 条件通常不满足，实际由 V44__RepairChainSalt 统一按运行时盐修复 401–516。
+ * V35 仅保留给“只跑到 V35 的精确种子链”场景，其余情况记录 INFO 后跳过。
  */
 public class V35__RepairDemoChain extends BaseJavaMigration {
 
@@ -47,8 +48,13 @@ public class V35__RepairDemoChain extends BaseJavaMigration {
             min = rs.getLong(2);
             max = rs.getLong(3);
         }
-        if (count != (SEED_MAX - SEED_MIN + 1L) || min != SEED_MIN || max != SEED_MAX) {
-            log.warn("[V35] 跳过种子链修复：当前链不是原始种子链（count={}, min={}, max={}）", count, min, max);
+        boolean exactSeedChain = count == (SEED_MAX - SEED_MIN + 1L) && min == SEED_MIN && max == SEED_MAX;
+        if (!exactSeedChain) {
+            if (min == SEED_MIN && max > SEED_MAX) {
+                log.info("[V35] 种子链已由 V23 扩展到 {} 块，V35 跳过，由 V44 统一按运行时盐修复 401–516", max);
+            } else {
+                log.info("[V35] 当前链不在 V35 处理范围（count={}, min={}, max={}），跳过并由 V44 兜底", count, min, max);
+            }
             return;
         }
 

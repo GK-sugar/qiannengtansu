@@ -18,9 +18,12 @@ class ReadmeConsistencyTest {
         String readme = Files.readString(Path.of("../README.md"));
 
         assertFalse(readme.contains("32 个测试类（134 用例）"));
+        assertFalse(readme.contains("32 类 134 用例"));
+        assertFalse(readme.contains("V1~V31"));
         assertFalse(readme.contains("70 张业务表"));
         assertFalse(readme.contains("V1→V31"));
         assertFalse(readme.contains("49 个控制器、172 个接口"));
         assertTrue(readme.contains("V1→V48"));
+        assertTrue(readme.contains("V1~V48"));
     }
 }

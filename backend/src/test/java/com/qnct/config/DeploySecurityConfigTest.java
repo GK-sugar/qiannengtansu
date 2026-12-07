@@ -48,6 +48,15 @@ class DeploySecurityConfigTest {
     }
 
     @Test
+    void backendDirectCspMatchesNginxWithoutUnsafeEval() throws Exception {
+        String security = Files.readString(Path.of("src/main/java/com/qnct/config/SecurityConfig.java"));
+
+        assertFalse(security.contains("unsafe-eval"), "后端直连 CSP 不应包含 unsafe-eval");
+        assertTrue(security.contains("https://webapi.amap.com"));
+        assertTrue(security.contains("script-src 'self' https://webapi.amap.com"));
+    }
+
+    @Test
     void prometheusIsNotOpenToPublicAndSpringAllowsInternalScrape() throws Exception {
         String security = Files.readString(Path.of("src/main/java/com/qnct/config/SecurityConfig.java"));
         assertTrue(security.contains(".requestMatchers(\"/actuator/prometheus\").permitAll()"));

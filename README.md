@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V31 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
+- 数据库设计：Flyway V1~V48 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -115,8 +115,8 @@
 | FR-11 | 政策库 / 合规日历 | ✅ 10 + 10 条 + 每日 08:00 站内提醒 |
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | ✅ 菜单/框架 + views 50 页 + 公共组件中英切换（数据值按库中原样展示） |
-| FR-14 | 自动化测试 | 🟡 后端 32 类 134 用例（含 MockMvc）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V31 + Docker Compose + README |
+| FR-14 | 自动化测试 | 🟡 后端 JUnit 全量（surefire 汇总）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V48 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -183,7 +183,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V31 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V48 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置/基础排放因子
 │   ├─ V3__demo_seed.sql                     5 端演示账号 + 演示业务记录（活动/护照/化验/供应链/物流）
@@ -295,14 +295,14 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 实跑结论 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V31` | Flyway 迁移（**30 个脚本顺序执行**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V48` | Flyway 迁移（**45 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 | `sql/snapshot/qnct_full_20261205.sql` | 整库备份归档（70 表 + `flyway_schema_history`） | 不参与初始化；需要恢复时手工导入 |
 
 `sql/` 只保留两个人工运维脚本 + 一个整库快照归档，不再承担建库、建表或种子数据初始化。
 
-Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V48 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -592,7 +592,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V31；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V48；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏**：Canvas 先绘保底，高德脚本加载 + 底图双重门控成功后升级真实底图，失败自动回退 Canvas。
 

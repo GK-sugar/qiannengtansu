@@ -84,9 +84,22 @@ public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
         if (org.isEmpty()) return Collections.emptyList();
         Object industryObj = org.get(0).get("industry_type");
         if (industryObj == null || String.valueOf(industryObj).isBlank()) return Collections.emptyList();
-        String industry = String.valueOf(industryObj);
+        String rawIndustry = String.valueOf(industryObj);
+        String industry = resolveIndustryCode(rawIndustry);
+        List<Map<String, Object>> bmRows = benchmarks(industry, null);
+        if (bmRows.isEmpty()) {
+            Map<String, Object> none = new LinkedHashMap<>();
+            none.put("industry", industry);
+            none.put("rawIndustry", rawIndustry);
+            none.put("actual", null);
+            none.put("hit", false);
+            none.put("level", "NO_BENCHMARK");
+            none.put("levelLabel", "未配置行业基准");
+            none.put("msg", "行业「" + rawIndustry + "」未匹配到能效基准（解析代码：" + industry + "）");
+            return List.of(none);
+        }
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Map<String, Object> bm : benchmarks(industry, null)) {
+        for (Map<String, Object> bm : bmRows) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("industry", industry);
             row.put("product", bm.get("product"));
@@ -133,6 +146,18 @@ public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
             list.add(row);
         }
         return list;
+    }
+
+    /** 行业中文名 → INDUSTRY_TYPE 字典代码；已是基准代码时直接使用。 */
+    private String resolveIndustryCode(String raw) {
+        if (!benchmarks(raw, null).isEmpty()) {
+            return raw;
+        }
+        List<String> mapped = jdbc.queryForList(
+                "SELECT item_value FROM sys_dict_item WHERE dict_code='INDUSTRY_TYPE' "
+                        + "AND item_label=? AND enabled=1 LIMIT 1",
+                String.class, raw);
+        return mapped.isEmpty() ? raw : mapped.get(0);
     }
 
     private void applyJudge(Map<String, Object> out, Map<String, Object> bm, double actual) {

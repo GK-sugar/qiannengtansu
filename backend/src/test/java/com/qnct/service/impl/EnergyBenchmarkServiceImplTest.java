@@ -27,6 +27,51 @@ class EnergyBenchmarkServiceImplTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final EnergyBenchmarkServiceImpl service = new EnergyBenchmarkServiceImpl(jdbc);
 
+    @Test
+    void mapsChineseIndustryLabelToBenchmarkCode() {
+        when(jdbc.queryForList(contains("FROM sys_org"), eq(ORG_ID)))
+                .thenReturn(List.of(Map.of("industry_type", "电解铝")));
+        when(jdbc.queryForList(contains("FROM energy_benchmark"), any(Object[].class)))
+                .thenAnswer(invocation -> {
+                    Object industry = invocation.getArgument(1);
+                    return "ALUMINUM".equals(industry) ? List.of(benchmarkRow()) : List.of();
+                });
+        when(jdbc.queryForList(contains("FROM sys_dict_item"), eq(String.class), eq("电解铝")))
+                .thenReturn(List.of("ALUMINUM"));
+        when(jdbc.queryForList(contains("MAX(LEFT(period,4))"), eq(String.class), eq(ORG_ID)))
+                .thenReturn(List.of("2026"));
+        when(jdbc.queryForList(contains("FROM sys_dict_item"), eq(String.class), eq("ALUMINUM_INGOT")))
+                .thenReturn(List.of("原铝锭"));
+        when(jdbc.queryForList(contains("FROM ent_product"), eq(ORG_ID), eq("原铝锭")))
+                .thenReturn(List.of(Map.of("qty", new BigDecimal("310000"), "unit", "1t")));
+        when(jdbc.queryForList(contains("product_id IN"), eq(ORG_ID), eq("2026-%"), eq(ORG_ID), eq("原铝锭")))
+                .thenReturn(List.of(Map.of("activity_name", "原煤", "unit", "t",
+                        "qty", new BigDecimal("1000"))));
+
+        List<Map<String, Object>> result = service.benchmarkOrg(ORG_ID);
+
+        assertEquals(1, result.size());
+        assertEquals("ALUMINUM", result.get(0).get("industry"));
+        assertEquals(2.3042, ((BigDecimal) result.get(0).get("actual")).doubleValue(), 0.0001);
+    }
+
+    @Test
+    void unmatchedIndustryReturnsExplicitNoBenchmark() {
+        when(jdbc.queryForList(contains("FROM sys_org"), eq(ORG_ID)))
+                .thenReturn(List.of(Map.of("industry_type", "未知行业")));
+        when(jdbc.queryForList(contains("FROM energy_benchmark"), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM sys_dict_item"), eq(String.class), eq("未知行业")))
+                .thenReturn(List.of());
+
+        List<Map<String, Object>> result = service.benchmarkOrg(ORG_ID);
+
+        assertEquals(1, result.size());
+        assertEquals("NO_BENCHMARK", result.get(0).get("level"));
+        assertNull(result.get(0).get("actual"));
+        assertTrue(String.valueOf(result.get(0).get("msg")).contains("未知行业"));
+    }
+
     private Map<String, Object> benchmarkRow() {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("product", "ALUMINUM_INGOT");

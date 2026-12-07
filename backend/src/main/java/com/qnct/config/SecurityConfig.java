@@ -92,7 +92,7 @@ public class SecurityConfig {
             // 安全响应头兜底（nginx 已配 HSTS/CSP，这里保留最关键几个防止绕过 nginx 直连）
             .headers(h -> h
                 .contentSecurityPolicy(csp -> csp
-                    .policyDirectives("default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https: wss:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"))
+                    .policyDirectives("default-src 'self'; script-src 'self' https://webapi.amap.com https://*.amap.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https: wss:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"))
                 .httpStrictTransportSecurity(hsts -> hsts.maxAgeInSeconds(31536000).includeSubDomains(true).preload(true))
                 .frameOptions(fo -> fo.sameOrigin())
                 .contentTypeOptions()

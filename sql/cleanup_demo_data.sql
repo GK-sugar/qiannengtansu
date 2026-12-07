@@ -2,6 +2,8 @@
 -- Mock / 演示数据清理脚本（手工执行，勿放入 Flyway）
 -- ============================================================================
 -- 用途：需要"干净库"重新起盘时，清空业务演示数据，保留账号体系与基础配置。
+-- 适用版本：V45 及以后（V45 已删除 ent_facility / ent_rectify_budget /
+--           sc_supplier_contract / sys_server_metric 四张空壳表，脚本不再引用）。
 --
 -- ⚠️ 执行前必读：
 --   1) 本脚本会清空全部业务数据（活动数据、报告、护照、CBAM、供应链、整改、
@@ -35,7 +37,6 @@ TRUNCATE TABLE data_package;
 TRUNCATE TABLE data_package_item;
 TRUNCATE TABLE ent_product;
 TRUNCATE TABLE ent_product_footprint;
-TRUNCATE TABLE ent_facility;
 TRUNCATE TABLE lab_report;
 TRUNCATE TABLE lab_report_item;
 TRUNCATE TABLE ent_vam_record;
@@ -48,7 +49,6 @@ TRUNCATE TABLE gov_approval_letter;
 TRUNCATE TABLE gov_checkin_record;
 TRUNCATE TABLE gov_anomaly_alert;
 TRUNCATE TABLE ent_rectify_issue;
-TRUNCATE TABLE ent_rectify_budget;
 TRUNCATE TABLE nat_final_issue;
 TRUNCATE TABLE nat_tariff_rule;
 TRUNCATE TABLE nat_mutual_scan;
@@ -56,7 +56,6 @@ TRUNCATE TABLE nat_blacklist;
 
 -- 供应链 / 物流 / CBAM / 履约 / 金融
 TRUNCATE TABLE sc_supplier;
-TRUNCATE TABLE sc_supplier_contract;
 TRUNCATE TABLE sc_material_flow;
 TRUNCATE TABLE sc_collab_task;
 TRUNCATE TABLE ent_logistics_trip;
@@ -77,7 +76,6 @@ TRUNCATE TABLE sys_hash_chain;
 TRUNCATE TABLE sys_verify_log;
 TRUNCATE TABLE sys_audit_log;
 TRUNCATE TABLE sys_api_invoke_log;
-TRUNCATE TABLE sys_server_metric;
 TRUNCATE TABLE sys_notification;
 TRUNCATE TABLE sys_file;
 

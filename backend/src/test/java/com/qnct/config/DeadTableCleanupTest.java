@@ -26,6 +26,16 @@ class DeadTableCleanupTest {
     }
 
     @Test
+    void cleanupScriptDoesNotReferenceDroppedTables() throws Exception {
+        String script = Files.readString(Path.of("../sql/cleanup_demo_data.sql"));
+        for (String table : new String[]{
+                "ent_facility", "sc_supplier_contract", "ent_rectify_budget", "sys_server_metric"}) {
+            assertFalse(script.contains("TRUNCATE TABLE " + table + ";"), table);
+        }
+        assertTrue(script.contains("适用版本：V45"));
+    }
+
+    @Test
     void readmeReflectsCleanup() throws Exception {
         String readme = Files.readString(Path.of("../README.md"));
         assertTrue(readme.contains("空壳表清理（V45）"));
