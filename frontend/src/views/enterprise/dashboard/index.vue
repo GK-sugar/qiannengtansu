@@ -80,6 +80,7 @@ import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
+import { fetchAllPages } from '@/utils/pagination'
 import { locale, t } from '@/utils/i18n'
 
 interface ActivityRow {
@@ -209,9 +210,7 @@ async function loadDashboard() {
 
   let period = ''
   try {
-    const response: any = await request.get('/v1/enterprise/energy-data/list', { params: { page: 1, size: 200 } })
-    const pageData = response?.data
-    const rows: ActivityRow[] = Array.isArray(pageData?.records) ? pageData.records : Array.isArray(pageData) ? pageData : []
+    const rows: ActivityRow[] = await fetchAllPages<ActivityRow>('/v1/enterprise/energy-data/list')
     period = [...new Set(rows.filter(isCurrentOrg).map((row) => row.period).filter(Boolean))].sort((a, b) => b.localeCompare(a))[0] || ''
   } catch (error: any) {
     pageError.value = t('核算期加载失败：', 'Failed to load period: ') + (error?.message || t('请稍后重试', 'Please try again later'))

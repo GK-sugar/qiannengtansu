@@ -125,6 +125,7 @@ import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import request from '@/utils/request'
+import { fetchAllPages } from '@/utils/pagination'
 import { downloadFileById } from '@/utils/file'
 import { locale, t } from '@/utils/i18n'
 
@@ -311,9 +312,7 @@ async function loadProducts() {
 async function loadPeriods() {
   pageError.value = ''
   try {
-    const response: any = await request.get('/v1/enterprise/energy-data/list', { params: { page: 1, size: 200 } })
-    const pageData = response?.data
-    const rowsFromApi: ActivityRow[] = Array.isArray(pageData?.records) ? pageData.records : Array.isArray(pageData) ? pageData : []
+    const rowsFromApi: ActivityRow[] = await fetchAllPages<ActivityRow>('/v1/enterprise/energy-data/list')
     periods.value = [...new Set(rowsFromApi.filter(isCurrentOrg).map((row) => row.period).filter(Boolean))].sort((a, b) => b.localeCompare(a))
     const latest = periods.value[0] || ''
     if (month.value !== latest) month.value = latest
@@ -341,7 +340,7 @@ async function loadPeriod() {
     request.get('/v1/enterprise/report/' + encodeURIComponent(period), {
       params: productId.value ? { productId: productId.value } : undefined
     }),
-    request.get('/v1/enterprise/energy-data/list', { params: { period, page: 1, size: 200 } })
+    request.get('/v1/enterprise/energy-data/list', { params: { period, page: 1, size: 100 } })
   ])
 
   let reportReady = false

@@ -230,6 +230,9 @@ public class RbacController {
     public Result<PageResult<UserView>> users(@RequestParam(defaultValue = "1") long page,
                                               @RequestParam(defaultValue = "10") long size,
                                               @RequestParam(required = false) String kw) {
+        if (page < 1) throw new BizException(400, "page 必须大于等于 1");
+        if (size < 1) throw new BizException(400, "size 必须大于等于 1");
+        if (size > 100) throw new BizException(400, "size 不能超过 100");
         var query = new LambdaQueryWrapper<SysUser>()
                 .like(kw != null && !kw.isBlank(), SysUser::getRealName, kw)
                 .orderByAsc(SysUser::getId);

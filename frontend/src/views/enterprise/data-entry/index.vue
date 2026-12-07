@@ -92,6 +92,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import { fetchAllPages } from '@/utils/pagination'
 import { useAuthStore } from '@/stores/auth'
 import EmptyState from '@/components/EmptyState.vue'
 import { t } from '@/utils/i18n'
@@ -306,9 +307,7 @@ async function loadRecords() {
   loading.value = true
   loadError.value = ''
   try {
-    const response: any = await request.get('/v1/enterprise/energy-data/list', { params: { page: 1, size: 200 } })
-    const pageData = response?.data
-    const rows: ApiRow[] = Array.isArray(pageData?.records) ? pageData.records : Array.isArray(pageData) ? pageData : []
+    const rows: ApiRow[] = await fetchAllPages<ApiRow>('/v1/enterprise/energy-data/list')
     rawList.value = rows.filter((row) => {
       if (row.id == null) return false
       return auth.user?.orgId == null || Number(row.orgId) === Number(auth.user.orgId)

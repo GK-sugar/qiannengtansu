@@ -44,6 +44,9 @@ public class EnergyDataController {
     public Result<PageResult<EntActivityData>> list(@RequestParam(defaultValue = "1") long page,
                                                     @RequestParam(defaultValue = "10") long size,
                                                     @RequestParam(required = false) String period) {
+        if (page < 1) throw new BizException(400, "page 必须大于等于 1");
+        if (size < 1) throw new BizException(400, "size 必须大于等于 1");
+        if (size > 100) throw new BizException(400, "size 不能超过 100");
         Long orgId = currentOrgId();
         var q = new LambdaQueryWrapper<EntActivityData>()
                 .eq(period != null && !period.isBlank(), EntActivityData::getPeriod, period)
