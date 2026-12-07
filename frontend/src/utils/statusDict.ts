@@ -16,6 +16,7 @@
  */
 
 import { locale } from './i18n'
+import request from './request'
 
 type DictMap = Record<string, Record<string, string>>
 
@@ -321,19 +322,33 @@ export function autoLabel(code: unknown): string {
   return s
 }
 
+let dictInflight: Promise<number> | null = null
+let dictWarned = false
+
 /**
  * 从后端 /api/v1/admin/dict/allItems 动态加载字典，覆盖硬编码的 dict 对象。
- * 调用时机：登录成功后（有 token 时）；后端 SecurityConfig 已放行此接口（只读公开）。
+ * 必须走 @/utils/request 统一实例，才能携带 Authorization（后端已要求 authenticated）。
+ * 失败时保留硬编码 dict 兜底，只告警一次，避免每页刷屏。
  * 用法：import { loadDictsFromBackend } from '@/utils/statusDict'; loadDictsFromBackend();
  */
-export async function loadDictsFromBackend() {
+export function loadDictsFromBackend(): Promise<number> {
+  // 单飞：并发的启动/登录调用只发一次请求
+  if (dictInflight) return dictInflight
+  dictInflight = fetchAndMergeDicts().finally(() => {
+    dictInflight = null
+  })
+  return dictInflight
+}
+
+async function fetchAndMergeDicts(): Promise<number> {
   try {
-    const { default: axios } = await import('axios')
-    const resp = await axios.get('/api/v1/admin/dict/allItems')
-    if (resp.data?.code === 0 && Array.isArray(resp.data.data)) {
-      const rows = resp.data.data as Array<{ dictCode: string; itemLabel: string; itemValue: string }>
+    const resp = await request.get('/v1/admin/dict/allItems') as unknown as {
+      code?: number
+      data?: Array<{ dictCode: string; itemLabel: string; itemValue: string }>
+    }
+    if (resp?.code === 0 && Array.isArray(resp.data)) {
       let merged = 0
-      for (const row of rows) {
+      for (const row of resp.data) {
         if (!row.dictCode || !row.itemValue || !row.itemLabel) continue
         if (!dict[row.dictCode]) dict[row.dictCode] = {}
         dict[row.dictCode][row.itemValue] = row.itemLabel
@@ -342,8 +357,12 @@ export async function loadDictsFromBackend() {
       return merged
     }
     return 0
-  } catch {
-    return 0 // 静默失败，硬编码 dict 继续兜底
+  } catch (e) {
+    if (!dictWarned) {
+      dictWarned = true
+      console.warn('[statusDict] 动态字典加载失败，继续使用硬编码字典：', (e as Error)?.message || e)
+    }
+    return 0
   }
 }
 
