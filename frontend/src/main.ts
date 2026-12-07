@@ -2,9 +2,9 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { ElLoading } from 'element-plus'
 import {
-  ArrowDown, Back, Bell, Calendar, ChatDotRound, Check, Checked, CircleCheck,
-  CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
-  Document, Download, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
+  ArrowDown, Back, Bell, Calendar, CaretBottom, CaretTop, ChatDotRound, Check, Checked,
+  CircleCheck, CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
+  Document, Download, Expand, Fold, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
   Medal, MoreFilled, Plus, Promotion, QuestionFilled, Refresh, Right, Search, Upload,
   UploadFilled, User, Warning
 } from '@element-plus/icons-vue'
@@ -45,9 +45,9 @@ declare module 'vue' {
 
 // 全局注册 Element Plus 图标（模板中直接 <el-icon><HomeFilled/></el-icon> 使用）
 const icons = {
-  ArrowDown, Back, Bell, Calendar, ChatDotRound, Check, Checked, CircleCheck,
-  CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
-  Document, Download, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
+  ArrowDown, Back, Bell, Calendar, CaretBottom, CaretTop, ChatDotRound, Check, Checked,
+  CircleCheck, CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
+  Document, Download, Expand, Fold, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
   Medal, MoreFilled, Plus, Promotion, QuestionFilled, Refresh, Right, Search, Upload,
   UploadFilled, User, Warning
 }
