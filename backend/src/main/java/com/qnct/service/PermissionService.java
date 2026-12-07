@@ -60,24 +60,31 @@ public class PermissionService {
         return perms;
     }
 
+    /** 接口规则（登录/展示等非鉴权路径可用；失败返回空）。 */
     public List<ApiRule> apiRules() {
+        try {
+            return apiRulesOrThrow();
+        } catch (Exception e) {
+            log.warn("加载接口权限失败：{}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    /** 接口鉴权专用：权限表加载失败直接抛出，由拦截器 fail-closed。 */
+    public List<ApiRule> apiRulesOrThrow() {
         List<ApiRule> cached = apiRules;
         if (cached != null) return cached;
         List<ApiRule> loaded = new ArrayList<>();
-        try {
-            List<Map<String, Object>> rows = jdbc.queryForList(
-                    "SELECT perm_code, route_path FROM sys_permission "
-                            + "WHERE perm_type = 'API' AND status = 'ENABLED' AND deleted = 0 "
-                            + "AND route_path IS NOT NULL ORDER BY id");
-            for (Map<String, Object> row : rows) {
-                String code = row.get("perm_code") == null ? "" : String.valueOf(row.get("perm_code"));
-                String pattern = row.get("route_path") == null ? "" : String.valueOf(row.get("route_path"));
-                if (!code.isBlank() && !pattern.isBlank()) {
-                    loaded.add(new ApiRule(code, pattern));
-                }
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT perm_code, route_path FROM sys_permission "
+                        + "WHERE perm_type = 'API' AND status = 'ENABLED' AND deleted = 0 "
+                        + "AND route_path IS NOT NULL ORDER BY id");
+        for (Map<String, Object> row : rows) {
+            String code = row.get("perm_code") == null ? "" : String.valueOf(row.get("perm_code"));
+            String pattern = row.get("route_path") == null ? "" : String.valueOf(row.get("route_path"));
+            if (!code.isBlank() && !pattern.isBlank()) {
+                loaded.add(new ApiRule(code, pattern));
             }
-        } catch (Exception e) {
-            log.warn("加载接口权限失败：{}", e.getMessage());
         }
         apiRules = List.copyOf(loaded);
         return apiRules;

@@ -31,11 +31,23 @@ public class RbacInterceptor implements HandlerInterceptor {
     }
 
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+            throws Exception {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof LoginUser user) {
             Scope scope = parseScope(user.getDataScope());
-            DataScopeContext.set(scope, user.getOrgId(), user.getId(), user.getRoleKey(), cityOf(user.getOrgId()));
+            String city = null;
+            if (scope == Scope.REGION) {
+                city = cityOf(user.getOrgId());
+                if (city == null || city.isBlank()) {
+                    response.setStatus(403);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write(
+                            "{\"code\":403,\"msg\":\"数据范围缺少归属市州，已拒绝访问\",\"data\":null}");
+                    return false;
+                }
+            }
+            DataScopeContext.set(scope, user.getOrgId(), user.getId(), user.getRoleKey(), city);
         }
         return true;
     }

@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class PermissionInterceptorTest {
 
@@ -36,7 +37,7 @@ class PermissionInterceptorTest {
         for (String authority : authorities) list.add(new SimpleGrantedAuthority(authority));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(user, null, list));
-        lenient().when(permissions.apiRules()).thenReturn(List.of(
+        lenient().when(permissions.apiRulesOrThrow()).thenReturn(List.of(
                 new PermissionService.ApiRule("api:ent:supply", "/api/v1/enterprise/supply/**")));
     }
 
@@ -62,5 +63,15 @@ class PermissionInterceptorTest {
     void superAdminBypassesApiPermission() throws Exception {
         authenticate("ROLE_SUPER_ADMIN");
         assertTrue(interceptor.preHandle(request(), new MockHttpServletResponse(), new Object()));
+    }
+
+    @Test
+    void failsClosedWhenPermissionRulesCannotLoad() throws Exception {
+        authenticate("ROLE_ENTERPRISE");
+        when(permissions.apiRulesOrThrow()).thenThrow(new RuntimeException("db down"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertFalse(interceptor.preHandle(request(), response, new Object()));
+        assertEquals(503, response.getStatus());
     }
 }

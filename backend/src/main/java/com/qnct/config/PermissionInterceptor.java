@@ -51,11 +51,20 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
 
         PermissionService.ApiRule matched = null;
-        for (PermissionService.ApiRule rule : permissions.apiRules()) {
-            if (matches(rule.pattern(), uri)) {
-                matched = rule;
-                break;
+        try {
+            for (PermissionService.ApiRule rule : permissions.apiRulesOrThrow()) {
+                if (matches(rule.pattern(), uri)) {
+                    matched = rule;
+                    break;
+                }
             }
+        } catch (Exception e) {
+            // 权限规则加载失败必须拒绝，不能退化为放行
+            response.setStatus(503);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(
+                    "{\"code\":503,\"msg\":\"权限规则加载失败，请稍后重试\",\"data\":null}");
+            return false;
         }
         if (matched == null) return true;
 
