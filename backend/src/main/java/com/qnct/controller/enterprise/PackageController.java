@@ -74,7 +74,10 @@ public class PackageController {
         var login = SecurityUtils.current();
         String orgName = login.getOrgName() == null || login.getOrgName().isBlank()
                 ? login.getUsername() : login.getOrgName();
-        String period = String.valueOf(req.getOrDefault("period", "2026-10"));
+        String period = String.valueOf(req.getOrDefault("period", "2026-10")).trim();
+        if (!period.matches("\\d{4}-(0[1-9]|1[0-2])") && !period.matches("\\d{4}-Q[1-4]")) {
+            return Result.fail(400, "核算期格式应为 YYYY-MM 或 YYYY-Q1~Q4");
+        }
         String tpl = String.valueOf(req.getOrDefault("tpl", "cbam"));
         String standard = switch (tpl) {
             case "iso" -> "ISO 14067 产品碳足迹";
@@ -82,9 +85,46 @@ public class PackageController {
             default -> "CBAM 过渡期报告条例 (EU) 2023/1773";
         };
 
+        // 幂等：同企业 + 核算期 + 包类型已有可接收数据包时直接回显，不再重复生成文件/链块
+        List<Map<String, Object>> existing = jdbc.queryForList("""
+                SELECT p.id, p.package_no, p.hash_value AS hash, p.package_file_id AS fileId,
+                       f.file_path AS file, f.file_name AS name, f.sha256, f.file_size AS size,
+                       (SELECT COUNT(*) FROM data_package_item i
+                        WHERE i.package_id = p.id AND i.include_flag = 1) AS items,
+                       (SELECT MAX(h.block_seq) FROM sys_hash_chain h
+                        WHERE h.biz_type = 'PACKAGE' AND h.biz_no = CONCAT('CBAM-', p.period)) AS blockSeq
+                FROM data_package p
+                LEFT JOIN sys_file f ON f.id = p.package_file_id AND f.deleted = 0
+                WHERE p.org_id=? AND p.period=? AND p.package_type=? AND p.deleted=0
+                  AND p.status IN ('SUBMITTED','BUILT','REVIEWING','RETURNED','PASSED')
+                ORDER BY p.create_time DESC, p.id DESC LIMIT 1
+                """, orgId, period, tpl.toUpperCase());
+        if (!existing.isEmpty()) {
+            Map<String, Object> row = existing.get(0);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("packageId", row.get("id"));
+            m.put("no", row.get("package_no"));
+            m.put("fileId", row.get("fileId"));
+            m.put("file", row.get("file"));
+            m.put("name", row.get("name"));
+            m.put("sha256", row.get("sha256"));
+            m.put("size", row.get("size"));
+            m.put("rows", row.get("items"));
+            m.put("items", row.get("items"));
+            m.put("hash", row.get("hash"));
+            if (row.get("blockSeq") != null) {
+                m.put("blockSeq", row.get("blockSeq"));
+            }
+            m.put("reused", true);
+            return Result.ok(m);
+        }
+
         List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
                 .eq(EntActivityData::getOrgId, orgId)).stream()
                 .filter(r -> matchPeriod(r.getPeriod(), period)).toList();
+        if (rows.isEmpty()) {
+            return Result.fail(400, "该核算期没有可导出的活动数据");
+        }
         List<Long> productIds = rows.stream().map(EntActivityData::getProductId)
                 .filter(java.util.Objects::nonNull).distinct().toList();
         Long packageProductId = productIds.size() == 1 ? productIds.get(0) : null;
@@ -142,6 +182,7 @@ public class PackageController {
         m.put("rows", rows.size());
         m.put("items", rows.size());
         m.put("packageId", pkgId);
+        m.put("reused", false);
         m.put("blockSeq", block.getBlockSeq());
         m.put("hash", block.getDataHash());
         return Result.ok(m);

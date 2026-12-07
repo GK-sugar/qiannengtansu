@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -62,6 +63,45 @@ class PackageControllerExportTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void rejectsInvalidPeriod() {
+        Result<Map<String, Object>> result = controller.export(
+                Map.of("period", "bad", "tpl", "cbam"));
+
+        assertEquals(400, result.getCode());
+        verifyNoInteractions(activityMapper, files, hashChain);
+    }
+
+    @Test
+    void rejectsPeriodWithoutActivityData() {
+        when(activityMapper.selectList(any())).thenReturn(List.of());
+
+        Result<Map<String, Object>> result = controller.export(
+                Map.of("period", "2026-10", "tpl", "cbam"));
+
+        assertEquals(400, result.getCode());
+        verifyNoInteractions(files, hashChain);
+    }
+
+    @Test
+    void repeatedExportReturnsExistingPackageWithoutRegenerating() {
+        when(jdbc.queryForList(contains("FROM data_package p"), eq(ORG_ID), eq("2026-10"), eq("CBAM")))
+                .thenReturn(List.of(Map.of(
+                        "id", 555L, "package_no", "PKG-CBAM-2026-10-1",
+                        "hash", "hash", "fileId", 88L, "file", "/files/pkg.csv",
+                        "name", "pkg.csv", "sha256", "sha", "size", 123L,
+                        "items", 2L, "blockSeq", 3L)));
+
+        Result<Map<String, Object>> result = controller.export(
+                Map.of("period", "2026-10", "tpl", "cbam"));
+
+        assertEquals(0, result.getCode());
+        assertEquals(true, result.getData().get("reused"));
+        assertEquals(555L, result.getData().get("packageId"));
+        assertEquals(2L, result.getData().get("items"));
+        verifyNoInteractions(activityMapper, files, hashChain);
     }
 
     @Test
