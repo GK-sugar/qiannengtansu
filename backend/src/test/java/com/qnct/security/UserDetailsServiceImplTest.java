@@ -105,7 +105,7 @@ class UserDetailsServiceImplTest {
     void nationalRoleWinsOverGovAgencyAndEnterpriseRegardlessOfQueryOrder() {
         SysUser user = user();
         List<SysRole> roles = List.of(
-                role(107L, "ENT_USER", "SELF"),
+                role(107L, "ENT_USER", "ORG"),
                 role(105L, "AGENCY_REVIEWER", "ORG"),
                 role(104L, "GOV_INSPECTOR", "SELF"),
                 role(102L, "NATIONAL_REVIEWER", "ALL"));
@@ -122,7 +122,7 @@ class UserDetailsServiceImplTest {
     void superAdminHasHighestPriority() {
         SysUser user = user();
         List<SysRole> roles = List.of(
-                role(107L, "ENT_USER", "SELF"),
+                role(107L, "ENT_USER", "ORG"),
                 role(102L, "NATIONAL_REVIEWER", "REGION"),
                 role(101L, "SUPER_ADMIN", "ALL"));
         stubLogin(user, roles, org("ENABLED", 0), true);
@@ -137,7 +137,7 @@ class UserDetailsServiceImplTest {
     void govRoleWinsOverAgencyAndEnterprise() {
         SysUser user = user();
         List<SysRole> roles = List.of(
-                role(107L, "ENT_USER", "SELF"),
+                role(107L, "ENT_USER", "ORG"),
                 role(105L, "AGENCY_REVIEWER", "ORG"),
                 role(103L, "GOV_REVIEWER", "REGION"));
         stubLogin(user, roles, org("ENABLED", 0), true);
@@ -149,10 +149,21 @@ class UserDetailsServiceImplTest {
     }
 
     @Test
+    void entUserUsesOrgDataScope() {
+        SysUser user = user();
+        stubLogin(user, List.of(role(107L, "ENT_USER", "ORG")), org("ENABLED", 0));
+
+        LoginUser result = service.authenticate("alice", "secret");
+
+        assertEquals("enterprise", result.getRoleKey());
+        assertEquals("ORG", result.getDataScope());
+    }
+
+    @Test
     void enterpriseAdminWinsOverEnterpriseUser() {
         SysUser user = user();
         List<SysRole> roles = List.of(
-                role(107L, "ENT_USER", "SELF"),
+                role(107L, "ENT_USER", "ORG"),
                 role(106L, "ENT_ADMIN", "ORG"));
         stubLogin(user, roles, org("ENABLED", 0), true);
 
