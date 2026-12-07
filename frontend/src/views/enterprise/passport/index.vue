@@ -140,6 +140,18 @@
             <el-option :label="t('国内双碳合规', 'Domestic Dual-Carbon Compliance')" value="国内双碳合规" />
           </el-select>
         </el-form-item>
+        <el-form-item :label="t('数据包 / 核算期', 'Data Package')">
+          <el-select v-model="newApp.dataPackageId" clearable :loading="packagesLoading" style="width: 100%"
+            :placeholder="packages.length ? t('默认选最新且有文件的数据包', 'Defaults to the newest package with a file') : t('暂无可用数据包', 'No package available')">
+            <el-option v-for="p in packages" :key="p.id" :value="p.id" :label="packageLabel(p)" />
+          </el-select>
+          <div v-if="selectedPackage && !selectedPackage.hasFile" class="package-warn">
+            {{ t('该数据包没有附件文件，申请详情将没有可下载附件；建议重新导出或选择有文件的数据包。', 'This package has no file; the application detail will have no downloadable attachment.') }}
+          </div>
+          <div v-else-if="!packages.length" class="product-empty-tip">
+            {{ t('暂无可关联数据包；可先在「数据包导出」生成后再申请。', 'No data package yet; export one first.') }}
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="applyVisible = false">{{ t('取消', 'Cancel') }}</el-button>
@@ -177,6 +189,9 @@
           <el-descriptions-item :label="t('更新时间', 'Updated')">{{ detailRow.time || '—' }}</el-descriptions-item>
         </el-descriptions>
         <div class="attach-block">
+          <el-alert v-if="detailRow.dataPackageId && detailRow.packageHasFile === false" type="warning"
+            :closable="false" show-icon class="pkg-warn"
+            :title="t('关联数据包没有附件文件，无法下载核算文件', 'Linked package has no file; no calculation file to download')" />
           <div class="attach-title">{{ t('核验附件', 'Verification Attachments') }}</div>
           <template v-if="detailRow.attachments?.length">
             <div class="attach-item" v-for="f in detailRow.attachments" :key="f.fileId || f.name">
@@ -195,7 +210,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, InfoFilled, Document } from '@element-plus/icons-vue'
@@ -206,6 +221,24 @@ import { downloadFileById } from '@/utils/file'
 import { t } from '@/utils/i18n'
 
 interface Attachment { fileId?: number; name: string; hash?: string; size?: number; type?: string; url?: string }
+interface DataPackageOption {
+  id: number
+  no: string
+  period: string
+  status: string
+  hasFile: boolean
+  fileName: string
+  items: number
+}
+interface DataPackageApiRow {
+  id?: number | string
+  no?: string
+  period?: string
+  status?: string
+  hasFile?: boolean
+  fileName?: string
+  items?: number
+}
 interface AppRow {
   no: string
   period: string
@@ -217,6 +250,8 @@ interface AppRow {
   carbon: string
   token?: string
   signer?: string
+  dataPackageId?: number
+  packageHasFile?: boolean
   attachments?: Attachment[]
 }
 
@@ -227,7 +262,10 @@ const loading = ref(false)
 const loadError = ref('')
 const applyVisible = ref(false)
 const submitting = ref(false)
-const newApp = reactive({ product: '', standard: 'ISO 14067' })
+const newApp = reactive({ product: '', standard: 'ISO 14067', dataPackageId: '' as number | '' })
+const packages = ref<DataPackageOption[]>([])
+const packagesLoading = ref(false)
+const selectedPackage = computed(() => packages.value.find(p => p.id === newApp.dataPackageId) ?? null)
 const productVisible = ref(false)
 const productSubmitting = ref(false)
 const newProduct = reactive({ productName: '', productCategory: '', functionUnit: '1 t' })
@@ -279,6 +317,8 @@ async function loadApps() {
         carbon: String(row.intensity ?? row.totalCo2e ?? ''),
         token: row.verifyToken || row.token ? String(row.verifyToken || row.token) : undefined,
         signer: row.signerName || row.signer ? String(row.signerName || row.signer) : undefined,
+        dataPackageId: row.dataPackageId == null ? undefined : Number(row.dataPackageId),
+        packageHasFile: typeof row.packageHasFile === 'boolean' ? row.packageHasFile : undefined,
         attachments: Array.isArray(row.attachments) ? row.attachments.map((item: any) => ({
           fileId: item.fileId == null ? undefined : Number(item.fileId),
           name: String(item.name ?? ''),
@@ -307,8 +347,45 @@ async function loadProducts() {
   }
 }
 
+/** 可关联数据包：按产品过滤，默认选“最新且有文件”的一条。 */
+async function loadPackages() {
+  packagesLoading.value = true
+  try {
+    const res = await request.get('/v1/enterprise/passport/data-packages', {
+      params: newApp.product ? { product: newApp.product } : undefined
+    }) as { data?: DataPackageApiRow[] }
+    const rows = Array.isArray(res?.data) ? res.data : []
+    packages.value = rows.map((item) => ({
+      id: Number(item.id),
+      no: item.no ? String(item.no) : '',
+      period: item.period ? String(item.period) : '',
+      status: item.status ? String(item.status) : '',
+      hasFile: Boolean(item.hasFile),
+      fileName: item.fileName ? String(item.fileName) : '',
+      items: item.items == null ? 0 : Number(item.items)
+    }))
+    const stillExists = packages.value.some(p => p.id === newApp.dataPackageId)
+    if (!stillExists) {
+      const preferred = packages.value.find(p => p.hasFile) ?? packages.value[0]
+      newApp.dataPackageId = preferred ? preferred.id : ''
+    }
+  } catch {
+    packages.value = []
+    newApp.dataPackageId = ''
+  } finally {
+    packagesLoading.value = false
+  }
+}
+
+function packageLabel(pkg: DataPackageOption): string {
+  const parts = [pkg.period || '—', pkg.no, pkg.items ? `${pkg.items} 条` : '']
+  const text = parts.filter(Boolean).join(' · ')
+  return pkg.hasFile ? text : `${text} · ${t('无文件', 'no file')}`
+}
+
 function openApply() {
   applyVisible.value = true
+  void loadPackages()
 }
 
 function openProductDialog() {
@@ -356,7 +433,8 @@ async function onApply() {
   try {
     const created: any = await request.post('/v1/enterprise/passport/apply', {
       product: newApp.product.trim(),
-      standard: newApp.standard
+      standard: newApp.standard,
+      dataPackageId: newApp.dataPackageId === '' ? undefined : newApp.dataPackageId
     })
     const no = created?.data?.no
     if (created?.code !== 0 || !no) throw new Error(created?.message || t('后端未返回申请编号', 'Backend did not return app no.'))
@@ -423,6 +501,12 @@ function downloadAttachment(file: Attachment) {
 onMounted(async () => {
   publicBase.value = await publicOrigin()
   await Promise.all([loadApps(), loadProducts()])
+  await loadPackages()
+})
+
+watch(() => newApp.product, () => {
+  newApp.dataPackageId = ''
+  if (applyVisible.value) void loadPackages()
 })
 </script>
 
@@ -473,6 +557,8 @@ onMounted(async () => {
 .attach-empty { color: var(--qn-text-3); font-size: 12px; padding: 8px 0; }
 .product-pick { display: flex; gap: 8px; width: 100%; align-items: center; }
 .product-empty-tip { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--qn-text-3); }
+.package-warn { margin-top: 6px; font-size: 12px; line-height: 1.6; color: #9a5b00; }
+.pkg-warn { margin-bottom: 10px; }
 :deep(.el-tag--success) { background: #e6f9f2; color: #00795c; border-color: #b3ebd9; }
 :deep(.el-tag--warning) { background: #fff7e6; color: #9a5b00; border-color: #ffe1a6; }
 :deep(.el-tag--danger) { background: #fdecec; color: #a9271b; border-color: #f6c6c0; }

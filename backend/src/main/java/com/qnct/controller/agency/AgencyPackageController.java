@@ -26,7 +26,7 @@ public class AgencyPackageController {
         return Result.ok(jdbc.query("""
                 SELECT p.package_no, o.name AS org_name, p.period, p.status,
                        COALESCE(p.submit_time, p.create_time) AS received_at,
-                       COUNT(i.id) AS item_count
+                       COUNT(DISTINCT i.id) AS item_count
                 FROM data_package p
                 JOIN sys_org o ON o.id = p.org_id AND o.deleted = 0
                 JOIN passport_application pa ON pa.data_package_id = p.id AND pa.deleted = 0
