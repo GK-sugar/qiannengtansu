@@ -68,6 +68,48 @@ class PassportControllerTest {
     }
 
     @Test
+    void applicationsIncludePeriodAndAttachments() {
+        when(jdbc.queryForList(contains("FROM passport_application a"), eq(ORG_ID))).thenReturn(List.of(Map.of(
+                "applicationId", 5651L, "no", "SQ-2026-5651", "product", "精煤",
+                "standard", "ISO 14067", "status", "PENDING_GOV", "period", "2026-10",
+                "packageFileId", 88L, "packageFileName", "package.csv",
+                "packageFileSha", "sha256", "packageFileSize", 123)));
+        when(passportMapper.selectList(any())).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM ent_evidence_chain"), eq(ORG_ID), eq(ORG_ID)))
+                .thenReturn(List.of(Map.of("applicationId", 5651L, "fileId", 99L,
+                        "fileName", "invoice.pdf", "hash", "h", "fileSize", 55)));
+
+        Result<List<Map<String, Object>>> result = controller.applications();
+
+        Map<String, Object> row = result.getData().get(0);
+        assertEquals("2026-10", row.get("period"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> attachments = (List<Map<String, Object>>) row.get("attachments");
+        assertEquals(2, attachments.size());
+        assertEquals("PACKAGE", attachments.get(0).get("type"));
+        assertEquals(88L, attachments.get(0).get("fileId"));
+        assertEquals("EVIDENCE", attachments.get(1).get("type"));
+        assertEquals(99L, attachments.get(1).get("fileId"));
+    }
+
+    @Test
+    void applicationsReturnEmptyAttachmentsWhenNone() {
+        when(jdbc.queryForList(contains("FROM passport_application a"), eq(ORG_ID))).thenReturn(List.of(Map.of(
+                "applicationId", 5651L, "no", "SQ-2026-5651", "product", "精煤",
+                "standard", "ISO 14067", "status", "DRAFT", "period", "2026-10")));
+        when(passportMapper.selectList(any())).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM ent_evidence_chain"), eq(ORG_ID), eq(ORG_ID)))
+                .thenReturn(List.of());
+
+        Result<List<Map<String, Object>>> result = controller.applications();
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> attachments =
+                (List<Map<String, Object>>) result.getData().get(0).get("attachments");
+        assertEquals(true, attachments.isEmpty());
+    }
+
+    @Test
     void createProductThenApplySucceedsForNewEnterprise() {
         when(jdbc.queryForObject(contains("SELECT COUNT(*) FROM ent_product"), eq(Long.class),
                 eq(ORG_ID), eq("新产品"))).thenReturn(0L);

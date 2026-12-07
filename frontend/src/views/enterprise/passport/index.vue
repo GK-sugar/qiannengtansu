@@ -179,13 +179,14 @@
         <div class="attach-block">
           <div class="attach-title">{{ t('核验附件', 'Verification Attachments') }}</div>
           <template v-if="detailRow.attachments?.length">
-            <div class="attach-item" v-for="f in detailRow.attachments" :key="f.name">
+            <div class="attach-item" v-for="f in detailRow.attachments" :key="f.fileId || f.name">
               <el-icon class="attach-icon"><Document /></el-icon>
               <span class="attach-name">{{ f.name }}</span>
-              <el-tag size="small" :type="f.ok ? 'success' : 'info'" round>{{ f.ok ? t('已核验', 'Verified') : t('待补充', 'Pending') }}</el-tag>
+              <el-tag v-if="f.type" size="small" type="info" round>{{ f.type === 'PACKAGE' ? t('数据包', 'Package') : t('证据', 'Evidence') }}</el-tag>
+              <el-button v-if="f.fileId" link type="primary" size="small" @click="downloadAttachment(f)">{{ t('下载', 'Download') }}</el-button>
             </div>
           </template>
-          <div v-else class="attach-empty">{{ t('后端未返回附件信息', 'Backend did not return attachment info') }}</div>
+          <div v-else class="attach-empty">{{ t('暂无核验附件', 'No verification attachments') }}</div>
         </div>
       </template>
       <template #footer><el-button type="primary" @click="detailVisible = false">{{ t('关闭', 'Close') }}</el-button></template>
@@ -201,9 +202,10 @@ import { Plus, InfoFilled, Document } from '@element-plus/icons-vue'
 import QrcodeVue from 'qrcode.vue'
 import { getPublicOverride, isLocalOrigin, publicOrigin, setPublicOrigin } from '@/utils/publicUrl'
 import request from '@/utils/request'
+import { downloadFileById } from '@/utils/file'
 import { t } from '@/utils/i18n'
 
-interface Attachment { name: string; ok: boolean }
+interface Attachment { fileId?: number; name: string; hash?: string; size?: number; type?: string; url?: string }
 interface AppRow {
   no: string
   period: string
@@ -277,7 +279,14 @@ async function loadApps() {
         carbon: String(row.intensity ?? row.totalCo2e ?? ''),
         token: row.verifyToken || row.token ? String(row.verifyToken || row.token) : undefined,
         signer: row.signerName || row.signer ? String(row.signerName || row.signer) : undefined,
-        attachments: Array.isArray(row.attachments) ? row.attachments.map((item: any) => ({ name: String(item.name ?? ''), ok: !!item.ok })) : []
+        attachments: Array.isArray(row.attachments) ? row.attachments.map((item: any) => ({
+          fileId: item.fileId == null ? undefined : Number(item.fileId),
+          name: String(item.name ?? ''),
+          hash: item.hash ? String(item.hash) : undefined,
+          size: item.size == null ? undefined : Number(item.size),
+          type: item.type ? String(item.type) : undefined,
+          url: item.url ? String(item.url) : undefined
+        })) : []
       }
     }).filter((row: AppRow) => row.no)
   } catch (e: any) {
@@ -404,6 +413,11 @@ const detailRow = ref<AppRow | null>(null)
 function onDetail(row: AppRow) {
   detailRow.value = row
   detailVisible.value = true
+}
+function downloadAttachment(file: Attachment) {
+  if (!file.fileId) return
+  downloadFileById(file.fileId, file.name).catch(() =>
+    ElMessage.error(t('附件下载失败，请确认登录状态', 'Download failed, please check login status')))
 }
 
 onMounted(async () => {

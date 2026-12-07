@@ -54,10 +54,15 @@ public class PassportController {
                        COALESCE(cp.issue_time, a.issued_time, a.submit_time, a.create_time) AS applyTime,
                        cp.passport_no AS passportNo, cp.intensity, cp.total_co2e AS totalCo2e,
                        cp.verify_token AS verifyToken, cp.signer_name AS signerName,
-                       cp.id AS passportId
+                       cp.id AS passportId, pkg.period AS period,
+                       pkg.package_file_id AS packageFileId,
+                       pf.file_name AS packageFileName, pf.sha256 AS packageFileSha,
+                       pf.file_size AS packageFileSize
                 FROM passport_application a
                 LEFT JOIN ent_product p ON p.id = a.product_id AND p.deleted = 0
                 LEFT JOIN carbon_passport cp ON cp.application_id = a.id
+                LEFT JOIN data_package pkg ON pkg.id = a.data_package_id AND pkg.deleted = 0
+                LEFT JOIN sys_file pf ON pf.id = pkg.package_file_id AND pf.deleted = 0
                 WHERE a.org_id = ? AND a.deleted = 0
                 ORDER BY COALESCE(cp.issue_time, a.issued_time, a.submit_time, a.create_time) DESC, a.id DESC
                 LIMIT 100
@@ -70,7 +75,10 @@ public class PassportController {
             }
         }
 
-        List<Map<String, Object>> out = new ArrayList<>(applications);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : applications) {
+            out.add(new LinkedHashMap<>(row));
+        }
         List<CarbonPassport> passports = passportMapper.selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CarbonPassport>()
                         .eq(CarbonPassport::getOrgId, orgId)
@@ -93,7 +101,62 @@ public class PassportController {
             row.put("signerName", p.getSignerName());
             out.add(row);
         }
+        attachAttachments(out, orgId);
         return Result.ok(out);
+    }
+
+    /** 申请附件：数据包文件 + 证据链文件；无附件时返回空数组，前端明确空态。 */
+    private void attachAttachments(List<Map<String, Object>> rows, Long orgId) {
+        Map<Long, List<Map<String, Object>>> evidence = new java.util.HashMap<>();
+        try {
+            List<Map<String, Object>> files = jdbc.queryForList("""
+                    SELECT e.biz_id AS applicationId, f.id AS fileId, f.file_name AS fileName,
+                           f.sha256 AS hash, f.file_size AS fileSize
+                    FROM ent_evidence_chain e
+                    JOIN sys_file f ON f.id = e.file_id AND f.deleted = 0
+                    WHERE e.deleted = 0 AND e.biz_type = 'PASSPORT' AND e.org_id = ?
+                      AND e.biz_id IN (SELECT id FROM passport_application WHERE org_id = ? AND deleted = 0)
+                    ORDER BY e.sort, e.id
+                    """, orgId, orgId);
+            for (Map<String, Object> file : files) {
+                Object appId = file.get("applicationId");
+                if (!(appId instanceof Number number)) {
+                    continue;
+                }
+                Map<String, Object> attachment = new LinkedHashMap<>();
+                attachment.put("fileId", file.get("fileId"));
+                attachment.put("name", file.get("fileName"));
+                attachment.put("hash", file.get("hash"));
+                attachment.put("size", file.get("fileSize"));
+                attachment.put("type", "EVIDENCE");
+                attachment.put("url", "/api/v1/files/" + file.get("fileId") + "/download");
+                evidence.computeIfAbsent(number.longValue(), key -> new ArrayList<>()).add(attachment);
+            }
+        } catch (Exception e) {
+            // 证据表未迁移/无附件时保持空列表，不影响申请列表
+        }
+        for (Map<String, Object> row : rows) {
+            List<Map<String, Object>> attachments = new ArrayList<>();
+            Object appId = row.get("applicationId");
+            if (appId instanceof Number number) {
+                attachments.addAll(evidence.getOrDefault(number.longValue(), List.of()));
+            }
+            Object packageFileId = row.remove("packageFileId");
+            Object packageFileName = row.remove("packageFileName");
+            Object packageFileSha = row.remove("packageFileSha");
+            Object packageFileSize = row.remove("packageFileSize");
+            if (packageFileId instanceof Number number && number.longValue() > 0) {
+                Map<String, Object> attachment = new LinkedHashMap<>();
+                attachment.put("fileId", number.longValue());
+                attachment.put("name", packageFileName);
+                attachment.put("hash", packageFileSha);
+                attachment.put("size", packageFileSize);
+                attachment.put("type", "PACKAGE");
+                attachment.put("url", "/api/v1/files/" + number.longValue() + "/download");
+                attachments.add(0, attachment);
+            }
+            row.put("attachments", attachments);
+        }
     }
 
     @GetMapping("/products")
