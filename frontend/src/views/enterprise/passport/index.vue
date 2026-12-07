@@ -315,11 +315,11 @@ async function onProductCreate() {
   }
   productSubmitting.value = true
   try {
-    const res: any = await request.post('/v1/enterprise/passport/products', {
+    const res = await request.post('/v1/enterprise/passport/products', {
       productName: name,
       productCategory: newProduct.productCategory.trim() || undefined,
       functionUnit: newProduct.functionUnit.trim() || undefined
-    })
+    }) as { code?: number; message?: string; data?: { id?: number } }
     if (res?.code !== 0 || res?.data?.id == null) {
       throw new Error(res?.message || t('后端未返回产品编号', 'Backend did not return product id'))
     }
@@ -330,8 +330,9 @@ async function onProductCreate() {
     newProduct.productCategory = ''
     newProduct.functionUnit = '1 t'
     ElMessage.success(t('产品已创建并选中，可直接提交申请', 'Product created and selected; ready to apply'))
-  } catch (e: any) {
-    ElMessage.error(t('产品创建失败：', 'Failed to create product: ') + (e?.message || t('请稍后重试', 'Please try again later')))
+  } catch (e) {
+    const message = e instanceof Error ? e.message : t('请稍后重试', 'Please try again later')
+    ElMessage.error(t('产品创建失败：', 'Failed to create product: ') + message)
   } finally {
     productSubmitting.value = false
   }
