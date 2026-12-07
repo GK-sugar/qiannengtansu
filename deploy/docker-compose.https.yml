@@ -1,0 +1,30 @@
+# HTTPS 覆盖文件（issue #65）
+# 用法：
+#   cd deploy
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#
+# 在默认 HTTP 前端之外新增一个 TLS 前端实例：
+#   - ${HTTPS_PORT:-443} -> 容器 8443（nginx.ssl.conf 的 ssl server）
+#   - 证书放到 deploy/ssl/cert.pem、deploy/ssl/key.pem
+# 如只需 HTTPS，可执行 `docker compose stop frontend` 停掉 HTTP 实例。
+services:
+  frontend-tls:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: qnct-frontend-tls
+    restart: unless-stopped
+    ports:
+      - "${HTTPS_PORT:-443}:8443"
+    volumes:
+      - ./nginx.ssl.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - backend
