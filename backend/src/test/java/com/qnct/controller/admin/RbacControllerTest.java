@@ -204,6 +204,46 @@ class RbacControllerTest {
         assertSame(failure, assertThrows(DataAccessResourceFailureException.class, controller::roles));
     }
 
+    @Test
+    void saveRolePermissionsPersistsExactSet() {
+        when(roleMapper.selectById(7L)).thenReturn(role(7L, "ENT_USER", "企业用户"));
+        when(jdbc.queryForObject(contains("COUNT(*) FROM sys_permission"), eq(Long.class),
+                any(Object[].class))).thenReturn(2L);
+        when(jdbc.update(contains("DELETE FROM sys_role_permission"), eq(7L))).thenReturn(1);
+        when(jdbc.update(contains("INSERT INTO sys_role_permission"), eq(7L), any(Long.class))).thenReturn(1);
+
+        Result<Map<String, Object>> result = controller.saveRolePermissions(7L, List.of(101L, 3101L));
+
+        assertEquals(0, result.getCode());
+        assertEquals(2, result.getData().get("permissionCount"));
+        verify(jdbc).update(contains("DELETE FROM sys_role_permission"), eq(7L));
+        verify(jdbc).update(contains("INSERT INTO sys_role_permission"), eq(7L), eq(101L));
+        verify(jdbc).update(contains("INSERT INTO sys_role_permission"), eq(7L), eq(3101L));
+        verify(permissionService).clearAll();
+    }
+
+    @Test
+    void saveRolePermissionsRejectsInvalidPermissionIds() {
+        when(roleMapper.selectById(7L)).thenReturn(role(7L, "ENT_USER", "企业用户"));
+        when(jdbc.queryForObject(contains("COUNT(*) FROM sys_permission"), eq(Long.class),
+                any(Object[].class))).thenReturn(1L);
+
+        Result<Map<String, Object>> result = controller.saveRolePermissions(7L, List.of(101L, 9999L));
+
+        assertEquals(400, result.getCode());
+        verify(jdbc, never()).update(contains("DELETE FROM sys_role_permission"), eq(7L));
+    }
+
+    @Test
+    void superAdminPermissionsAreImmutable() {
+        when(roleMapper.selectById(1L)).thenReturn(role(1L, "SUPER_ADMIN", "超级管理员"));
+
+        Result<Map<String, Object>> result = controller.saveRolePermissions(1L, List.of(101L));
+
+        assertEquals(400, result.getCode());
+        verify(jdbc, never()).update(contains("DELETE FROM sys_role_permission"), anyLong());
+    }
+
     private SysUser user(Long id, String username) {
         SysUser user = new SysUser();
         user.setId(id);

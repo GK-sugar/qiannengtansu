@@ -116,6 +116,7 @@
           :data="permTree"
           node-key="id"
           show-checkbox
+          check-strictly
           default-expand-all
           :props="{ label: 'permName', children: 'children' }"
           class="perm-tree"
@@ -403,13 +404,6 @@ function permTypeTag(type: string) {
   return 'info'
 }
 
-function leafOnly(ids: number[]) {
-  const parentIds = new Set(permRows.value
-    .filter((row) => permRows.value.some((child) => child.parentId === row.id))
-    .map((row) => row.id))
-  return ids.filter((id) => !parentIds.has(id))
-}
-
 async function loadPermissions() {
   menusError.value = false
   permLoading.value = true
@@ -441,7 +435,7 @@ async function loadRolePermissions() {
   try {
     const ids = unwrapData<number[]>(await request.get(`/v1/admin/rbac/roles/${permRoleId.value}/permissions`))
     await nextTick()
-    permTreeRef.value?.setCheckedKeys(leafOnly(Array.isArray(ids) ? ids.map(Number) : []))
+    permTreeRef.value?.setCheckedKeys(Array.isArray(ids) ? ids.map(Number) : [])
   } catch {
     permTreeRef.value?.setCheckedKeys([])
   } finally {
@@ -461,9 +455,7 @@ watch(tab, (value) => {
 
 async function saveRolePermissions() {
   if (!permRoleId.value || permSaving.value) return
-  const checked = permTreeRef.value?.getCheckedKeys(false) ?? []
-  const half = permTreeRef.value?.getHalfCheckedKeys() ?? []
-  const ids = [...new Set([...checked, ...half].map(Number))]
+  const ids = (permTreeRef.value?.getCheckedKeys(false) ?? []).map(Number)
   permSaving.value = true
   try {
     await request.post(`/v1/admin/rbac/roles/${permRoleId.value}/permissions`, ids)
