@@ -7,6 +7,24 @@ on:
     branches: [main]
 
 jobs:
+  shell-scripts:
+    name: Shell script LF & syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check LF line endings
+        run: |
+          if git ls-files '*.sh' | xargs grep -l $'\r'; then
+            echo "::error::CRLF found in shell scripts; keep .gitattributes eol=lf"
+            exit 1
+          fi
+      - name: Syntax check (bash -n)
+        run: |
+          for f in $(git ls-files '*.sh'); do
+            echo "checking $f"
+            bash -n "$f"
+          done
+
   backend:
     name: Backend build & test
     runs-on: ubuntu-latest

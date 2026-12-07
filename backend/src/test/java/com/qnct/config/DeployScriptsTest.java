@@ -2,8 +2,10 @@ package com.qnct.config;
 
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +42,17 @@ class DeployScriptsTest {
         assertFalse(restorePs.contains("--password="));
         assertFalse(startPs.contains("D:\\jdk"));
         assertFalse(buildPs.contains("D:\\jdk"));
+    }
+
+    @Test
+    void shellScriptsUseLfLineEndingsAndAreDeclaredInGitAttributes() throws Exception {
+        for (String script : List.of("../deploy/backup.sh", "../deploy/restore.sh",
+                "../scripts/build-backend.sh", "../scripts/start-backend.sh")) {
+            String text = Files.readString(Path.of(script), StandardCharsets.UTF_8);
+            assertFalse(text.contains("\r"), script + " must use LF line endings for WSL/Linux");
+        }
+        String attributes = Files.readString(Path.of("../.gitattributes"), StandardCharsets.UTF_8);
+        assertTrue(attributes.contains("*.sh text eol=lf"));
     }
 
     @Test

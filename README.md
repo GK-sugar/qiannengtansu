@@ -565,6 +565,8 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 #    启动上一版 jar / dist，确认 /actuator/health = UP，再切回新版本
 ```
 
+> WSL 通过 `/mnt/c/...` 直接执行仓库内 `.sh` 时，仓库已用 `.gitattributes` 固定 `*.sh` 为 LF。若本地是旧检出（`core.autocrlf=true` 导致 CRLF），先执行 `git add --renormalize . && git checkout -- '*.sh'`，或对 `deploy/*.sh scripts/*.sh` 执行 `dos2unix`。
+
 `restore.ps1` / `restore.sh` 不再删除 `flyway_schema_history`：恢复后历史版本与 schema 一致，Flyway 直接 validate；只有备份文件本身缺少历史表时才会提示重新 backup。CI 另有 `migration` job，在全新 MySQL 8.0 上空库执行 V1→最新并 validate。备份/恢复脚本的数据库密码写入 0600/临时 option file，不出现在进程命令行；恢复前强制校验 `.sha256` 并自动做一次当前库备份。
 
 ## 测试
