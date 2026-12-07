@@ -30,13 +30,13 @@
 
 | 指标 | 数值 | 说明 |
 |------|------|------|
-| 前端 `.vue` 文件 | src 下共 56 个 | views 页面 50 个（企业 18 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 登录/验真/注册等公共 7）+ 公共组件 4（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout + App.vue |
-| 后端控制器 | 49 个 | `backend/.../controller` 下 `*Controller.java` |
-| REST 接口 | 172 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
-| 数据库表 | 70 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6 + V19 1，V17 删除 4 张被取代的表 |
+| 前端 `.vue` 文件 | src 下共 57 个 | views 页面 51 个（企业 19 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 登录/验真/注册等公共 7）+ 公共组件 4（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout + App.vue |
+| 后端控制器 | 50 个 | `backend/.../controller` 下 `*Controller.java` |
+| REST 接口 | 178 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
+| 数据库表 | 69 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6 + V19 1，V17 删除 4 张被取代的表 |
 | 排放因子 | 38 条生效 | 能源燃烧 20 / 材料隐含 4 / 工业过程 10 / 运输 4（`emission_factor`，版本化扩展；V18 新增 14 种燃料/煤气 + 5 种 F-gas） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
-| 测试 | 后端 32 个测试类（134 用例） + 前端 Vitest 3 文件 9 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、AI 助手角色页面隔离与导航匹配、开放 API 机构隔离失败关闭、数据包接收状态白名单、AI 降级公式编号、JWT 登出吊销、动态 RBAC 接口拦截；前端 statusDict / formulas / domI18n 单元测试 |
+| 测试 | 后端 81 个测试类（350 用例） + 前端 Vitest 10 文件 27 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、AI 助手角色页面隔离与导航匹配、开放 API 机构隔离失败关闭、数据包接收状态白名单、AI 降级公式编号、JWT 登出吊销、动态 RBAC 接口拦截；前端 statusDict / formulas / domI18n 单元测试 |
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
@@ -162,9 +162,9 @@
 │  ├─ .env                          真实密钥（DASHSCOPE_API_KEY 等，已被 Git 忽略）
 │  └─ src/main/
 │     ├─ java/com/qnct/
-│     │  ├─ controller/             49 个控制器、172 个接口（五端 + 公开 + 注册 + 开放 API + 全站 AI 助手）
+│     │  ├─ controller/             50 个控制器、178 个接口（五端 + 公开 + 注册 + 开放 API + 全站 AI 助手）
 │     │  ├─ service/                业务服务（核算引擎 / 哈希链 / AI 网关 / 视觉网关 / 降级）
-│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（70 张业务表）
+│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（69 张业务表）
 │     │  ├─ config/                 SecurityConfig（JWT + URL 角色隔离 + SSE ASYNC 放行）
 │     │  ├─ security/               JwtAuthFilter / LoginUser
 │     │  └─ common/ task/ util/     统一响应体 / 定时采集 / 工具
@@ -239,7 +239,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 ```
 
-> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V31 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 70 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V44 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 69 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
 > `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
 >
@@ -416,7 +416,7 @@ Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行
 
 ## API 一览
 
-共 **49 个控制器、172 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
+共 **50 个控制器、178 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
 
 | 端 | 控制器 | 前缀 | 接口数 | 主要职责 |
 | --- | --- | --- | --- | --- |
@@ -498,7 +498,7 @@ docker compose --env-file .env up -d --build
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `${HTTPS_PORT:-443}:8443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
-- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V31，Docker 与单独 jar 的初始化路径完全一致。
+- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V44，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 生产上线验证清单
@@ -567,9 +567,9 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 ## 测试
 
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（配置 `DASHSCOPE_API_KEY` 后使用 qwen3-vl-plus，字段精确匹配）→ 确认入库 → AI 碳管家流式回答 → 核算标准切换（国标 / 行标 / 团标联动）→ 物流地图（配置 `AMAP_WEB_KEY` 后真实底图渲染，否则 Canvas 兜底）。
-- **接口冒烟**：172 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
+- **接口冒烟**：178 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
 - **注册链路**：13/13 接口端到端 + 重启冒烟 7/7，企业与核查机构各开通 1 个账号，哈希链 460—464 对账 0 处不一致。
-- **自动化回归**：后端 `mvn test`（32 个测试类 134 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权 MockMvc、证据链隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、开放 API 机构隔离、数据包接收状态、文件存储路径穿越/畸形 Base64、JWT 吊销、RBAC 接口拦截等）；前端 `npm run test`（Vitest 3 文件：statusDict / formulas / domI18n）+ `npm run type-check`。
+- **自动化回归**：后端 `mvn test`（81 个测试类 350 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权 MockMvc、证据链隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、开放 API 机构隔离、数据包接收状态、文件存储路径穿越/畸形 Base64、JWT 吊销、RBAC 接口拦截等）；前端 `npm run test`（Vitest 10 文件 27 用例）+ `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时返回明确错误或空状态，不注入演示数据，页面不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
 - **页面走查**：五端 50 个页面 + 公共组件全角色回归（推荐演示路线即回归清单）。
