@@ -23,7 +23,8 @@ param(
     [string]$Port,
     [string]$File,
     [switch]$Latest,
-    [switch]$AutoConfirm
+    [switch]$AutoConfirm,
+    [switch]$SkipPreBackup
 )
 
 $scriptRoot = $PSScriptRoot
@@ -97,6 +98,20 @@ if (-not (Test-Path $File)) {
     exit 1
 }
 
+# 恢复前强制校验 SHA256，避免损坏/被替换的备份直接覆盖数据库
+$shaFile = "$File.sha256"
+if (-not (Test-Path $shaFile)) {
+    Write-Error "[restore] Missing checksum file: $shaFile (run backup.ps1 first)"
+    exit 1
+}
+$expectedSha = (Get-Content $shaFile | Select-Object -First 1).Split(' ')[0].ToLower()
+$actualSha = (Get-FileHash $File -Algorithm SHA256).Hash.ToLower()
+if ($actualSha -ne $expectedSha) {
+    Write-Error "[restore] SHA256 mismatch: expected $expectedSha, actual $actualSha"
+    exit 1
+}
+Write-Host "[restore] SHA256 verified"
+
 Write-Host "[restore] Target: mysql://$MYSQL_USER@$MYSQL_HOST`:$MYSQL_PORT/$MYSQL_DB"
 Write-Host "[restore] Source: $File"
 
@@ -119,11 +134,15 @@ if (-not $mysql) {
 }
 Write-Host "[restore] Using mysql: $mysql"
 
+# 密码写入临时 option file（不对命令行/进程列表可见）
+$cnfFile = [System.IO.Path]::GetTempFileName()
+Set-Content -Path $cnfFile -Value "[client]`npassword=$MYSQL_PASSWORD" -Encoding ascii
+
 $commonArgs = @(
+    "--defaults-extra-file=$cnfFile"
     "--host=$MYSQL_HOST"
     "--port=$MYSQL_PORT"
     "--user=$MYSQL_USER"
-    "--password=$MYSQL_PASSWORD"
     "--default-character-set=utf8mb4"
 )
 
@@ -131,8 +150,23 @@ $commonArgs = @(
 if (-not $AutoConfirm) {
     $confirm = Read-Host "[restore] This will DROP ALL TABLES in [$MYSQL_DB] and import the backup. Type YES to continue"
     if ($confirm -ne "YES") {
+        Remove-Item $cnfFile -Force -ErrorAction SilentlyContinue
         Write-Host "[restore] Aborted."
         exit 0
+    }
+}
+
+# 恢复前自动备份当前库（可用 -SkipPreBackup 跳过）
+if (-not $SkipPreBackup) {
+    $backupScript = Join-Path $scriptRoot "backup.ps1"
+    if (Test-Path $backupScript) {
+        Write-Host "[restore] Creating pre-restore backup..."
+        & powershell -ExecutionPolicy Bypass -File $backupScript
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item $cnfFile -Force -ErrorAction SilentlyContinue
+            Write-Error "[restore] Pre-restore backup failed; aborting"
+            exit 1
+        }
     }
 }
 
@@ -174,9 +208,11 @@ $quotedArgs = @($commonArgs + @($MYSQL_DB)) | ForEach-Object { '"' + ($_ -replac
 $cmdLine = '"' + $mysql + '" ' + ($quotedArgs -join ' ') + ' < "' + $File + '"'
 & cmd.exe /d /c $cmdLine
 if ($LASTEXITCODE -ne 0) {
+    Remove-Item $cnfFile -Force -ErrorAction SilentlyContinue
     Write-Error "[restore] mysql import failed with exit code $LASTEXITCODE"
     exit $LASTEXITCODE
 }
+Remove-Item $cnfFile -Force -ErrorAction SilentlyContinue
 
 # ---------- Step 4: 校验导入结果 ----------
 $tableCount = & $mysql @commonArgs -N -B $MYSQL_DB -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'"

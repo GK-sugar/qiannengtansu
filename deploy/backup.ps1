@@ -92,14 +92,18 @@ $outFile = Join-Path $OutDir "${MYSQL_DB}_${ts}.sql"
 Write-Host "[backup] Target: mysql://$MYSQL_USER@$MYSQL_HOST`:$MYSQL_PORT/$MYSQL_DB"
 Write-Host "[backup] Output: $outFile"
 
+# 密码写入临时 option file（不对命令行/进程列表可见）
+$cnfFile = [System.IO.Path]::GetTempFileName()
+Set-Content -Path $cnfFile -Value "[client]`npassword=$MYSQL_PASSWORD" -Encoding ascii
+
 # ---------- mysqldump ----------
 # 注意：不要排除 flyway_schema_history。恢复后 Flyway validate 依赖该表。
 # --single-transaction 保证 InnoDB 一致性快照；--no-tablespaces 避免 app 账号缺 PROCESS 权限。
 $mysqldumpArgs = @(
+    "--defaults-extra-file=$cnfFile"
     "--host=$MYSQL_HOST"
     "--port=$MYSQL_PORT"
     "--user=$MYSQL_USER"
-    "--password=$MYSQL_PASSWORD"
     "--single-transaction"
     "--routines"
     "--triggers"
@@ -138,10 +142,12 @@ if ($dumpExit -ne 0) {
     if (Test-Path $errFile) { Get-Content $errFile | ForEach-Object { Write-Host $_ } }
     Remove-Item $outFile -Force -ErrorAction SilentlyContinue
     Remove-Item $errFile -Force -ErrorAction SilentlyContinue
+    Remove-Item $cnfFile -Force -ErrorAction SilentlyContinue
     Write-Error "[backup] mysqldump failed with exit code $dumpExit"
     exit $dumpExit
 }
 Remove-Item $errFile -Force -ErrorAction SilentlyContinue
+Remove-Item $cnfFile -Force -ErrorAction SilentlyContinue
 
 $size = (Get-Item $outFile).Length
 $hash = (Get-FileHash $outFile -Algorithm SHA256).Hash

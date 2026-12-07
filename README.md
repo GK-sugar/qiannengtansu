@@ -542,9 +542,13 @@ ss -lntp | grep -E ':(80|443|8082)\b'
 # 1) 备份当前库（deploy/.env 或 MYSQL_* 环境变量提供连接信息）
 #    备份包含 flyway_schema_history，并生成 .sha256 校验文件
 powershell -ExecutionPolicy Bypass -File deploy/backup.ps1 -OutDir deploy/backups
+# Linux / WSL / macOS：
+# deploy/backup.sh deploy/backups
 
 # 2) 恢复到独立演练库（目标库不存在时自动创建；会先清空该库全部表）
 powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -Latest -Db qnct_restore -AutoConfirm
+# Linux / WSL / macOS（恢复前自动校验 SHA256，并先备份当前库）：
+# deploy/restore.sh deploy/backups/<备份文件>.sql
 
 # 3) 对比核心表行数与最新业务时间
 mysql -uroot -p qnct_restore -e "SELECT COUNT(*) FROM sys_org; SELECT MAX(operate_time) FROM sys_audit_log;"
@@ -558,7 +562,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 #    启动上一版 jar / dist，确认 /actuator/health = UP，再切回新版本
 ```
 
-`restore.ps1` 不再删除 `flyway_schema_history`：恢复后历史版本与 schema 一致，Flyway 直接 validate；只有备份文件本身缺少历史表时才会提示重新 backup。CI 另有 `migration` job，在全新 MySQL 8.0 上空库执行 V1→最新并 validate。
+`restore.ps1` / `restore.sh` 不再删除 `flyway_schema_history`：恢复后历史版本与 schema 一致，Flyway 直接 validate；只有备份文件本身缺少历史表时才会提示重新 backup。CI 另有 `migration` job，在全新 MySQL 8.0 上空库执行 V1→最新并 validate。备份/恢复脚本的数据库密码写入 0600/临时 option file，不出现在进程命令行；恢复前强制校验 `.sha256` 并自动做一次当前库备份。
 
 ## 测试
 

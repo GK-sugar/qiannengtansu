@@ -18,12 +18,11 @@ function Test-Jdk17([string]$jdkHome) {
   return ($first -match '"17\.')
 }
 
-$candidates = @(
-  'D:\jdk\temurin-17\jdk-17.0.20.1+1',
-  $env:JAVA_HOME
-)
+$candidates = @($env:JAVA_HOME)
 $candidates += @(Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -Filter 'jdk-17*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
 $candidates += @(Get-ChildItem 'C:\Program Files\Java' -Directory -Filter 'jdk-17*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+$javaCmd = Get-Command java -ErrorAction SilentlyContinue
+if ($javaCmd) { $candidates += (Split-Path -Parent (Split-Path -Parent $javaCmd.Source)) }
 
 $javaHome = $null
 foreach ($c in $candidates) {
