@@ -116,4 +116,21 @@ class EnergyBenchmarkServiceImplTest {
         assertNull(result.get(0).get("actual"));
         assertEquals("NO_DATA", result.get(0).get("level"));
     }
+
+    /**
+     * ISSUE-61 回归：底层 SQL/表名等异常原文不得进入接口响应，只返回固定业务文案。
+     */
+    @Test
+    void rawExceptionMessageIsNotLeakedToResponse() {
+        stubBaseline();
+        when(jdbc.queryForList(contains("FROM sys_dict_item"), eq(String.class), eq("ALUMINUM_INGOT")))
+                .thenThrow(new RuntimeException(
+                        "SQLSyntaxErrorException: SELECT item_label FROM sys_dict_item WHERE dict_code='PRODUCT_CATEGORY'"));
+
+        List<Map<String, Object>> result = service.benchmarkOrg(ORG_ID);
+
+        String msg = String.valueOf(result.get(0).get("msg"));
+        assertEquals("实际值不可计算，请检查能耗/产量数据", msg);
+        assertTrue(!msg.contains("SELECT") && !msg.contains("sys_dict_item"), msg);
+    }
 }

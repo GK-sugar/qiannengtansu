@@ -1,6 +1,9 @@
 package com.qnct.service.impl;
 
+import com.qnct.common.BizException;
 import com.qnct.service.EnergyBenchmarkService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -11,6 +14,8 @@ import java.util.*;
 
 @Service
 public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
+
+    private static final Logger log = LoggerFactory.getLogger(EnergyBenchmarkServiceImpl.class);
 
     /** GB/T 2589-2020 综合能耗计算通则：能源品种折标准煤系数（kgce/计量单位）。 */
     private static final List<CoalFactor> COAL_FACTORS = List.of(
@@ -108,12 +113,22 @@ public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
                     row.put("actualBasis", actual.basis());
                     applyJudge(row, bm, actual.value().doubleValue());
                 }
-            } catch (RuntimeException e) {
+            } catch (BizException e) {
+                // 受控业务提示（如折标系数缺失）可安全透出
                 row.put("actual", null);
                 row.put("hit", true);
                 row.put("level", "NO_DATA");
                 row.put("levelLabel", "实际值不可计算");
                 row.put("msg", e.getMessage());
+            } catch (RuntimeException e) {
+                // 底层异常（SQL/表名/字段等）只记服务端日志，对外返回固定业务文案
+                log.warn("能效对标实际值计算失败，industry={} product={} metric={} period={}",
+                        industry, bm.get("product"), bm.get("metric"), period, e);
+                row.put("actual", null);
+                row.put("hit", true);
+                row.put("level", "NO_DATA");
+                row.put("levelLabel", "实际值不可计算");
+                row.put("msg", "实际值不可计算，请检查能耗/产量数据");
             }
             list.add(row);
         }
@@ -210,7 +225,7 @@ public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
             BigDecimal qty = new BigDecimal(String.valueOf(row.get("qty")));
             BigDecimal coefficient = coalCoefficient(name, unit);
             if (coefficient == null) {
-                throw new IllegalStateException("能源品种 " + name + "（" + unit + "）未配置 GB/T 2589 折标系数，无法自动计算");
+                throw new BizException(400, "能源品种 " + name + "（" + unit + "）未配置 GB/T 2589 折标系数，无法自动计算");
             }
             kgce = kgce.add(qty.multiply(coefficient));
         }
@@ -219,7 +234,7 @@ public class EnergyBenchmarkServiceImpl implements EnergyBenchmarkService {
         String metricUnit = bm.get("unit") == null ? "" : String.valueOf(bm.get("unit"));
         BigDecimal value = convertToMetric(kgce, output, outputUnit, metricUnit);
         if (value == null) {
-            throw new IllegalStateException("指标单位 " + metricUnit + " 暂不支持自动折算");
+            throw new BizException(400, "指标单位 " + metricUnit + " 暂不支持自动折算");
         }
         String basis = (productScoped ? "产品活动数据" : "全厂活动数据")
                 + " 折标能耗 " + kgce.stripTrailingZeros().toPlainString() + " kgce ÷ 产量 "

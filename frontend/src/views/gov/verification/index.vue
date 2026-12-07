@@ -497,7 +497,7 @@ async function issueEpdCertificate(row: EpdRow) {
   epdIssueLoading.value = row.id
   try {
     const r = await request.post(`/v1/gov/verification/epd/${row.id}/issue`) as ApiResult<Record<string, any>>
-    if (r?.code !== 0 || !r?.data?.fileId) throw new Error(r?.message || t('后端未返回证书文件', 'Backend did not return certificate file'))
+    if (r?.code !== 0 || !r?.data?.fileId) throw new Error(r?.msg || t('后端未返回证书文件', 'Backend did not return certificate file'))
     ElMessage.success(t('EPD 证书已签发并写入哈希链（区块 #{seq}）', 'EPD certificate issued and written to hash chain (block #{seq})').replace('{seq}', String(r.data.blockSeq ?? '—')))
     await loadEpd()
     await downloadFileById(r.data.fileId, r.data.fileName || `${row.epd_no || 'EPD'}_EPD环境声明.html`)
