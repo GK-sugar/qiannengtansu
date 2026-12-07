@@ -131,4 +131,61 @@ class GovVerificationScopeTest {
         assertEquals(true, second.getData().get("already"));
         verify(jdbc, times(1)).update(contains("INSERT INTO gov_verification_finding"), anyString(), eq(EPD_ID));
     }
+
+    @Test
+    void selfScopeSummaryUsesOwnTaskScope() {
+        DataScopeContext.set(DataScopeContext.Scope.SELF, 11L, 77L, "gov", null);
+        Map<String, Object> counts = new LinkedHashMap<>();
+        when(jdbc.queryForMap(anyString(), any(Object[].class))).thenReturn(counts);
+
+        controller.summary();
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, times(2)).queryForMap(sql.capture(), eq(77L), eq(77L));
+        assertTrue(sql.getAllValues().stream().anyMatch(s -> s.contains("gov_inspection_task")
+                        && s.contains("(t.executor_id=? OR t.leader_id=?)")),
+                "summary 任务统计必须限定本人执行/负责的任务");
+        assertTrue(sql.getAllValues().stream().anyMatch(s -> s.contains("gov_verification_finding")
+                        && s.contains("f.task_id IN (SELECT id FROM gov_inspection_task")),
+                "summary 发现项统计必须限定本人任务");
+    }
+
+    @Test
+    void selfScopeTasksFilterByExecutorOrLeader() {
+        DataScopeContext.set(DataScopeContext.Scope.SELF, 11L, 77L, "gov", null);
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+
+        controller.tasks(null, null);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), eq(77L), eq(77L));
+        assertTrue(sql.getValue().contains("(t.executor_id=? OR t.leader_id=?)"),
+                "SELF 账号的核查任务必须按执行人/负责人过滤");
+    }
+
+    @Test
+    void selfScopeFindingsOnlyUnderOwnTasks() {
+        DataScopeContext.set(DataScopeContext.Scope.SELF, 11L, 77L, "gov", null);
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+
+        controller.findings(null, null, null, null);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), eq(77L), eq(77L));
+        assertTrue(sql.getValue().contains("task_id IN (SELECT id FROM gov_inspection_task"),
+                "SELF 账号的发现项必须限定在本人负责的核查任务内");
+    }
+
+    @Test
+    void selfScopeEpdListEmptyAndWritesForbidden() {
+        DataScopeContext.set(DataScopeContext.Scope.SELF, 11L, 77L, "gov", null);
+
+        Result<List<Map<String, Object>>> list = controller.epdList(null, null, null);
+        assertEquals(0, list.getCode());
+        assertTrue(list.getData().isEmpty());
+
+        assertEquals(403, controller.epdApprove(Map.of("id", EPD_ID)).getCode());
+        assertEquals(403, controller.epdReject(Map.of("id", EPD_ID)).getCode());
+        assertEquals(403, controller.epdIssue(EPD_ID).getCode());
+    }
 }

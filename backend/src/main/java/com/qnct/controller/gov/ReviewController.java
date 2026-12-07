@@ -84,6 +84,15 @@ public class ReviewController {
             where.append(" AND o.city = ?");
             args.add(effectiveCity);
         }
+        if (DataScopeContext.isSelfScope()) {
+            Long uid = DataScopeContext.get().userId();
+            if (uid == null) {
+                where.append(" AND 1=0");
+            } else {
+                where.append(" AND t.reviewer_id = ?");
+                args.add(uid);
+            }
+        }
         if ("flagged".equals(filter)) {
             where.append(" AND t.anomaly_count > 0");
         } else if ("passed".equals(filter)) {
@@ -200,7 +209,8 @@ public class ReviewController {
                 END
                 """;
         String sql = "SELECT t.id, t.task_no, t.data_type AS dataType, t.source_org_id AS sourceOrgId, "
-                + "t.status, " + periodSql + " AS period, " + productSql + " AS productId, o.city "
+                + "t.status, t.reviewer_id AS reviewerId, " + periodSql + " AS period, "
+                + productSql + " AS productId, o.city "
                 + "FROM gov_review_task t JOIN sys_org o ON o.id = t.source_org_id AND o.deleted = 0 "
                 + "WHERE t.task_no = ?" + (city == null ? "" : " AND o.city = ?") + " FOR UPDATE";
         List<Map<String, Object>> rows = city == null
@@ -210,6 +220,13 @@ public class ReviewController {
             throw new BizException(404, "初审任务不存在或无权操作");
         }
         Map<String, Object> row = rows.get(0);
+        if (DataScopeContext.isSelfScope()) {
+            Long uid = DataScopeContext.get().userId();
+            Object reviewer = row.get("reviewerId");
+            if (uid == null || !(reviewer instanceof Number reviewerId) || reviewerId.longValue() != uid) {
+                throw new BizException(403, "SELF 账号仅可审批本人经办的任务");
+            }
+        }
         String status = row.get("status") == null ? "" : String.valueOf(row.get("status"));
         String target = pass ? "PASS" : "REJECT";
         boolean already = pass

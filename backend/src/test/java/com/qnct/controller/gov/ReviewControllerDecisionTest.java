@@ -169,6 +169,21 @@ class ReviewControllerDecisionTest {
         assertEquals(409, error.getCode());
     }
 
+    @Test
+    void selfAccountCannotDecideTaskNotReviewedBySelf() {
+        DataScopeContext.set(DataScopeContext.Scope.SELF, 11L, USER_ID, "gov", null);
+        Map<String, Object> row = new java.util.HashMap<>(task("PENDING"));
+        row.put("reviewerId", 99L);
+        when(jdbc.queryForList(contains("FROM gov_review_task t"), eq(TASK_NO)))
+                .thenReturn(List.of(row));
+
+        BizException error = assertThrows(BizException.class,
+                () -> controller.pass(TASK_NO, Map.of()));
+
+        assertEquals(403, error.getCode());
+        verify(jdbc, never()).update(anyString(), any(), any(), any(), any(), any(), any());
+    }
+
     private Map<String, Object> task(String status) {
         return Map.of("id", 5805L, "task_no", TASK_NO, "dataType", "APPLICATION",
                 "sourceOrgId", 1001L, "status", status, "period", "2026-10",

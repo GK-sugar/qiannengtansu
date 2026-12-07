@@ -41,11 +41,27 @@ public class SealController {
         this.hashChain = hashChain;
     }
 
-    /** 意见书待回传/已回传清单（真实库表联查） */
+    /** 意见书待回传/已回传清单（真实库表联查；SELF 仅本人经办任务的意见书） */
     @GetMapping("/letters")
     public Result<List<Map<String, Object>>> letters(@RequestParam(required = false) Integer page,
                                                      @RequestParam(required = false) Integer size) {
+        List<String> conds = new ArrayList<>();
+        List<Object> scopeArgList = new ArrayList<>();
         String city = DataScopeContext.regionCity();
+        if (city != null) {
+            conds.add("o.city = ?");
+            scopeArgList.add(city);
+        }
+        if (DataScopeContext.isSelfScope()) {
+            Long uid = DataScopeContext.get().userId();
+            if (uid == null) {
+                conds.add("1=0");
+            } else {
+                conds.add("t.reviewer_id = ?");
+                scopeArgList.add(uid);
+            }
+        }
+        String scope = conds.isEmpty() ? "" : " WHERE " + String.join(" AND ", conds);
         String select = """
                 SELECT l.id, l.letter_no AS no, o.name AS company,
                        COALESCE(p.period, DATE_FORMAT(l.create_time, '%Y-%m')) AS period,
@@ -62,9 +78,9 @@ public class SealController {
                 LEFT JOIN sys_file f ON f.id = l.stamped_file_id AND f.deleted = 0
                 LEFT JOIN passport_application a ON a.id = l.application_id
                 LEFT JOIN data_package p ON p.id = a.data_package_id
-                """ + (city == null ? "" : " WHERE o.city = ?");
+                """ + scope;
         String order = " ORDER BY COALESCE(t.review_time, l.create_time) DESC";
-        Object[] scopeArgs = city == null ? new Object[]{} : new Object[]{city};
+        Object[] scopeArgs = scopeArgList.toArray();
         Long total;
         List<Map<String, Object>> raw;
         if (!PageQuery.requested(page, size)) {
@@ -73,10 +89,10 @@ public class SealController {
         } else {
             PageQuery pq = PageQuery.of(page, size);
             total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, scopeArgs);
-            Object[] dataArgs = city == null
-                    ? new Object[]{pq.size(), pq.offset()}
-                    : new Object[]{city, pq.size(), pq.offset()};
-            raw = jdbc.queryForList(select + from + order + " LIMIT ? OFFSET ?", dataArgs);
+            List<Object> dataArgs = new ArrayList<>(scopeArgList);
+            dataArgs.add(pq.size());
+            dataArgs.add(pq.offset());
+            raw = jdbc.queryForList(select + from + order + " LIMIT ? OFFSET ?", dataArgs.toArray());
         }
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : raw) {
@@ -146,7 +162,23 @@ public class SealController {
     }
 
     private Map<String, Object> findLetter(long id) {
+        List<String> conds = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        args.add(id);
         String city = DataScopeContext.regionCity();
+        if (city != null) {
+            conds.add("o.city = ?");
+            args.add(city);
+        }
+        if (DataScopeContext.isSelfScope()) {
+            Long uid = DataScopeContext.get().userId();
+            if (uid == null) {
+                conds.add("1=0");
+            } else {
+                conds.add("t.reviewer_id = ?");
+                args.add(uid);
+            }
+        }
         String sql = """
                 SELECT l.id, l.letter_no AS no, o.name AS company, l.content,
                        COALESCE(p.period, DATE_FORMAT(l.create_time, '%Y-%m')) AS period,
@@ -159,10 +191,8 @@ public class SealController {
                 LEFT JOIN passport_application a ON a.id = l.application_id
                 LEFT JOIN data_package p ON p.id = a.data_package_id
                 WHERE l.id = ?
-                """ + (city == null ? "" : " AND o.city = ?");
-        List<Map<String, Object>> rows = city == null
-                ? jdbc.queryForList(sql, id)
-                : jdbc.queryForList(sql, id, city);
+                """ + (conds.isEmpty() ? "" : " AND " + String.join(" AND ", conds));
+        List<Map<String, Object>> rows = jdbc.queryForList(sql, args.toArray());
         if (rows.isEmpty()) {
             throw new BizException("意见书不存在");
         }

@@ -66,4 +66,17 @@ class ReviewControllerPaginationTest {
         assertTrue(sql.getValue().contains("t.anomaly_count > 0"));
         assertTrue(sql.getValue().contains("LIMIT ? OFFSET ?"));
     }
+
+    @Test
+    void selfScopeOnlyListsTasksReviewedBySelf() {
+        DataScopeContext.set(DataScopeContext.Scope.SELF, 11L, 77L, "gov", null);
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+
+        controller.tasks(null, null, null, null, null);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), eq(77L));
+        assertTrue(sql.getValue().contains("t.reviewer_id = ?"),
+                "SELF 账号的初审列表必须按经办人过滤");
+    }
 }

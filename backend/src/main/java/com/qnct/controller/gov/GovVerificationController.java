@@ -46,46 +46,92 @@ public class GovVerificationController {
                                                    @RequestParam(required = false) Integer size) {
         try {
             String city = DataScopeContext.regionCity();
+            List<Object> scopeArgList = new ArrayList<>();
+            StringBuilder scope = new StringBuilder(" WHERE t.deleted=0");
+            if (city != null) {
+                scope.append(" AND o.city=?");
+                scopeArgList.add(city);
+            }
+            if (DataScopeContext.isSelfScope()) {
+                Long uid = DataScopeContext.get().userId();
+                if (uid == null) {
+                    scope.append(" AND 1=0");
+                } else {
+                    scope.append(" AND (t.executor_id=? OR t.leader_id=?)");
+                    scopeArgList.add(uid);
+                    scopeArgList.add(uid);
+                }
+            }
             String select = "SELECT t.id, t.task_no, t.title, t.org_id, t.type, t.status, t.plan_start, t.plan_end, t.address, t.`desc`, "
                     + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0) AS finding_count, "
                     + "(SELECT COUNT(*) FROM gov_verification_finding f WHERE f.task_id=t.id AND f.deleted=0 AND f.status='OPEN') AS open_count ";
-            String from = "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
-                    + "WHERE t.deleted=0" + (city == null ? "" : " AND o.city=?");
-            Object[] scopeArgs = city == null ? new Object[]{} : new Object[]{city};
+            String from = "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 " + scope;
+            Object[] scopeArgs = scopeArgList.toArray();
             if (!PageQuery.requested(page, size)) {
                 String sql = select + from + " ORDER BY t.id DESC LIMIT 50";
                 return Result.ok(jdbc.queryForList(sql, scopeArgs));
             }
             PageQuery pq = PageQuery.of(page, size);
             Long total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, scopeArgs);
-            Object[] dataArgs = city == null
-                    ? new Object[]{pq.size(), pq.offset()}
-                    : new Object[]{city, pq.size(), pq.offset()};
+            List<Object> dataArgs = new ArrayList<>(scopeArgList);
+            dataArgs.add(pq.size());
+            dataArgs.add(pq.offset());
             String sql = select + from + " ORDER BY t.id DESC LIMIT ? OFFSET ?";
-            return Result.okPage(jdbc.queryForList(sql, dataArgs), total == null ? 0 : total);
+            return Result.okPage(jdbc.queryForList(sql, dataArgs.toArray()), total == null ? 0 : total);
         } catch (Exception e) {
             return Result.ok(List.of());
         }
     }
 
-    /** 工作台概览：任务状态、发现项闭环情况 */
+    /** 工作台概览：任务状态、发现项闭环情况（SELF 仅本人执行/负责的核查任务） */
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary() {
         Map<String, Object> m = new LinkedHashMap<>();
         String city = DataScopeContext.regionCity();
+        Long selfUserId = DataScopeContext.isSelfScope() ? DataScopeContext.get().userId() : null;
+        boolean selfNoUser = DataScopeContext.isSelfScope() && selfUserId == null;
         try {
+            StringBuilder taskScope = new StringBuilder(" WHERE t.deleted=0");
+            List<Object> taskArgs = new ArrayList<>();
+            if (city != null) {
+                taskScope.append(" AND o.city=?");
+                taskArgs.add(city);
+            }
+            if (selfNoUser) {
+                taskScope.append(" AND 1=0");
+            } else if (selfUserId != null) {
+                taskScope.append(" AND (t.executor_id=? OR t.leader_id=?)");
+                taskArgs.add(selfUserId);
+                taskArgs.add(selfUserId);
+            }
             String taskSql = "SELECT COUNT(*) task_total, SUM(t.status='DONE') task_done, "
                     + "SUM(t.status='DOING') task_doing, SUM(t.status='PENDING') task_pending "
-                    + "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
-                    + "WHERE t.deleted=0" + (city == null ? "" : " AND o.city=?");
-            Map<String, Object> t = city == null ? jdbc.queryForMap(taskSql) : jdbc.queryForMap(taskSql, city);
+                    + "FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 " + taskScope;
+            Map<String, Object> t = taskArgs.isEmpty()
+                    ? jdbc.queryForMap(taskSql)
+                    : jdbc.queryForMap(taskSql, taskArgs.toArray());
             m.putAll(t);
             // org_id 在 V31 统一回填，任务类与 EPD（task_id 为 NULL）发现项都能按市州过滤
-            String findingScope = city == null ? "" : " AND f.org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)";
+            StringBuilder findingScope = new StringBuilder();
+            List<Object> findingArgs = new ArrayList<>();
+            if (city != null) {
+                findingScope.append(" AND f.org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)");
+                findingArgs.add(city);
+            }
+            if (selfNoUser) {
+                findingScope.append(" AND 1=0");
+            } else if (selfUserId != null) {
+                findingScope.append(" AND f.task_id IN (SELECT id FROM gov_inspection_task "
+                        + "WHERE deleted=0 AND (executor_id=? OR leader_id=?))");
+                findingArgs.add(selfUserId);
+                findingArgs.add(selfUserId);
+            }
             String findingSql = "SELECT COUNT(*) finding_total, SUM(f.status='OPEN') open_count, "
                     + "SUM(f.status='CLOSED') closed_count FROM gov_verification_finding f "
                     + "WHERE f.deleted=0" + findingScope;
-            Map<String, Object> f = city == null ? jdbc.queryForMap(findingSql) : jdbc.queryForMap(findingSql, city);
+            Map<String, Object> f = findingArgs.isEmpty()
+                    ? jdbc.queryForMap(findingSql)
+                    : jdbc.queryForMap(findingSql, findingArgs.toArray());
             m.putAll(f);
         } catch (Exception e) {
             m.put("task_total", 0);
@@ -115,6 +161,17 @@ public class GovVerificationController {
             if (city != null) {
                 where.append(" AND org_id IN (SELECT id FROM sys_org WHERE deleted=0 AND city=?)");
                 args.add(city);
+            }
+            if (DataScopeContext.isSelfScope()) {
+                Long uid = DataScopeContext.get().userId();
+                if (uid == null) {
+                    where.append(" AND 1=0");
+                } else {
+                    where.append(" AND task_id IN (SELECT id FROM gov_inspection_task "
+                            + "WHERE deleted=0 AND (executor_id=? OR leader_id=?))");
+                    args.add(uid);
+                    args.add(uid);
+                }
             }
             if (!PageQuery.requested(page, size)) {
                 String limit = taskId == null ? " LIMIT 100" : "";
@@ -148,10 +205,13 @@ public class GovVerificationController {
         String entName = body.get("entName") == null ? null : body.get("entName").toString().trim();
         // 市州隔离：任务类按任务归属、无任务发现项按企业名定位；两者都写入 org_id 供范围查询
         String city = DataScopeContext.regionCity();
+        boolean self = DataScopeContext.isSelfScope();
+        Long selfUserId = self ? DataScopeContext.get().userId() : null;
         Long orgId = null;
         if (taskId != null) {
             List<Map<String, Object>> owner = jdbc.queryForList(
-                    "SELECT t.org_id, o.city FROM gov_inspection_task t JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
+                    "SELECT t.org_id, o.city, t.executor_id, t.leader_id FROM gov_inspection_task t "
+                            + "JOIN sys_org o ON o.id=t.org_id AND o.deleted=0 "
                             + "WHERE t.id=? AND t.deleted=0", taskId);
             if (owner.isEmpty() || owner.get(0).get("city") == null) {
                 return Result.fail(404, "核查任务不存在");
@@ -159,8 +219,14 @@ public class GovVerificationController {
             if (city != null && !city.equals(String.valueOf(owner.get(0).get("city")))) {
                 return Result.fail(403, "无权跨市州操作");
             }
+            if (self && !ownsTask(owner.get(0), selfUserId)) {
+                return Result.fail(403, "SELF 账号仅可为本人负责的核查任务新增发现项");
+            }
             orgId = ((Number) owner.get(0).get("org_id")).longValue();
         } else if (entName != null && !entName.isBlank()) {
+            if (self) {
+                return Result.fail(403, "SELF 账号仅可为本人负责的核查任务新增发现项");
+            }
             List<Map<String, Object>> orgs = jdbc.queryForList(
                     "SELECT id, city FROM sys_org WHERE name=? AND deleted=0 ORDER BY id LIMIT 1", entName);
             if (orgs.isEmpty()) {
@@ -170,6 +236,8 @@ public class GovVerificationController {
                 return Result.fail(403, "无权跨市州操作");
             }
             orgId = ((Number) orgs.get(0).get("id")).longValue();
+        } else if (self) {
+            return Result.fail(403, "SELF 账号仅可为本人负责的核查任务新增发现项");
         }
         String category = body.get("category") == null ? "FINDING" : body.get("category").toString();
         String risk = body.get("risk") == null ? "中" : body.get("risk").toString();
@@ -179,19 +247,24 @@ public class GovVerificationController {
         return Result.ok(Map.of("saved", true, "category", category));
     }
 
-    /** 整改闭环：关闭发现项（市州隔离） */
+    /** 整改闭环：关闭发现项（市州隔离；SELF 仅本人负责任务下的发现项） */
     @PostMapping("/findings/{id}/close")
     public Result<Map<String, Object>> close(@PathVariable Long id) {
         String city = DataScopeContext.regionCity();
-        if (city != null) {
+        boolean self = DataScopeContext.isSelfScope();
+        Long selfUserId = self ? DataScopeContext.get().userId() : null;
+        if (city != null || self) {
             List<Map<String, Object>> owner = jdbc.queryForList(
-                    "SELECT o.city FROM gov_verification_finding f "
+                    "SELECT o.city, t.executor_id, t.leader_id FROM gov_verification_finding f "
                             + "LEFT JOIN gov_inspection_task t ON t.id=f.task_id AND t.deleted=0 "
                             + "LEFT JOIN sys_org o ON o.id=COALESCE(f.org_id,t.org_id) AND o.deleted=0 "
                             + "WHERE f.id=? AND f.deleted=0", id);
             if (owner.isEmpty()) return Result.fail(404, "发现项不存在");
-            if (!city.equals(String.valueOf(owner.get(0).get("city")))) {
+            if (city != null && !city.equals(String.valueOf(owner.get(0).get("city")))) {
                 return Result.fail(403, "无权跨市州操作");
+            }
+            if (self && !ownsTask(owner.get(0), selfUserId)) {
+                return Result.fail(403, "SELF 账号仅可关闭本人负责核查任务下的发现项");
             }
         }
         int n = jdbc.update("UPDATE gov_verification_finding SET status='CLOSED' WHERE id=? AND deleted=0", id);
@@ -199,6 +272,21 @@ public class GovVerificationController {
             return Result.fail(404, "发现项不存在");
         }
         return Result.ok(Map.of("closed", true, "id", id));
+    }
+
+    private boolean ownsTask(Map<String, Object> row, Long userId) {
+        if (userId == null) return false;
+        return userId.equals(asLong(row.get("executor_id"))) || userId.equals(asLong(row.get("leader_id")));
+    }
+
+    private Long asLong(Object value) {
+        if (value instanceof Number n) return n.longValue();
+        if (value == null) return null;
+        try {
+            return Long.valueOf(value.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     // ============================================================================
@@ -211,6 +299,11 @@ public class GovVerificationController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
+        if (DataScopeContext.isSelfScope()) {
+            return PageQuery.requested(page, size)
+                    ? Result.okPage(List.<Map<String, Object>>of(), 0)
+                    : Result.ok(List.<Map<String, Object>>of());
+        }
         try {
             String city = DataScopeContext.regionCity();
             String select = "SELECT f.id, f.product_name, f.functional_unit, f.period, f.output_qty, "
@@ -252,6 +345,9 @@ public class GovVerificationController {
     @PostMapping("/epd-approve")
     @Transactional
     public Result<Map<String, Object>> epdApprove(@RequestBody Map<String, Object> body) {
+        if (DataScopeContext.isSelfScope()) {
+            return Result.fail(403, "SELF 执法员账号无 EPD 核查权限");
+        }
         Object id = body.get("id");
         if (id == null) return Result.fail(400, "id 不能为空");
         long eid = ((Number) id).longValue();
@@ -288,6 +384,9 @@ public class GovVerificationController {
     @PostMapping("/epd-reject")
     @Transactional
     public Result<Map<String, Object>> epdReject(@RequestBody Map<String, Object> body) {
+        if (DataScopeContext.isSelfScope()) {
+            return Result.fail(403, "SELF 执法员账号无 EPD 核查权限");
+        }
         Object id = body.get("id");
         if (id == null) return Result.fail(400, "id 不能为空");
         long eid = ((Number) id).longValue();
@@ -325,6 +424,9 @@ public class GovVerificationController {
     @PostMapping("/epd/{id}/issue")
     @Transactional
     public Result<Map<String, Object>> epdIssue(@PathVariable Long id) {
+        if (DataScopeContext.isSelfScope()) {
+            return Result.fail(403, "SELF 执法员账号无 EPD 签发权限");
+        }
         Long userId = SecurityUtils.userId();
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT f.*, o.name AS org_name, o.city FROM ent_product_footprint f "
