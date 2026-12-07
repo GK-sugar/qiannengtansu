@@ -30,11 +30,15 @@ class InspectionServiceViewTest {
     private StorageGateway storage;
     @Mock
     private ApplicationEventPublisher events;
+    @Mock
+    private FileService files;
+    @Mock
+    private HashChainService hashChain;
 
     @Test
     void taskViewExposesTaskNoAndNumericIdForCheckinContract() throws Exception {
         InspectionService service = new InspectionService(
-                taskMapper, checkinMapper, orgMapper, geo, storage, events);
+                taskMapper, checkinMapper, orgMapper, geo, storage, events, files, hashChain);
         GovInspectionTask task = new GovInspectionTask();
         task.setId(6521L);
         task.setTaskNo("HC-2026-0001");

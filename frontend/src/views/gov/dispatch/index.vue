@@ -48,6 +48,10 @@
           <template #default="{ row }">
             <el-button link type="primary" size="small" :disabled="!row.taskId" @click="copyLink(row)">{{ t('复制链接', 'Copy Link') }}</el-button>
             <el-button link size="small" :disabled="!row.taskId" @click="openCheckin(row)">{{ t('预览', 'Preview') }}</el-button>
+            <el-button v-if="row.status === 'DONE'" link type="success" size="small"
+                       :loading="archivingId === row.id" @click="archiveTask(row)">
+              {{ row.archiveFileId ? t('下载归档', 'Archive File') : t('归档', 'Archive') }}
+            </el-button>
           </template>
         </el-table-column>
         <template #empty><EmptyState :title="t('暂无核查任务', 'No verification tasks')" :desc="t('后端接口未返回线下核查任务', 'Backend did not return field tasks')" /></template>
@@ -104,6 +108,8 @@ import request from '@/utils/request'
 import StatCard from '@/components/StatCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { publicOrigin } from '@/utils/publicUrl'
+import { downloadFileById } from '@/utils/file'
+import { errorMessage } from '@/types/api'
 import { t } from '@/utils/i18n'
 
 interface InspectionTask {
@@ -117,9 +123,12 @@ interface InspectionTask {
   planEnd?: string
   status: string
   checkinCount?: number
+  archiveFileId?: number | null
+  archiveTime?: string
 }
 
 const loading = ref(false)
+const archivingId = ref<number | null>(null)
 const creating = ref(false)
 const loadError = ref('')
 const createVisible = ref(false)
@@ -190,6 +199,23 @@ async function copyLink(row: InspectionTask) {
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : t('打卡链接复制失败', 'Failed to copy link'))
   }
+}
+async function archiveTask(row: InspectionTask) {
+  if (!row.id) return
+  archivingId.value = row.id
+  try {
+    const res = await request.post(`/v1/gov/inspection/${row.id}/archive`) as {
+      code?: number; msg?: string; data?: { fileId?: number; fileName?: string; already?: boolean; blockSeq?: number }
+    }
+    if (res?.code !== 0 || !res.data?.fileId) throw new Error(res?.msg || t('后端未返回归档文件', 'Backend did not return archive file'))
+    await downloadFileById(res.data.fileId, res.data.fileName || `${row.taskId}_核查归档.html`)
+    ElMessage.success(res.data.already
+      ? t('已下载归档回执', 'Archive receipt downloaded')
+      : t('归档完成并写入哈希链（区块 #{seq}）', 'Archived and chained (block #{seq})').replace('{seq}', String(res.data.blockSeq ?? '—')))
+    await loadTasks()
+  } catch (error) {
+    ElMessage.error(t('归档失败', 'Archive failed') + '：' + errorMessage(error, t('请稍后重试', 'Retry later')))
+  } finally { archivingId.value = null }
 }
 async function openCheckin(row: InspectionTask) {
   const base = await publicOrigin()

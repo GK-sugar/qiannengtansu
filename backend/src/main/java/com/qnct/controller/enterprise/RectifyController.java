@@ -151,7 +151,7 @@ public class RectifyController {
         issue.setSourceType(str(body.get("source"), issue.getSourceType(), "波动预警"));
         issue.setTopic(str(body.get("topic"), issue.getTopic(), ""));
         issue.setRiskLevel(str(body.get("risk"), issue.getRiskLevel(), "中"));
-        issue.setStatus("整改中");
+        issue.setStatus("RECTIFYING");
         issue.setPlanJson(planJson);
         issue.setBudgetJson(budgetJson);
         issue.setSubmitTime(LocalDateTime.now());
@@ -162,7 +162,7 @@ public class RectifyController {
         snap.put("orgId", orgId);
         snap.put("plan", body.get("plan"));
         snap.put("budget", body.get("budget"));
-        snap.put("status", "整改中");
+        snap.put("status", "RECTIFYING");
         var block = hashChain.append("RECTIFY", issue.getId(), issueNo, snap, operatorId);
         issue.setHashChainSeq(block.getBlockSeq());
         try {

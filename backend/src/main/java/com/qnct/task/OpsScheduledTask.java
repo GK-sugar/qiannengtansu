@@ -91,7 +91,7 @@ public class OpsScheduledTask {
             int ok = 0, skipped = 0;
             for (Long orgId : orgIds) {
                 try {
-                    creditScore.profileForOrg(orgId, 30_000_000L);
+                    creditScore.profileForOrg(orgId);
                     ok++;
                 } catch (Exception e) {
                     skipped++;

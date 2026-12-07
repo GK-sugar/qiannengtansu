@@ -145,6 +145,7 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
       children: [
         { path: '/admin/rbac', title: 'RBAC 权限控制中心', titleEn: 'RBAC Center', icon: 'Lock' },
         { path: '/admin/audit-center', title: '全链路操作审计与可信存证中心', titleEn: 'Audit & Evidence Center', icon: 'Document' },
+        { path: '/admin/finance', title: '绿色金融审批', titleEn: 'Green Finance Review', icon: 'Medal' },
         { path: '/admin/api-key', title: '开放 API 管理', titleEn: 'Open API Keys', icon: 'Key' }
       ]
     },

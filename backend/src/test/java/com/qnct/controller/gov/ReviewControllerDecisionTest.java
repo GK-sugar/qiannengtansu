@@ -82,6 +82,8 @@ class ReviewControllerDecisionTest {
         assertEquals(1, result.getData().get("anomalyCount"));
         verify(jdbc).update(contains("review_time=NOW()"), eq("PASS"), eq(USER_ID),
                 eq("初审通过"), contains("电力（外购）"), eq(1), eq(5805L));
+        verify(jdbc).update(contains("INSERT INTO gov_approval_letter"),
+                anyString(), anyString(), eq(5805L));
     }
 
     @Test

@@ -146,7 +146,7 @@ class RectifyControllerSubmitTest {
         verify(issueMapper).updateById(org.mockito.ArgumentMatchers.argThat(
                 (EntRectifyIssue issue) -> issue.getHashChainSeq() == 77L
                         && issue.getSubmitTime() != null
-                        && "整改中".equals(issue.getStatus())));
+                        && "RECTIFYING".equals(issue.getStatus())));
         verify(issueMapper, never()).insert(any(EntRectifyIssue.class));
         assertNotNull(existing.getPlanJson());
     }

@@ -87,6 +87,53 @@
                          @current-change="onEpdPage" />
         </div>
       </el-tab-pane>
+
+      <el-tab-pane :label="t('整改闭环', 'Rectification Closure')" name="rectify">
+        <div class="page-card">
+          <div class="page-card-title">
+            <h3>{{ t('企业整改事项', 'Enterprise Rectifications') }}</h3>
+            <div class="filters">
+              <el-select v-model="rectifyFilter" size="small" :placeholder="t('状态筛选', 'Filter by status')" clearable style="width:140px" @change="onRectifyFilter">
+                <el-option :label="t('待整改', 'Pending')" value="PENDING" />
+                <el-option :label="t('整改中', 'Rectifying')" value="RECTIFYING" />
+                <el-option :label="t('已闭环', 'Closed')" value="CLOSED" />
+              </el-select>
+              <el-button size="small" :loading="rectifyLoading" @click="loadRectify">{{ t('刷新', 'Refresh') }}</el-button>
+            </div>
+          </div>
+          <el-table :data="rectifyList" size="small" stripe v-loading="rectifyLoading">
+            <el-table-column prop="issue_no" :label="t('整改编号', 'Issue No.')" width="150">
+              <template #default="{ row }"><b class="mono">{{ row.issue_no }}</b></template>
+            </el-table-column>
+            <el-table-column prop="org_name" :label="t('企业', 'Enterprise')" min-width="160">
+              <template #default="{ row }">{{ row.org_name }}<span class="dim">{{ row.city ? ' · ' + row.city : '' }}</span></template>
+            </el-table-column>
+            <el-table-column prop="source_type" :label="t('来源', 'Source')" width="100" />
+            <el-table-column prop="topic" :label="t('整改事项', 'Topic')" min-width="220" show-overflow-tooltip />
+            <el-table-column :label="t('风险', 'Risk')" width="70">
+              <template #default="{ row }">{{ riskText(row.risk_level) }}</template>
+            </el-table-column>
+            <el-table-column :label="t('状态', 'Status')" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="rectifyTag(row.status)" round>{{ rectifyStatusText(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('提交时间', 'Submitted At')" width="160">
+              <template #default="{ row }">{{ row.submit_time ? String(row.submit_time).replace('T', ' ').slice(0, 19) : '—' }}</template>
+            </el-table-column>
+            <el-table-column :label="t('操作', 'Actions')" width="130" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="isRectifying(row.status)" link type="success" size="small" @click="openClose(row)">{{ t('确认闭环', 'Close') }}</el-button>
+                <span v-else-if="isClosed(row.status)" class="dim">{{ row.close_time ? String(row.close_time).replace('T', ' ').slice(0, 10) : t('已闭环', 'Closed') }}</span>
+              </template>
+            </el-table-column>
+            <template #empty><el-empty :description="t('暂无整改事项', 'No rectifications')" :image-size="70" /></template>
+          </el-table>
+          <el-pagination v-if="rectifyTotal > rectifySize" class="pagination" layout="total, prev, pager, next"
+                         :total="rectifyTotal" :current-page="rectifyPage" :page-size="rectifySize"
+                         @current-change="onRectifyPage" />
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <el-drawer v-model="drawer" :title="t('发现项', 'Findings') + ` · ${current?.task_no || ''}`" size="560px">
@@ -182,6 +229,19 @@
       <template #footer>
         <el-button @click="epdRejectVisible = false">{{ t('取消', 'Cancel') }}</el-button>
         <el-button type="danger" :loading="epdRejectLoading != null" @click="doEpdReject">{{ t('确认驳回', 'Confirm Reject') }}</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="rectifyCloseVisible" :title="t('确认整改闭环', 'Confirm Rectification Closure')" width="480px">
+      <el-descriptions :column="1" border size="small" v-if="rectifyCurrent">
+        <el-descriptions-item :label="t('整改编号', 'Issue No.')">{{ rectifyCurrent.issue_no }}</el-descriptions-item>
+        <el-descriptions-item :label="t('企业', 'Enterprise')">{{ rectifyCurrent.org_name }}</el-descriptions-item>
+        <el-descriptions-item :label="t('整改事项', 'Topic')">{{ rectifyCurrent.topic }}</el-descriptions-item>
+      </el-descriptions>
+      <el-input v-model="rectifyCloseComment" type="textarea" :rows="3" class="mt12"
+                :placeholder="t('请填写闭环意见（将写入哈希链）', 'Closure comment (written to hash chain)')" />
+      <template #footer>
+        <el-button @click="rectifyCloseVisible = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="success" :loading="rectifyClosing" @click="submitRectifyClose">{{ t('确认闭环', 'Confirm') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -455,8 +515,99 @@ async function downloadEpdCertificate(row: EpdRow) {
   }
 }
 
+// ========== 整改闭环 ==========
+interface RectifyRow {
+  id: number
+  issue_no: string
+  org_name: string
+  city?: string
+  source_type?: string
+  topic: string
+  risk_level?: string
+  status: string
+  submit_time?: string
+  close_time?: string
+  close_comment?: string
+}
+const rectifyList = ref<RectifyRow[]>([])
+const rectifyLoading = ref(false)
+const rectifyFilter = ref('')
+const rectifyPage = ref(1)
+const rectifySize = ref(20)
+const rectifyTotal = ref(0)
+const rectifyCloseVisible = ref(false)
+const rectifyClosing = ref(false)
+const rectifyCurrent = ref<RectifyRow | null>(null)
+const rectifyCloseComment = ref('')
+
+function rectifyStatusText(s?: string) {
+  const map: Record<string, string> = {
+    PENDING: t('待整改', 'Pending'), '待整改': t('待整改', 'Pending'),
+    RECTIFYING: t('整改中', 'Rectifying'), '整改中': t('整改中', 'Rectifying'),
+    CLOSED: t('已闭环', 'Closed'), '已闭环': t('已闭环', 'Closed')
+  }
+  return map[s || ''] || s || '—'
+}
+function rectifyTag(s?: string): 'success' | 'warning' | 'info' {
+  if (s === 'CLOSED' || s === '已闭环') return 'success'
+  if (s === 'RECTIFYING' || s === '整改中') return 'warning'
+  return 'info'
+}
+function isRectifying(s?: string) {
+  return s === 'RECTIFYING' || s === '整改中'
+}
+function isClosed(s?: string) {
+  return s === 'CLOSED' || s === '已闭环'
+}
+
+async function loadRectify() {
+  rectifyLoading.value = true
+  try {
+    const r = await request.get('/v1/gov/rectify/issues', {
+      params: { status: rectifyFilter.value || undefined, page: rectifyPage.value, size: rectifySize.value }
+    }) as ApiResult<RectifyRow[]>
+    const rows = Array.isArray(r?.data) ? r.data : []
+    rectifyList.value = rows
+    rectifyTotal.value = Number(r?.total ?? rows.length)
+  } catch (e) {
+    rectifyList.value = []
+    rectifyTotal.value = 0
+    ElMessage.error(t('整改事项加载失败', 'Failed to load rectifications') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
+  } finally { rectifyLoading.value = false }
+}
+function onRectifyFilter() {
+  rectifyPage.value = 1
+  void loadRectify()
+}
+function onRectifyPage(next: number) {
+  rectifyPage.value = next
+  void loadRectify()
+}
+function openClose(row: RectifyRow) {
+  rectifyCurrent.value = row
+  rectifyCloseComment.value = ''
+  rectifyCloseVisible.value = true
+}
+async function submitRectifyClose() {
+  if (!rectifyCurrent.value) return
+  rectifyClosing.value = true
+  try {
+    const r = await request.post(`/v1/gov/rectify/${encodeURIComponent(rectifyCurrent.value.issue_no)}/close`, {
+      comment: rectifyCloseComment.value || undefined
+    }) as ApiResult<{ closed?: boolean; already?: boolean; blockSeq?: number }>
+    if (r?.code !== 0 || !r?.data?.closed) throw new Error(r?.msg || t('后端未确认闭环结果', 'Backend did not confirm closure'))
+    ElMessage.success(t('整改已闭环并写入哈希链（区块 #{seq}）', 'Rectification closed and chained (block #{seq})')
+      .replace('{seq}', String(r.data.blockSeq ?? '—')))
+    rectifyCloseVisible.value = false
+    await loadRectify()
+  } catch (e) {
+    ElMessage.error(t('闭环失败', 'Closure failed') + '：' + errorMessage(e, t('请稍后重试', 'Retry later')))
+  } finally { rectifyClosing.value = false }
+}
+
 watch(mainTab, (v) => {
   if (v === 'epd') loadEpd()
+  if (v === 'rectify') loadRectify()
 })
 
 onMounted(loadAll)

@@ -35,7 +35,33 @@ public class FinanceController {
 
     @GetMapping("/profile")
     public Result<Map<String, Object>> profile() {
-        return Result.ok(credit.profileForOrg(SecurityUtils.orgId(), 30_000_000L));
+        return Result.ok(credit.profileForOrg(SecurityUtils.orgId()));
+    }
+
+    /** 本企业授信申请与批复结果（银行审批由管理端完成，额度回写金融档案） */
+    @GetMapping("/applications")
+    public Result<java.util.List<Map<String, Object>>> applications() {
+        Long orgId = SecurityUtils.orgId();
+        var rows = applyMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<FinCreditApply>()
+                .eq(FinCreditApply::getOrgId, orgId)
+                .orderByDesc(FinCreditApply::getId)
+                .last("limit 50"));
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (FinCreditApply a : rows) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", a.getId());
+            m.put("applyNo", a.getApplyNo());
+            m.put("bankName", a.getBankName());
+            m.put("applyQuota", a.getApplyQuota());
+            m.put("approvedQuota", a.getApprovedQuota());
+            m.put("purpose", a.getPurpose());
+            m.put("status", a.getStatus());
+            m.put("reviewComment", a.getReviewComment());
+            m.put("reviewTime", a.getReviewTime());
+            m.put("createTime", a.getCreateTime());
+            out.add(m);
+        }
+        return Result.ok(out);
     }
 
     @PostMapping("/apply")

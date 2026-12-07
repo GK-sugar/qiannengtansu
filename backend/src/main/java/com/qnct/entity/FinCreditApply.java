@@ -19,10 +19,15 @@ public class FinCreditApply {
     private String bankName;
     /** 申请额度（万元） */
     private BigDecimal applyQuota;
+    /** 批复额度（万元），审批通过后回写 fin_credit_profile.credit_quota */
+    private BigDecimal approvedQuota;
     private String purpose;
     private String remark;
     /** SUBMITTED / APPROVING / APPROVED / REJECTED */
     private String status;
+    private Long reviewBy;
+    private LocalDateTime reviewTime;
+    private String reviewComment;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     @TableLogic

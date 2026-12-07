@@ -54,6 +54,36 @@
       </div>
     </div>
 
+    <!-- 授信申请记录 -->
+    <div class="page-card apps-card">
+      <div class="page-card-title">
+        <h3>{{ t('授信申请记录', 'Credit Applications') }}</h3>
+        <el-button size="small" :loading="appsLoading" @click="loadApplications">{{ t('刷新', 'Refresh') }}</el-button>
+      </div>
+      <el-table :data="applications" size="small" stripe v-loading="appsLoading" :empty-text="t('暂无授信申请', 'No applications')">
+        <el-table-column prop="applyNo" :label="t('申请编号', 'Application No.')" min-width="170" />
+        <el-table-column prop="bankName" :label="t('合作机构', 'Bank')" min-width="150" />
+        <el-table-column :label="t('申请额度(万元)', 'Applied (10k)')" width="130" align="right">
+          <template #default="{ row }">{{ fmtWan(row.applyQuota) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('批复额度(万元)', 'Approved (10k)')" width="130" align="right">
+          <template #default="{ row }">{{ row.approvedQuota == null ? '—' : fmtWan(row.approvedQuota) }}</template>
+        </el-table-column>
+        <el-table-column prop="purpose" :label="t('用途', 'Purpose')" min-width="120" show-overflow-tooltip />
+        <el-table-column :label="t('状态', 'Status')" width="100">
+          <template #default="{ row }">
+            <el-tooltip v-if="row.reviewComment" :content="row.reviewComment" placement="top">
+              <el-tag size="small" :type="statusTagType('FIN_APPLY_STATUS', row.status)">{{ dictLabel('FIN_APPLY_STATUS', row.status) }}</el-tag>
+            </el-tooltip>
+            <el-tag v-else size="small" :type="statusTagType('FIN_APPLY_STATUS', row.status)">{{ dictLabel('FIN_APPLY_STATUS', row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('审批时间', 'Reviewed At')" width="160">
+          <template #default="{ row }">{{ row.reviewTime ? String(row.reviewTime).replace('T', ' ').slice(0, 19) : '—' }}</template>
+        </el-table-column>
+      </el-table>
+    </div>
+
     <!-- 授信申请单 -->
     <el-dialog v-model="applyVisible" :title="t('绿色金融授信申请单', 'Green Finance Credit Application')" width="620px">
       <el-form label-width="100px" label-position="left" class="apply-form">
@@ -85,6 +115,7 @@ import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { formulaHint } from '@/utils/formulas'
 import { locale, t } from '@/utils/i18n'
+import { dictLabel, statusTagType } from '@/utils/statusDict'
 
 interface FinanceProfile {
   score: number
@@ -126,6 +157,32 @@ const bankName = ref('')
 const purpose = ref('')
 const radarRef = ref<HTMLElement>()
 let radar: echarts.ECharts | null = null
+
+interface FinanceApplication {
+  id: number
+  applyNo: string
+  bankName?: string
+  applyQuota?: number
+  approvedQuota?: number | null
+  purpose?: string
+  status: string
+  reviewComment?: string
+  reviewTime?: string
+}
+const applications = ref<FinanceApplication[]>([])
+const appsLoading = ref(false)
+
+async function loadApplications() {
+  appsLoading.value = true
+  try {
+    const res = await request.get('/v1/enterprise/finance/applications') as { data?: FinanceApplication[] }
+    applications.value = Array.isArray(res?.data) ? res.data : []
+  } catch {
+    applications.value = []
+  } finally {
+    appsLoading.value = false
+  }
+}
 
 const fmtWan = (n?: number) => Number(n || 0).toLocaleString()
 const detailRows = computed(() => {
@@ -217,7 +274,7 @@ const resize = () => radar?.resize()
 watch(locale, () => { renderRadar() })
 
 onMounted(async () => {
-  await loadProfile()
+  await Promise.all([loadProfile(), loadApplications()])
   renderRadar()
   window.addEventListener('resize', resize)
 })
@@ -242,7 +299,7 @@ async function submitApply() {
     if (res?.code === 0 && res.data?.applyNo) {
       ElMessage.success(t('申请单 ', 'Application ') + res.data.applyNo + t(' 已提交至合作金融机构', ' submitted to bank'))
       applyVisible.value = false
-      await loadProfile()
+      await Promise.all([loadProfile(), loadApplications()])
       renderRadar()
     } else {
       ElMessage.error(res?.message || t('提交失败', 'Submission failed'))
@@ -254,6 +311,7 @@ async function submitApply() {
 
 <style scoped lang="scss">
 .fin-grid { display: grid; grid-template-columns: 5fr 5fr 4fr; gap: 16px; align-items: stretch; }
+.apps-card { margin-top: 16px; }
 .score-card { display: grid; grid-template-columns: 130px 1fr; gap: 16px; align-items: center; }
 .score-ring {
   width: 130px; height: 130px; border-radius: 50%;

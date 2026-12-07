@@ -34,6 +34,8 @@ public class GovInspectionTask {
     /** PENDING / DOING / DONE / OVERDUE / CANCELED */
     private String status;
     private LocalDateTime finishTime;
+    private Long archiveFileId;
+    private LocalDateTime archiveTime;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     @TableLogic

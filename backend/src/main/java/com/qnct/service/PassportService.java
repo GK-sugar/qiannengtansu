@@ -1,6 +1,12 @@
 package com.qnct.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.client.j2se.MatrixToImageWriter;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import com.qnct.common.BizException;
 import com.qnct.entity.CarbonPassport;
 import com.qnct.entity.SysHashChain;
@@ -16,9 +22,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,15 +41,20 @@ public class PassportService {
     private final CarbonPassportMapper passportMapper;
     private final SysOrgMapper orgMapper;
     private final HashChainService hashChain;
+    private final FileService files;
     private final String salt;
+    private final String verifyBaseUrl;
 
     public PassportService(CarbonPassportMapper passportMapper, SysOrgMapper orgMapper,
-                           HashChainService hashChain,
-                           @Value("${app.hash.salt:QNCT-SITE-SALT-2026}") String salt) {
+                           HashChainService hashChain, FileService files,
+                           @Value("${app.hash.salt:QNCT-SITE-SALT-2026}") String salt,
+                           @Value("${app.verify.base-url:}") String verifyBaseUrl) {
         this.passportMapper = passportMapper;
         this.orgMapper = orgMapper;
         this.hashChain = hashChain;
+        this.files = files;
         this.salt = salt;
+        this.verifyBaseUrl = verifyBaseUrl;
     }
 
     /**
@@ -88,18 +102,117 @@ public class PassportService {
         var block = appendPassportBlock(p, no, snap, operatorId);
         // F10 锚点：hash_value 即链上区块 data_hash，公开验真按此对账
         p.setHashValue(block.getDataHash());
+
+        // 后端产物：验真二维码 PNG + 可打印护照 HTML，均落 sys_file
+        String verifyUrl = verifyUrl(token);
+        byte[] qrPng = qrPng(verifyUrl);
+        var qrStored = files.store("PASSPORT_QR", p.getId(), no + "_QR.png", "png",
+                qrPng, orgId, operatorId);
+        SysOrg org = orgMapper.selectById(orgId);
+        String html = renderPassport(p, org, verifyUrl, qrPng);
+        var fileStored = files.store("PASSPORT_FILE", p.getId(), no + "_碳足迹护照.html", "html",
+                FileService.utf8(html), orgId, operatorId);
+        p.setQrImgFileId(qrStored.id());
+        p.setPassportFileId(fileStored.id());
+
         passportMapper.updateById(p);
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("passportId", p.getId());
         m.put("passportNo", no);
         m.put("verifyToken", token);
+        m.put("verifyUrl", verifyUrl);
         m.put("hashValue", p.getHashValue());
         m.put("hashChainSeq", block.getBlockSeq());
         m.put("chainHash", block.getDataHash());
         m.put("validFrom", p.getValidFrom());
         m.put("validTo", p.getValidTo());
+        m.put("qrFileId", qrStored.id());
+        m.put("passportFileId", fileStored.id());
         return m;
+    }
+
+    private String verifyUrl(String token) {
+        String base = verifyBaseUrl == null ? "" : verifyBaseUrl.trim();
+        if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + "/verify/" + token;
+    }
+
+    private byte[] qrPng(String content) {
+        try {
+            Map<EncodeHintType, Object> hints = new HashMap<>();
+            hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
+            hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M);
+            hints.put(EncodeHintType.MARGIN, 1);
+            BitMatrix matrix = new MultiFormatWriter()
+                    .encode(content, BarcodeFormat.QR_CODE, 320, 320, hints);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            MatrixToImageWriter.writeToStream(matrix, "PNG", out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            log.error("护照二维码生成失败", e);
+            throw new BizException(500, "护照二维码生成失败，签发已回滚");
+        }
+    }
+
+    private String renderPassport(CarbonPassport p, SysOrg org, String verifyUrl, byte[] qrPng) {
+        String qrBase64 = Base64.getEncoder().encodeToString(qrPng);
+        return """
+                <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+                <title>%1$s 碳足迹护照</title>
+                <style>
+                  @page { size: A4; margin: 16mm; }
+                  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #123; }
+                  .card { border: 3px double #0b7a55; border-radius: 14px; padding: 30px 34px; }
+                  h1 { text-align: center; font-size: 26px; letter-spacing: 8px; margin: 0 0 4px; }
+                  .sub { text-align: center; font-size: 11px; color: #66738a; letter-spacing: 2px; margin-bottom: 22px; }
+                  .body { display: flex; gap: 28px; }
+                  table { flex: 1; border-collapse: collapse; font-size: 13px; }
+                  th, td { border: 1px solid #d7e0ec; padding: 8px 10px; }
+                  th { background: #eef4fa; width: 32%%; text-align: left; }
+                  .qr { text-align: center; width: 220px; }
+                  .qr img { width: 200px; height: 200px; }
+                  .qr div { font-size: 11px; color: #66738a; word-break: break-all; margin-top: 8px; }
+                  .foot { margin-top: 22px; font-size: 11px; color: #66738a; border-top: 1px solid #d7e0ec; padding-top: 10px; }
+                </style></head><body>
+                <div class="card">
+                  <h1>碳足迹护照</h1>
+                  <div class="sub">CARBON FOOTPRINT PASSPORT · 中国国家级终审签发</div>
+                  <div class="body">
+                    <table>
+                      <tr><th>护照编号</th><td>%1$s</td></tr>
+                      <tr><th>持证企业</th><td>%2$s</td></tr>
+                      <tr><th>产品名称</th><td>%3$s</td></tr>
+                      <tr><th>核算标准</th><td>%4$s</td></tr>
+                      <tr><th>核证总排放</th><td>%5$s kgCO₂e</td></tr>
+                      <tr><th>碳足迹强度</th><td>%6$s kgCO₂e/单位</td></tr>
+                      <tr><th>有效期</th><td>%7$s 至 %8$s</td></tr>
+                      <tr><th>签发人</th><td>%9$s</td></tr>
+                      <tr><th>存证哈希</th><td style="word-break:break-all">%10$s</td></tr>
+                    </table>
+                    <div class="qr">
+                      <img alt="验真二维码" src="data:image/png;base64,%11$s">
+                      <div>扫码验真：%12$s</div>
+                    </div>
+                  </div>
+                  <div class="foot">本护照由黔能碳溯平台服务端生成，二维码与文件均已落库 sys_file；存证哈希写入 sys_hash_chain，可通过公开验真页核对。</div>
+                </div>
+                </body></html>
+                """.formatted(
+                FileService.esc(p.getPassportNo()),
+                FileService.esc(org == null ? "" : org.getName()),
+                FileService.esc(p.getProductName()),
+                FileService.esc(p.getStandard()),
+                FileService.esc(p.getTotalCo2e()),
+                FileService.esc(p.getIntensity()),
+                FileService.esc(p.getValidFrom()),
+                FileService.esc(p.getValidTo()),
+                FileService.esc(p.getSignerName()),
+                FileService.esc(p.getHashValue()),
+                qrBase64,
+                FileService.esc(verifyUrl));
     }
 
     private SysHashChain appendPassportBlock(CarbonPassport p, String no,

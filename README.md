@@ -239,7 +239,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 ```
 
-> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V46 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 65 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V47 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 65 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
 > `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
 >
@@ -347,6 +347,7 @@ Flyway V1~V31 迁移内容（按实际文件名，后端首次启动自动执行
 > **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V38 连续迁移允许缺 V21。
 > **空壳表清理（V45）**：`ent_facility`、`sc_supplier_contract`、`ent_rectify_budget`、`sys_server_metric` 仅有种子数据、无代码读写，已删除；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
 > **业务闭环字段（V46）**：`ent_product_footprint` 增加 EPD 证书字段 `epd_file_id` / `epd_verify_hash` / `epd_issue_by` / `epd_issue_time`；`ent_cbam_declaration` 增加报送/审核字段 `submit_time` / `review_by` / `review_time` / `review_comment` / `receipt_file_id` / `receipt_hash`。仅扩列，不新增表，表总数仍为 65。
+> **审批与归档字段（V47）**：`fin_credit_apply` 增加批复额度与审批意见字段（审批通过回写 `fin_credit_profile.credit_quota`）；`ent_rectify_issue` 增加闭环确认字段；`gov_inspection_task` 增加归档文件与归档时间。仅扩列，表总数仍为 65。
 
 启动后端时，Flyway 自动检测版本并依次执行（幂等，已执行过的不重复）。
 
@@ -499,7 +500,7 @@ docker compose --env-file .env up -d --build
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 使用 `deploy/nginx.ssl.conf`，把 compose 的 nginx 挂载改为该文件、增加 `${HTTPS_PORT:-443}:8443` 映射，并把 `cert.pem/key.pem` 挂载到 `/etc/nginx/ssl/`。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
-- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V46，Docker 与单独 jar 的初始化路径完全一致。
+- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V47，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 生产上线验证清单

@@ -97,6 +97,18 @@
       <version>3.1.0</version>
     </dependency>
 
+    <!-- ZXing：护照二维码图片后端生成（QR PNG 落 sys_file） -->
+    <dependency>
+      <groupId>com.google.zxing</groupId>
+      <artifactId>core</artifactId>
+      <version>3.5.3</version>
+    </dependency>
+    <dependency>
+      <groupId>com.google.zxing</groupId>
+      <artifactId>javase</artifactId>
+      <version>3.5.3</version>
+    </dependency>
+
     <!-- Spring AOP：供 RateLimitAspect 使用（starter-web 未显式带 aop） -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

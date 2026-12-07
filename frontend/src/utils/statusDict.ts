@@ -88,6 +88,7 @@ const EN_LABELS: Record<string, string> = {
   已声明: 'Declared',
   已核验: 'Verified',
   已提交: 'Submitted',
+  审批中: 'In approval',
   已受理: 'Accepted',
   护照签发: 'Passport',
   因子库: 'Factor Library',
@@ -223,6 +224,13 @@ export const dict: DictMap = {
     ISSUED: '已签发',
     REVOKED: '已吊销',
     EXPIRED: '已过期',
+  },
+  // 绿色金融授信申请（fin_credit_apply.status）
+  FIN_APPLY_STATUS: {
+    SUBMITTED: '已提交',
+    APPROVING: '审批中',
+    APPROVED: '已通过',
+    REJECTED: '已驳回',
   },
   // CBAM 申报审核状态（ent_cbam_declaration.status）
   CBAM_DECL_STATUS: {

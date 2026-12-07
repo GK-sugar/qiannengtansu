@@ -82,6 +82,9 @@ app:
   hash:
     # F10 哈希链盐值：必须通过 HASH_SALT 配置；更换后全链指纹重算（谨慎修改）
     salt: ${HASH_SALT}
+  verify:
+    # 护照二维码内容前缀（如 https://qnct.example.gov.cn）；留空时二维码仅含 /verify/{token} 路径
+    base-url: ${APP_VERIFY_BASE_URL:}
   llm:
     # ========== 大模型 / 多模态视觉【此处需填入API Key】==========
     # 申请：阿里云百炼控制台 https://bailian.console.aliyun.com/

@@ -63,9 +63,10 @@
               <template #default="{ row }"><span class="mono">{{ row.chainSeq == null ? '—' : '#' + row.chainSeq }}</span></template>
             </el-table-column>
             <el-table-column :label="t('签发时间', 'Issue Time')" width="160"><template #default="{ row }">{{ fmt(row.issueTime) }}</template></el-table-column>
-            <el-table-column :label="t('验真', 'Verify')" width="110" fixed="right">
+            <el-table-column :label="t('验真与文件', 'Verify & Files')" width="220" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" size="small" :disabled="!row.verifyToken" @click="openVerify(row.verifyToken)">{{ t('扫码验真', 'Scan to Verify') }}</el-button>
+                <el-button link type="success" size="small" @click="downloadPassportDocument(row.applicationNo)">{{ t('护照文件', 'Passport File') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -321,6 +322,7 @@
       </div>
       <template #footer>
         <el-button @click="ppVisible = false">{{ t('关闭', 'Close') }}</el-button>
+        <el-button v-if="ppPassportFileId" type="success" plain @click="downloadPassportFileById(ppPassportFileId)">{{ t('下载护照文件', 'Download Passport File') }}</el-button>
         <el-button type="primary" plain :disabled="!pp.verifyToken" @click="openVerify(pp.verifyToken)">{{ t('打开公开验真页', 'Open Public Verify Page') }}</el-button>
       </template>
     </el-dialog>
@@ -386,6 +388,11 @@ interface Decision {
   issuedAt?: string
   validFrom?: string
   validTo?: string
+  chainHash?: string
+  validFrom?: string
+  validTo?: string
+  passportFileId?: number
+  qrFileId?: number
   rejectReason?: string
 }
 
@@ -502,6 +509,7 @@ const current = ref<Row | null>(null)
 
 const ppVisible = ref(false)
 const ppNonce = ref(0)
+const ppPassportFileId = ref<number | null>(null)
 const pp = reactive({
   passportNo: '',
   verifyToken: '',
@@ -640,6 +648,7 @@ async function doDecide() {
       })
       decideVisible.value = false
       ppNonce.value += 1
+      ppPassportFileId.value = data.passportFileId ?? null
       ppVisible.value = true
       ElMessage.success(t('国家终审通过，后端已签发护照并写入哈希链存证', 'National final review approved. Backend has issued passport and written to hash chain.'))
     } else {
@@ -910,6 +919,30 @@ async function downloadCert(row: CertRow) {
     ElMessage.error(t('证书文件获取失败', 'Failed to get certificate file') + '：' + (e?.message || t('请稍后重试', 'Please try again later')))
   } finally {
     downloadingId.value = null
+  }
+}
+
+async function downloadPassportFileById(fileId: number) {
+  try {
+    await downloadFileById(fileId, '碳足迹护照.html')
+    ElMessage.success(t('护照文件已下载，可用浏览器「打印 → 另存为 PDF」归档', 'Passport file downloaded. Use browser "Print → Save as PDF" to archive.'))
+  } catch (e) {
+    ElMessage.error(t('护照文件下载失败', 'Passport download failed') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
+  }
+}
+
+async function downloadPassportDocument(applicationNo: string) {
+  try {
+    const res = await request.get(`/v1/national/issuance/passport/${encodeURIComponent(applicationNo)}/document`) as {
+      code?: number; msg?: string; data?: { passport_file_id?: number; file_name?: string }
+    }
+    if (res?.code !== 0 || !res.data?.passport_file_id) {
+      throw new Error(res?.msg || t('后端未返回护照文件', 'Backend did not return passport file'))
+    }
+    await downloadFileById(res.data.passport_file_id, res.data.file_name || '碳足迹护照.html')
+    ElMessage.success(t('护照文件已下载', 'Passport file downloaded'))
+  } catch (e) {
+    ElMessage.error(t('护照文件获取失败', 'Failed to get passport file') + '：' + errorMessage(e, t('请稍后重试', 'Please try again later')))
   }
 }
 

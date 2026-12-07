@@ -272,6 +272,19 @@ public class ReviewController {
         if (updated == 0) {
             throw new BizException(409, "状态已变化，请刷新后重试");
         }
+        if (pass) {
+            // 初审通过自动生成待盖章意见书（幂等：同一任务只生成一份）
+            Long taskId = ((Number) row.get("id")).longValue();
+            String letterNo = "GL-" + java.time.Year.now().getValue() + "-" + String.format("%04d", taskId);
+            jdbc.update("""
+                    INSERT INTO gov_approval_letter (letter_no, application_id, review_task_id, org_id, content)
+                    SELECT ?, CASE WHEN t.data_type='APPLICATION' THEN t.source_biz_id ELSE NULL END,
+                           t.id, t.source_org_id, ?
+                    FROM gov_review_task t
+                    WHERE t.id=? AND NOT EXISTS
+                      (SELECT 1 FROM gov_approval_letter l WHERE l.review_task_id=t.id)
+                    """, letterNo, effectiveComment + "，同意转入第三方核查程序。", taskId);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("no", no);
         out.put("status", target);

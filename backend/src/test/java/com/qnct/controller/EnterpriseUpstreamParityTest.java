@@ -71,13 +71,13 @@ class EnterpriseUpstreamParityTest {
     void financeProfileKeepsUpstreamRealtimeScore() {
         authenticate();
         Map<String, Object> expected = Map.of("score", 92, "radar", List.of(88, 81, 95));
-        when(credit.profileForOrg(1001L, 30_000_000L)).thenReturn(expected);
+        when(credit.profileForOrg(1001L)).thenReturn(expected);
 
         Result<Map<String, Object>> result = financeController.profile();
 
         assertEquals(0, result.getCode());
         assertSame(expected, result.getData());
-        verify(credit).profileForOrg(1001L, 30_000_000L);
+        verify(credit).profileForOrg(1001L);
     }
 
     @Test

@@ -49,16 +49,20 @@ public class InspectionService {
     private final GeoService geo;
     private final StorageGateway storage;
     private final ApplicationEventPublisher events;
+    private final FileService files;
+    private final HashChainService hashChain;
 
     public InspectionService(GovInspectionTaskMapper taskMapper, GovCheckinRecordMapper checkinMapper,
                              SysOrgMapper orgMapper, GeoService geo, StorageGateway storage,
-                             ApplicationEventPublisher events) {
+                             ApplicationEventPublisher events, FileService files, HashChainService hashChain) {
         this.taskMapper = taskMapper;
         this.checkinMapper = checkinMapper;
         this.orgMapper = orgMapper;
         this.geo = geo;
         this.storage = storage;
         this.events = events;
+        this.files = files;
+        this.hashChain = hashChain;
     }
 
     public PageResult<Map<String, Object>> list(String status, long page, long size) {
@@ -252,16 +256,98 @@ public class InspectionService {
         return view(t, checkinCount(id));
     }
 
-    /** 归档：仅允许已完成任务，回执附打卡明细供审计 */
+    /** 归档：仅允许已完成任务；生成归档回执 HTML 落 sys_file，SHA-256 写入哈希链，重复归档返回原文件 */
+    @Transactional
     public Map<String, Object> archive(Long id) {
         GovInspectionTask t = require(id);
+        requireVisible(t);
         if (!"DONE".equals(t.getStatus())) {
             throw new BizException("仅已完成任务可归档，当前状态：" + t.getStatus());
         }
+        if (t.getArchiveFileId() != null) {
+            Map<String, Object> cached = detail(id);
+            cached.put("archived", true);
+            cached.put("already", true);
+            cached.put("fileId", t.getArchiveFileId());
+            cached.put("archiveTime", t.getArchiveTime());
+            return cached;
+        }
+        List<GovCheckinRecord> checkins = checkinMapper.selectList(
+                new LambdaQueryWrapper<GovCheckinRecord>()
+                        .eq(GovCheckinRecord::getTaskId, id)
+                        .orderByAsc(GovCheckinRecord::getCheckinTime));
+        String html = renderArchive(t, checkins);
+        String fileName = t.getTaskNo() + "_核查归档.html";
+        var stored = files.store("INSPECTION_ARCHIVE", id, fileName, "html",
+                FileService.utf8(html), t.getOrgId(), SecurityUtils.userId());
+        var block = hashChain.append("INSPECTION_ARCHIVE", id, t.getTaskNo(), Map.of(
+                "taskNo", t.getTaskNo(), "orgId", t.getOrgId(), "status", t.getStatus(),
+                "checkins", checkins.size(), "fileId", stored.id(),
+                "fileName", fileName, "sha256", stored.sha256()), SecurityUtils.userId());
+        t.setArchiveFileId(stored.id());
+        t.setArchiveTime(LocalDateTime.now());
+        t.setUpdateTime(LocalDateTime.now());
+        taskMapper.updateById(t);
         Map<String, Object> out = detail(id);
         out.put("archived", true);
-        out.put("archiveTime", LocalDateTime.now());
+        out.put("already", false);
+        out.put("fileId", stored.id());
+        out.put("fileName", fileName);
+        out.put("sha256", stored.sha256());
+        out.put("blockSeq", block.getBlockSeq());
+        out.put("archiveTime", t.getArchiveTime());
         return out;
+    }
+
+    private String renderArchive(GovInspectionTask t, List<GovCheckinRecord> checkins) {
+        StringBuilder rows = new StringBuilder();
+        for (GovCheckinRecord c : checkins) {
+            rows.append("<tr><td>").append(FileService.esc(c.getCheckinTime()))
+                    .append("</td><td>").append(FileService.esc(c.getStatus()))
+                    .append("</td><td>").append(FileService.esc(c.getDistanceM()))
+                    .append("</td><td>").append(FileService.esc(c.getAddress()))
+                    .append("</td></tr>");
+        }
+        return """
+                <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+                <title>%1$s 线下核查归档</title>
+                <style>
+                  @page { size: A4; margin: 18mm; }
+                  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1a2433; font-size: 13px; line-height: 1.8; }
+                  h1 { text-align: center; font-size: 22px; letter-spacing: 4px; margin: 0 0 6px; }
+                  .sub { text-align: center; font-size: 11px; color: #66738a; margin-bottom: 20px; }
+                  table { width: 100%%; border-collapse: collapse; font-size: 12.5px; }
+                  th, td { border: 1px solid #d7e0ec; padding: 7px 9px; }
+                  th { background: #eef4fa; text-align: left; }
+                  .foot { margin-top: 18px; font-size: 11px; color: #66738a; border-top: 1px solid #d7e0ec; padding-top: 9px; }
+                </style></head><body>
+                <h1>线下核查任务归档回执</h1>
+                <div class="sub">ON-SITE INSPECTION ARCHIVE RECEIPT</div>
+                <table>
+                  <tr><th style="width:26%%">任务编号</th><td>%1$s</td></tr>
+                  <tr><th>任务标题</th><td>%2$s</td></tr>
+                  <tr><th>类型</th><td>%3$s</td></tr>
+                  <tr><th>状态</th><td>%4$s</td></tr>
+                  <tr><th>核查地址</th><td>%5$s</td></tr>
+                  <tr><th>完成时间</th><td>%6$s</td></tr>
+                  <tr><th>有效打卡次数</th><td>%7$d</td></tr>
+                </table>
+                <h1 style="font-size:15px;letter-spacing:1px;margin:18px 0 8px;">打卡明细</h1>
+                <table>
+                  <tr><th>时间</th><th>判定</th><th>距目标(m)</th><th>地址</th></tr>
+                  %8$s
+                </table>
+                <div class="foot">本回执由黔能碳溯平台服务端生成；文件 SHA-256 与区块号已写入 sys_hash_chain 存证。</div>
+                </body></html>
+                """.formatted(
+                FileService.esc(t.getTaskNo()),
+                FileService.esc(t.getTitle()),
+                FileService.esc(t.getType()),
+                FileService.esc(t.getStatus()),
+                FileService.esc(t.getAddress()),
+                FileService.esc(t.getFinishTime()),
+                checkins.size(),
+                rows.toString());
     }
 
     /** 定时将超期未完成任务置为 OVERDUE */
@@ -352,6 +438,8 @@ public class InspectionService {
         m.put("desc", t.getDesc());
         m.put("status", t.getStatus());
         m.put("finishTime", t.getFinishTime());
+        m.put("archiveFileId", t.getArchiveFileId());
+        m.put("archiveTime", t.getArchiveTime());
         m.put("checkinCount", checkins);
         return m;
     }

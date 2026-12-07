@@ -31,6 +31,9 @@ public class EntRectifyIssue {
     /** 关联哈希链区块号（防篡改存证） */
     private Long hashChainSeq;
     private LocalDateTime submitTime;
+    private Long closeBy;
+    private LocalDateTime closeTime;
+    private String closeComment;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
     @TableLogic

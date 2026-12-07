@@ -8,6 +8,7 @@ import com.qnct.mapper.CarbonPassportMapper;
 import com.qnct.mapper.SysOrgMapper;
 import com.qnct.util.Sha256Util;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -35,7 +36,16 @@ class PassportServiceTest {
     private final CarbonPassportMapper passportMapper = mock(CarbonPassportMapper.class);
     private final SysOrgMapper orgMapper = mock(SysOrgMapper.class);
     private final HashChainService hashChain = mock(HashChainService.class);
-    private final PassportService service = new PassportService(passportMapper, orgMapper, hashChain, SALT);
+    private final FileService files = mock(FileService.class);
+    private final PassportService service = new PassportService(passportMapper, orgMapper, hashChain,
+            files, SALT, "https://qnct.example.gov.cn");
+
+    @BeforeEach
+    void stubFileStore() {
+        when(files.store(anyString(), any(), anyString(), anyString(), any(byte[].class), any(), any()))
+                .thenReturn(new FileService.Stored(11L, "passport_QR.png", "/tmp/qr.png", 128, "qr-sha"))
+                .thenReturn(new FileService.Stored(12L, "passport.html", "/tmp/p.html", 256, "html-sha"));
+    }
 
     @Test
     void verifiesRealPassportAndChain() {
@@ -143,8 +153,14 @@ class PassportServiceTest {
         ArgumentCaptor<CarbonPassport> updateCaptor = ArgumentCaptor.forClass(CarbonPassport.class);
         verify(passportMapper).updateById(updateCaptor.capture());
         assertEquals("chain-hash", updateCaptor.getValue().getHashValue());
+        assertEquals(11L, updateCaptor.getValue().getQrImgFileId());
+        assertEquals(12L, updateCaptor.getValue().getPassportFileId());
         assertEquals("chain-hash", result.get("hashValue"));
         assertEquals(501L, result.get("hashChainSeq"));
+        assertEquals(11L, result.get("qrFileId"));
+        assertEquals(12L, result.get("passportFileId"));
+        assertEquals("https://qnct.example.gov.cn/verify/" + inserted.getVerifyToken(),
+                result.get("verifyUrl"));
     }
 
     @Test

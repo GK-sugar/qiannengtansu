@@ -168,6 +168,22 @@ public class NationalFinalIssueController {
         return Result.ok(out);
     }
 
+    /** 已签发护照文件：返回后端生成的二维码与可打印护照文件（sys_file），供下载 */
+    @GetMapping("/passport/{applicationNo}/document")
+    public Result<Map<String, Object>> passportDocument(@PathVariable String applicationNo) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT p.passport_no, p.qr_img_file_id, p.passport_file_id, f.file_name "
+                        + "FROM carbon_passport p LEFT JOIN sys_file f ON f.id=p.passport_file_id AND f.deleted=0 "
+                        + "WHERE p.application_id=(SELECT id FROM passport_application "
+                        + "WHERE application_no=? AND deleted=0 LIMIT 1) ORDER BY p.id DESC LIMIT 1",
+                applicationNo);
+        if (rows.isEmpty()) {
+            return Result.fail(404, "该申请尚未签发护照文件");
+        }
+        Map<String, Object> m = new LinkedHashMap<>(rows.get(0));
+        return Result.ok(m);
+    }
+
     private Map<String, Object> toRow(NatFinalIssue r) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", r.getId());

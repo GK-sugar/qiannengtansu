@@ -140,6 +140,14 @@ function statusText(value: string) {
   }
   return map[value] || value || '—'
 }
+function normalizeStatus(value: string) {
+  const map: Record<string, string> = {
+    PENDING: STATUS_PENDING,
+    RECTIFYING: STATUS_IN_PROGRESS,
+    CLOSED: STATUS_CLOSED
+  }
+  return map[value] || value
+}
 function sourceText(value: string) {
   return value === '初审退回' ? t('初审退回', 'First Review Rejected') : value
 }
@@ -175,7 +183,7 @@ async function loadIssues() {
       source: String(row.source ?? ''),
       topic: String(row.topic ?? ''),
       risk: String(row.risk ?? ''),
-      status: String(row.status ?? '')
+      status: normalizeStatus(String(row.status ?? ''))
     })).filter((row: Issue) => row.no)
     current.value = items.value[0] ?? null
   } catch (e: any) {

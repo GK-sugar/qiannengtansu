@@ -13,6 +13,7 @@ import com.qnct.mapper.EntRectifyIssueMapper;
 import com.qnct.mapper.FinCreditProfileMapper;
 import com.qnct.mapper.GovAnomalyAlertMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -40,16 +41,19 @@ public class CreditScoreService {
     private final CarbonPassportMapper passportMapper;
     private final FinCreditProfileMapper profileMapper;
     private final ObjectMapper objectMapper;
+    private final JdbcTemplate jdbc;
 
     public CreditScoreService(EntActivityDataMapper activityMapper, GovAnomalyAlertMapper alertMapper,
                               EntRectifyIssueMapper issueMapper, CarbonPassportMapper passportMapper,
-                              FinCreditProfileMapper profileMapper, ObjectMapper objectMapper) {
+                              FinCreditProfileMapper profileMapper, ObjectMapper objectMapper,
+                              JdbcTemplate jdbc) {
         this.activityMapper = activityMapper;
         this.alertMapper = alertMapper;
         this.issueMapper = issueMapper;
         this.passportMapper = passportMapper;
         this.profileMapper = profileMapper;
         this.objectMapper = objectMapper;
+        this.jdbc = jdbc;
     }
 
     /** F7：信誉分 = 合规得分×0.3 + 数据质量×0.25 + 减排绩效×0.25 + 履约记录×0.2 */
@@ -77,8 +81,9 @@ public class CreditScoreService {
         return m;
     }
 
-    /** 按企业实时数据评分（前端 finance 页使用） */
-    public Map<String, Object> profileForOrg(Long orgId, long annualBase) {
+    /** 按企业实时数据评分（前端 finance 页使用）；基准额度取真实档案或同行业已配置值，不写死基数。 */
+    public Map<String, Object> profileForOrg(Long orgId) {
+        BigDecimal baseQuotaWan = resolveBaseQuotaWan(orgId);
         List<EntActivityData> rows = activityMapper.selectList(new LambdaQueryWrapper<EntActivityData>()
                 .eq(EntActivityData::getOrgId, orgId)
                 .orderByDesc(EntActivityData::getPeriod)
@@ -157,7 +162,7 @@ public class CreditScoreService {
         int s = (int) Math.round(completeness * 0.4 + timeliness * 0.25 + stability * 0.2 + compliance * 0.15);
         String level = s >= 90 ? "AAA" : s >= 80 ? "AA" : s >= 70 ? "A" : "B";
         double k = s >= 90 ? 1.0 : s >= 80 ? 0.85 : s >= 70 ? 0.7 : 0.5;
-        BigDecimal baseQuota = BigDecimal.valueOf(annualBase).divide(new BigDecimal("10000"), 2, RoundingMode.HALF_UP);
+        BigDecimal baseQuota = baseQuotaWan.setScale(2, RoundingMode.HALF_UP);
         BigDecimal creditQuota = baseQuota.multiply(BigDecimal.valueOf(k)).setScale(2, RoundingMode.HALF_UP);
         long limit = creditQuota.multiply(new BigDecimal("10000")).longValue();
 
@@ -195,6 +200,26 @@ public class CreditScoreService {
         m.put("levelCoefficient", k);
         m.put("formula", "F7 S = 40×完整度 + 25×及时性 + 20×稳定性 + 15×历史合规；F8 Q = Q基准 × k等级");
         return m;
+    }
+
+    /** 基准额度（万元）：优先取本企业档案，其次取同行业已配置档案均值；均无则拒绝生成。 */
+    private BigDecimal resolveBaseQuotaWan(Long orgId) {
+        List<BigDecimal> own = jdbc.queryForList(
+                "SELECT base_quota FROM fin_credit_profile WHERE org_id=? AND base_quota>0 "
+                        + "ORDER BY calc_time DESC LIMIT 1", BigDecimal.class, orgId);
+        if (!own.isEmpty() && own.get(0) != null) {
+            return own.get(0);
+        }
+        List<BigDecimal> peers = jdbc.queryForList(
+                "SELECT AVG(p.base_quota) FROM fin_credit_profile p "
+                        + "JOIN sys_org o ON o.id=p.org_id AND o.deleted=0 "
+                        + "WHERE p.base_quota>0 AND o.industry_type IS NOT NULL "
+                        + "AND o.industry_type=(SELECT industry_type FROM sys_org WHERE id=? AND deleted=0)",
+                BigDecimal.class, orgId);
+        if (!peers.isEmpty() && peers.get(0) != null) {
+            return peers.get(0);
+        }
+        throw new BizException("该企业尚未配置授信基准额度，暂无法生成预授信，请联系平台管理员");
     }
 
     private boolean isClosed(String status) {

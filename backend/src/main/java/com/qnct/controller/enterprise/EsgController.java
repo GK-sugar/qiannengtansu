@@ -133,7 +133,7 @@ public class EsgController {
         Map<String, Object> g = new LinkedHashMap<>();
         g.put("available", false);
         try {
-            g.putAll(credit.profileForOrg(orgId, 30_000_000L));
+            g.putAll(credit.profileForOrg(orgId));
             g.put("available", true);
         } catch (Exception ex) {
             log.warn("ESG 治理维度：信誉档案聚合失败，orgId={}", orgId, ex);
