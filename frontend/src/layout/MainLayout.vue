@@ -29,8 +29,11 @@
               <div v-show="asideCollapsed || !isGroupCollapsed(m)" class="menu-group-items">
                 <div v-for="c in m.children" :key="c.path"
                      class="menu-item sub"
+                     role="link" tabindex="0" :aria-label="menuTitle(c)"
                      :class="{ active: isActive(c.path) }"
-                     @click="onClickMenu(c)">
+                     @click="onClickMenu(c)"
+                     @keydown.enter.prevent="onClickMenu(c)"
+                     @keydown.space.prevent="onClickMenu(c)">
                   <el-icon :size="17"><component :is="c.icon" /></el-icon>
                   <span v-show="!asideCollapsed" class="menu-label">{{ menuTitle(c) }}</span>
                   <span v-show="!asideCollapsed && c.badge" class="menu-badge">{{ c.badge }}</span>
@@ -39,8 +42,11 @@
             </el-collapse-transition>
           </template>
           <div v-else class="menu-item"
+               role="link" tabindex="0" :aria-label="menuTitle(m)"
                :class="{ active: isActive(m.path) }"
-               @click="onClickMenu(m)">
+               @click="onClickMenu(m)"
+               @keydown.enter.prevent="onClickMenu(m)"
+               @keydown.space.prevent="onClickMenu(m)">
             <el-icon :size="18"><component :is="m.icon" /></el-icon>
             <span v-show="!asideCollapsed" class="menu-label">{{ menuTitle(m) }}</span>
             <span v-show="!asideCollapsed && m.badge" class="menu-badge">{{ m.badge }}</span>

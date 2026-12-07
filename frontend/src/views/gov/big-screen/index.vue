@@ -57,16 +57,16 @@
 
         <div class="panel">
           <div class="panel-title"><span class="pt-bar"></span>{{ t('主要排放源构成', 'Emission Sources') }}</div>
-          <div v-if="industryRank.length" ref="pieRef" class="bs-chart"></div>
+          <div v-if="industryRank.length" ref="pieRef" class="bs-chart" role="img" :aria-label="t('行业排放占比', 'Industry Emission Share')"></div>
           <div v-else class="bs-empty">{{ t('暂无排放源构成数据', 'No source data') }}</div>
         </div>
       </div>
 
       <div class="col center" @mouseleave="hideSpot">
         <div class="map-stage">
-          <div ref="mapRef" class="map-panel"></div>
+          <div ref="mapRef" class="map-panel" role="img" :aria-label="t('贵州省碳排放地图', 'Guizhou Carbon Emission Map')"></div>
           <div class="map-fog" :class="{ on: !!spotCity }"></div>
-          <div ref="spotRef" class="map-spot" :class="{ on: !!spotCity }"></div>
+          <div ref="spotRef" class="map-spot" :class="{ on: !!spotCity }" role="img" :aria-label="t('市州定位', 'City Location')"></div>
           <transition name="spot-in">
             <div v-if="spotCity" class="spot-card">
               <div class="sc-head">

@@ -46,7 +46,7 @@
           </el-form-item>
           <div class="card-options">
             <el-checkbox v-model="remember">{{ t('记住我', 'Remember me') }}</el-checkbox>
-            <a class="forget" @click.prevent="hint">{{ t('忘记密码？请联系平台管理员', 'Forgot password? Please contact platform admin') }}</a>
+            <a class="forget" href="#" @click.prevent="hint">{{ t('忘记密码？请联系平台管理员', 'Forgot password? Please contact platform admin') }}</a>
           </div>
           <el-button type="primary" class="login-btn" :loading="loading" @click="onLogin">
             {{ t('登 录', 'SIGN IN') }}
@@ -55,12 +55,12 @@
 
         <div class="register-entry">
           <span>{{ t('还没有账号？', 'No account yet?') }}</span>
-          <a @click.prevent="router.push('/register')">{{ t('企业 / 核查机构注册申请', 'Enterprise / Verifier Registration') }}</a>
+          <a href="/register" @click.prevent="router.push('/register')">{{ t('企业 / 核查机构注册申请', 'Enterprise / Verifier Registration') }}</a>
           <span class="re-tip">{{ t('（省级 / 国家级账号由平台统一开通，不开放注册）', '(Provincial / National accounts are issued by platform)') }}</span>
         </div>
         <div class="register-entry">
           <span>{{ t('持有 CBAM 证书？', 'Holding a CBAM certificate?') }}</span>
-          <a @click.prevent="router.push('/verify-cert')">{{ t('证书验真', 'Certificate Verification') }}</a>
+          <a href="/verify-cert" @click.prevent="router.push('/verify-cert')">{{ t('证书验真', 'Certificate Verification') }}</a>
         </div>
 
         <template v-if="demoLoginEnabled">

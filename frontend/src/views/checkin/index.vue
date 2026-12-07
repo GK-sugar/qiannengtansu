@@ -76,8 +76,10 @@
         <div class="ci-card">
           <div class="ci-step"><i>3</i>{{ t('现场照片（调用相机 / 相册）', 'On-site Photo (Camera / Album)') }}</div>
           <div class="cam-zone">
-            <label class="cam-btn" :class="{ has: !!photo }">
-              <input type="file" accept="image/*" capture="environment" class="cam-input" @change="onPhoto" />
+            <label class="cam-btn" :class="{ has: !!photo }" role="button" tabindex="0"
+                   :aria-label="t('上传现场照片', 'Upload on-site photo')"
+                   @keydown.enter.prevent="openCamera" @keydown.space.prevent="openCamera">
+              <input ref="fileInput" type="file" accept="image/*" capture="environment" class="cam-input" @change="onPhoto" />
               <template v-if="photo">
                 <img :src="photo" class="cam-preview" :alt="t('现场照片', 'On-site Photo')" />
                 <span class="cam-overlay">{{ t('点击更换照片', 'Tap to replace') }}</span>
@@ -270,6 +272,10 @@ function locate() {
   )
 }
 
+const fileInput = ref<HTMLInputElement>()
+function openCamera() {
+  fileInput.value?.click()
+}
 function onPhoto(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
