@@ -69,11 +69,21 @@ class PassportControllerTest {
 
     @Test
     void applicationsIncludePeriodAndAttachments() {
-        when(jdbc.queryForList(contains("FROM passport_application a"), eq(ORG_ID))).thenReturn(List.of(Map.of(
-                "applicationId", 5651L, "no", "SQ-2026-5651", "product", "精煤",
-                "standard", "ISO 14067", "status", "PENDING_GOV", "period", "2026-10",
-                "packageFileId", 88L, "packageFileName", "package.csv",
-                "packageFileSha", "sha256", "packageFileSize", 123)));
+        java.util.Map<String, Object> appRow = new java.util.HashMap<>();
+        appRow.put("applicationId", 5651L);
+        appRow.put("no", "SQ-2026-5651");
+        appRow.put("product", "精煤");
+        appRow.put("standard", "ISO 14067");
+        appRow.put("status", "PENDING_GOV");
+        appRow.put("period", "2026-10");
+        appRow.put("dataPackageId", 5461L);
+        appRow.put("packageHasFile", 1);
+        appRow.put("packageFileId", 88L);
+        appRow.put("packageFileName", "package.csv");
+        appRow.put("packageFileSha", "sha256");
+        appRow.put("packageFileSize", 123);
+        when(jdbc.queryForList(contains("FROM passport_application a"), eq(ORG_ID)))
+                .thenReturn(List.of(appRow));
         when(passportMapper.selectList(any())).thenReturn(List.of());
         when(jdbc.queryForList(contains("FROM ent_evidence_chain"), eq(ORG_ID), eq(ORG_ID)))
                 .thenReturn(List.of(Map.of("applicationId", 5651L, "fileId", 99L,
@@ -83,6 +93,8 @@ class PassportControllerTest {
 
         Map<String, Object> row = result.getData().get(0);
         assertEquals("2026-10", row.get("period"));
+        assertEquals(5461L, row.get("dataPackageId"));
+        assertEquals(true, row.get("packageHasFile"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> attachments = (List<Map<String, Object>>) row.get("attachments");
         assertEquals(2, attachments.size());
@@ -157,7 +169,7 @@ class PassportControllerTest {
     void applyLinksLatestReceivablePackage() {
         when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("精煤")))
                 .thenReturn(List.of(PRODUCT_ID));
-        when(jdbc.queryForList(contains("FROM data_package"), eq(Long.class), eq(ORG_ID), eq(PRODUCT_ID)))
+        when(jdbc.queryForList(contains("FROM data_package"), eq(Long.class), eq(ORG_ID)))
                 .thenReturn(List.of(5401L));
         when(jdbc.queryForObject(contains("SELECT LAST_INSERT_ID()"), eq(Long.class))).thenReturn(5651L);
         AtomicReference<Object[]> insertArgs = new AtomicReference<>();
@@ -176,6 +188,52 @@ class PassportControllerTest {
         assertEquals(0, result.getCode());
         assertEquals(5401L, result.getData().get("dataPackageId"));
         assertEquals(5401L, insertArgs.get()[3]);
+    }
+
+    @Test
+    void applyAutoSelectsNewestPackageWithFile() {
+        when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("精煤")))
+                .thenReturn(List.of(PRODUCT_ID));
+        when(jdbc.queryForList(contains("FROM data_package"), eq(Long.class), eq(ORG_ID)))
+                .thenReturn(List.of(5461L));
+        when(jdbc.queryForObject(contains("SELECT LAST_INSERT_ID()"), eq(Long.class))).thenReturn(5651L);
+        when(jdbc.update(contains("INSERT INTO passport_application"), any(Object[].class))).thenReturn(1);
+
+        Result<Map<String, Object>> result = controller.apply(
+                Map.of("product", "精煤", "standard", "ISO 14067"));
+
+        assertEquals(0, result.getCode());
+        assertEquals(5461L, result.getData().get("dataPackageId"));
+        // 默认关联不能再让“产品匹配优先”压过“有文件 + 最新”
+        verify(jdbc).queryForList(contains("ORDER BY (package_file_id IS NULL), create_time DESC"),
+                eq(Long.class), eq(ORG_ID));
+        verify(jdbc, never()).queryForList(contains("CASE WHEN product_id=?"),
+                eq(Long.class), eq(ORG_ID), any());
+    }
+
+    @Test
+    void dataPackagesReturnFileFlagAndFilterByProduct() {
+        java.util.Map<String, Object> withFile = new java.util.HashMap<>(Map.of(
+                "id", 5461L, "no", "PKG-CBAM-2026-07", "period", "2026-07", "status", "SUBMITTED",
+                "productId", PRODUCT_ID, "hasFile", 1, "items", 6L));
+        java.util.Map<String, Object> noFile = new java.util.HashMap<>(Map.of(
+                "id", 5459L, "no", "PKG-CBAM-2026-10", "period", "2026-10", "status", "SUBMITTED",
+                "productId", 9999L, "hasFile", 0, "items", 0L));
+        java.util.Map<String, Object> unassigned = new java.util.HashMap<>(Map.of(
+                "id", 5462L, "no", "PKG-CBAM-2026-08", "period", "2026-08", "status", "SUBMITTED",
+                "hasFile", 1, "items", 3L));
+        when(jdbc.queryForList(contains("FROM data_package p"), eq(ORG_ID)))
+                .thenReturn(List.of(withFile, noFile, unassigned));
+        when(jdbc.queryForList(contains("FROM ent_product"), eq(Long.class), eq(ORG_ID), eq("精煤")))
+                .thenReturn(List.of(PRODUCT_ID));
+
+        Result<List<Map<String, Object>>> result = controller.dataPackages("精煤");
+
+        assertEquals(2, result.getData().size());
+        assertEquals(5461L, result.getData().get(0).get("id"));
+        assertEquals(true, result.getData().get(0).get("hasFile"));
+        assertEquals(5462L, result.getData().get(1).get("id"));
+        assertEquals(true, result.getData().get(1).get("hasFile"));
     }
 
     @Test

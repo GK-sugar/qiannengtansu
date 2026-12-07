@@ -55,6 +55,8 @@ public class PassportController {
                        cp.passport_no AS passportNo, cp.intensity, cp.total_co2e AS totalCo2e,
                        cp.verify_token AS verifyToken, cp.signer_name AS signerName,
                        cp.id AS passportId, pkg.period AS period,
+                       a.data_package_id AS dataPackageId,
+                       CASE WHEN pkg.package_file_id IS NULL THEN 0 ELSE 1 END AS packageHasFile,
                        pkg.package_file_id AS packageFileId,
                        pf.file_name AS packageFileName, pf.sha256 AS packageFileSha,
                        pf.file_size AS packageFileSize
@@ -145,6 +147,8 @@ public class PassportController {
             Object packageFileName = row.remove("packageFileName");
             Object packageFileSha = row.remove("packageFileSha");
             Object packageFileSize = row.remove("packageFileSize");
+            Object packageHasFile = row.get("packageHasFile");
+            row.put("packageHasFile", packageHasFile instanceof Number n && n.intValue() == 1);
             if (packageFileId instanceof Number number && number.longValue() > 0) {
                 Map<String, Object> attachment = new LinkedHashMap<>();
                 attachment.put("fileId", number.longValue());
@@ -157,6 +161,51 @@ public class PassportController {
             }
             row.put("attachments", attachments);
         }
+    }
+
+    /**
+     * 申请页可选数据包：返回核算期、状态、是否有可下载文件与明细数，
+     * 顺序为“有文件优先，其次最新”，前端默认选中第一条。
+     */
+    @GetMapping("/data-packages")
+    public Result<List<Map<String, Object>>> dataPackages(@RequestParam(required = false) String product) {
+        Long orgId = currentOrgId();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT p.id, p.package_no AS no, p.period, p.status, p.package_type AS packageType,
+                       p.product_id AS productId, ep.product_name AS productName,
+                       p.package_file_id AS fileId, f.file_name AS fileName, f.file_size AS fileSize,
+                       CASE WHEN f.id IS NULL THEN 0 ELSE 1 END AS hasFile,
+                       (SELECT COUNT(*) FROM data_package_item i
+                        WHERE i.package_id = p.id AND i.include_flag = 1) AS items,
+                       p.create_time AS createTime
+                FROM data_package p
+                LEFT JOIN ent_product ep ON ep.id = p.product_id AND ep.deleted = 0
+                LEFT JOIN sys_file f ON f.id = p.package_file_id AND f.deleted = 0
+                WHERE p.org_id = ? AND p.deleted = 0
+                  AND p.status IN ('SUBMITTED','BUILT','RETURNED','REVIEWING','PASSED')
+                ORDER BY (p.package_file_id IS NULL), p.create_time DESC, p.id DESC
+                LIMIT 100
+                """, orgId);
+        Long productId = null;
+        if (product != null && !product.isBlank()) {
+            List<Long> ids = jdbc.queryForList(
+                    "SELECT id FROM ent_product WHERE org_id=? AND product_name=? AND deleted=0 "
+                            + "ORDER BY id DESC LIMIT 1",
+                    Long.class, orgId, product.trim());
+            productId = ids.isEmpty() ? null : ids.get(0);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Object rowProductId = row.get("productId");
+            if (productId != null && rowProductId instanceof Number number
+                    && number.longValue() != productId) {
+                continue;
+            }
+            Object hasFile = row.get("hasFile");
+            row.put("hasFile", hasFile instanceof Number n && n.intValue() == 1);
+            out.add(row);
+        }
+        return Result.ok(out);
     }
 
     @GetMapping("/products")
@@ -230,8 +279,8 @@ public class PassportController {
         return text;
     }
 
-    /** 护照申请关联数据包：显式传入则校验归属，否则自动关联该产品/企业最近一个可接收的数据包。 */
-    private Long resolveDataPackage(Map<String, String> body, Long orgId, Long productId) {
+    /** 护照申请关联数据包：显式传入则校验归属，否则自动关联最新且有文件的数据包。 */
+    private Long resolveDataPackage(Map<String, String> body, Long orgId) {
         Object raw = body.get("dataPackageId");
         if (raw != null && !String.valueOf(raw).isBlank()) {
             long id;
@@ -248,13 +297,14 @@ public class PassportController {
             }
             return id;
         }
+        // 旧逻辑按 product_id 优先导致旧包压过新导出的包；改为“有文件优先，其次最新”。
         List<Long> latest = jdbc.queryForList("""
                 SELECT id FROM data_package
                 WHERE org_id=? AND deleted=0
                   AND status IN ('SUBMITTED','BUILT','RETURNED','REVIEWING','PASSED')
-                ORDER BY CASE WHEN product_id=? THEN 0 ELSE 1 END, create_time DESC, id DESC
+                ORDER BY (package_file_id IS NULL), create_time DESC, id DESC
                 LIMIT 1
-                """, Long.class, orgId, productId);
+                """, Long.class, orgId);
         return latest.isEmpty() ? null : latest.get(0);
     }
 
@@ -281,7 +331,7 @@ public class PassportController {
             return Result.fail(400, "请选择企业已有产品");
         }
         Long productId = productIds.get(0);
-        Long dataPackageId = resolveDataPackage(body, orgId, productId);
+        Long dataPackageId = resolveDataPackage(body, orgId);
 
         String tempNo = "TMP-" + UUID.randomUUID();
         try {
