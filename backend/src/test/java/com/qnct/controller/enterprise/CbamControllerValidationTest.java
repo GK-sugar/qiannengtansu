@@ -2,6 +2,7 @@ package com.qnct.controller.enterprise;
 
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
+import com.qnct.entity.NatTariffRule;
 import com.qnct.mapper.NatTariffRuleMapper;
 import com.qnct.security.LoginUser;
 import org.junit.jupiter.api.AfterEach;
@@ -14,10 +15,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -126,6 +129,61 @@ class CbamControllerValidationTest {
         assertEquals(0, result.getCode());
         assertEquals(true, result.getData().get("already"));
         verify(jdbc, never()).update(contains("SET status='SUBMITTED'"), any(Object[].class));
+    }
+
+    @Test
+    void hydrogenIsNeverDeMinimisExempt() {
+        stubEuaPrice();
+        stubPriorExport(BigDecimal.ZERO);
+
+        Result<Map<String, Object>> result = controller.declare(Map.of(
+                "periodYear", 2026, "cnCode", "2844500000", "exportQty", 1,
+                "directEmission", 100, "indirectEmission", 0));
+
+        assertEquals(0, result.getCode());
+        assertEquals(false, result.getData().get("exempt"));
+        assertTrue(((BigDecimal) result.getData().get("certificateCost")).compareTo(BigDecimal.ZERO) > 0);
+    }
+
+    @Test
+    void electricityIsNeverDeMinimisExempt() {
+        stubEuaPrice();
+        stubPriorExport(BigDecimal.ZERO);
+
+        Result<Map<String, Object>> result = controller.declare(Map.of(
+                "periodYear", 2026, "cnCode", "2716000000", "exportQty", 1,
+                "directEmission", 100, "indirectEmission", 0));
+
+        assertEquals(0, result.getCode());
+        assertEquals(false, result.getData().get("exempt"));
+    }
+
+    @Test
+    void steelUnderFiftyTonnesRemainsExempt() {
+        stubEuaPrice();
+        stubPriorExport(BigDecimal.ZERO);
+        when(jdbc.queryForList(contains("SELECT industry FROM ref_cn_product"),
+                eq(String.class), eq("7206900000"))).thenReturn(java.util.List.of("STEEL"));
+
+        Result<Map<String, Object>> result = controller.declare(Map.of(
+                "periodYear", 2026, "cnCode", "7206900000", "exportQty", 49,
+                "directEmission", 100, "indirectEmission", 0));
+
+        assertEquals(0, result.getCode());
+        assertEquals(true, result.getData().get("exempt"));
+        assertEquals(0, ((BigDecimal) result.getData().get("certificateCost")).compareTo(BigDecimal.ZERO));
+    }
+
+    private void stubEuaPrice() {
+        NatTariffRule rule = new NatTariffRule();
+        rule.setStatus("ACTIVE");
+        rule.setTariffRate(new BigDecimal("87.27"));
+        when(tariffMapper.selectList(any())).thenReturn(java.util.List.of(rule));
+    }
+
+    private void stubPriorExport(BigDecimal sum) {
+        when(jdbc.queryForObject(contains("COALESCE(SUM(export_qty)"), eq(BigDecimal.class),
+                eq(ORG_ID), eq(2026))).thenReturn(sum);
     }
 
     @Test
