@@ -217,7 +217,17 @@ public class ReportController {
                 .filter(r -> period.equals(r.getPeriod()) && productId.equals(r.getProductId()))
                 .toList();
         if (rows.isEmpty()) {
-            return Result.fail(400, "当前核算期没有可用于生成报告的活动数据");
+            List<Map<String, Object>> available = jdbc.queryForList(
+                    "SELECT DISTINCT p.id, p.product_name FROM ent_activity_data a "
+                            + "JOIN ent_product p ON p.id=a.product_id AND p.deleted=0 "
+                            + "WHERE a.org_id=? AND a.period=? AND a.deleted=0 ORDER BY p.id LIMIT 10",
+                    orgId, period);
+            if (available.isEmpty()) {
+                return Result.fail(400, "当前核算期没有可用于生成报告的活动数据");
+            }
+            String names = available.stream().map(r -> String.valueOf(r.get("product_name")))
+                    .collect(java.util.stream.Collectors.joining("、"));
+            return Result.fail(400, "当前产品在核算期 " + period + " 没有活动数据，可选产品：" + names);
         }
 
         BigDecimal totalKg = sum(rows);

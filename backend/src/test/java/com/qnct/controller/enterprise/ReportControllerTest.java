@@ -108,11 +108,27 @@ class ReportControllerTest {
     void downloadRejectsPeriodWithoutActivityData() {
         mockProduct();
         when(activityMapper.selectList(any())).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM ent_activity_data a"), eq(ORG_ID), eq("2026-10")))
+                .thenReturn(List.of(Map.of("id", 2001, "product_name", "原煤")));
 
         Result<Map<String, Object>> result = controller.download(
                 new ReportDownloadRequest("2026-10", PRODUCT_ID, new BigDecimal("60000"), "t"));
 
         assertEquals(400, result.getCode());
+        assertTrue(result.getMsg().contains("原煤"), result.getMsg());
+        verify(files, never()).store(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void downloadRejectsPeriodWithoutAnyActivityData() {
+        mockProduct();
+        when(activityMapper.selectList(any())).thenReturn(List.of());
+
+        Result<Map<String, Object>> result = controller.download(
+                new ReportDownloadRequest("2026-10", PRODUCT_ID, new BigDecimal("60000"), "t"));
+
+        assertEquals(400, result.getCode());
+        assertTrue(result.getMsg().contains("当前核算期没有可用于生成报告的活动数据"), result.getMsg());
         verify(files, never()).store(any(), any(), any(), any(), any(), any(), any());
     }
 

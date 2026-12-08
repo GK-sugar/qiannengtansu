@@ -18,7 +18,7 @@
       </el-select>
       <el-divider direction="vertical" />
       <span class="bar-label">{{ t('产品', 'Product') }}</span>
-      <el-select v-model="productId" style="width: 190px" :placeholder="t('请选择产品', 'Select product')" :loading="productsLoading">
+      <el-select v-model="productId" style="width: 190px" :placeholder="t('请选择产品', 'Select product')" :loading="productsLoading" @change="onProductChange">
         <el-option v-for="item in products" :key="item.id" :label="item.product_name" :value="item.id" />
       </el-select>
       <el-divider direction="vertical" />
@@ -128,10 +128,12 @@ import request from '@/utils/request'
 import { fetchAllPages } from '@/utils/pagination'
 import { downloadFileById } from '@/utils/file'
 import { locale, t } from '@/utils/i18n'
+import { pickProductWithActivity } from '@/utils/productSelection'
 
 interface ActivityRow {
   id?: number
   orgId?: number
+  productId?: number | null
   period: string
   activityName: string
   activityType: string
@@ -205,6 +207,7 @@ const periods = ref<string[]>([])
 const month = ref('')
 const products = ref<ProductOption[]>([])
 const productId = ref<number>()
+const productPicked = ref(false)
 const productsLoading = ref(false)
 const output = ref<number>()
 const outputUnit = ref('t')
@@ -356,15 +359,33 @@ async function loadPeriod() {
     reportError.value = t('核算报告加载失败：', 'Failed to load report: ') + ((reportResult.reason as any)?.message || t('请稍后重试', 'Please try again later'))
   }
 
+  let periodRows: ActivityRow[] = []
   if (activityResult.status === 'fulfilled') {
     const pageData = (activityResult.value as any)?.data
     const rowsFromApi: ActivityRow[] = Array.isArray(pageData?.records) ? pageData.records : Array.isArray(pageData) ? pageData : []
+    periodRows = rowsFromApi.filter(isCurrentOrg)
     // 报告接口明确降级或失败时不展示活动数据，避免把服务端演示记录当作真实明细。
-    activityRows.value = reportReady ? rowsFromApi.filter(isCurrentOrg) : []
+    activityRows.value = reportReady ? periodRows : []
   } else {
     pageError.value = t('活动数据加载失败：', 'Failed to load activity data: ') + ((activityResult.reason as any)?.message || t('请稍后重试', 'Please try again later'))
   }
   loading.value = false
+
+  // 默认产品未必属于当期活动数据：首次进入自动切到有数据的产品；用户手动选空产品时给出明确提示
+  const suggestedProductId = pickProductWithActivity(periodRows, productId.value)
+  if (suggestedProductId != null && suggestedProductId !== productId.value) {
+    if (!productPicked.value) {
+      productId.value = suggestedProductId
+      ElMessage.info(t('已自动切换到当期有活动数据的产品', 'Switched to a product with activity data for this period'))
+    } else {
+      reportError.value = t('当前产品在核算期 ', 'Current product has no activity data in period ')
+        + period + t(' 没有活动数据，请切换产品', '; switch to another product')
+    }
+  }
+}
+
+function onProductChange() {
+  productPicked.value = true
 }
 
 function buildCalcItems() {
@@ -549,7 +570,7 @@ function exportDetail() {
   ElMessage.success(t('核算明细已导出', 'Detail exported'))
 }
 
-watch(month, () => { void loadPeriod() })
+watch(month, () => { productPicked.value = false; void loadPeriod() })
 watch(productId, () => {
   calcResult.value = null
   sealResult.value = null
