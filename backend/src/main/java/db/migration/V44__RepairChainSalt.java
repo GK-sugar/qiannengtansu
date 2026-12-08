@@ -63,16 +63,21 @@ public class V44__RepairChainSalt extends BaseJavaMigration {
             for (Block block : blocks) {
                 String payloadJson = block.payloadJson;
                 boolean passportBlock = "PASSPORT".equals(block.bizType);
+                boolean passportExists = false;
                 if (passportBlock) {
                     Map<String, Object> passport = passports.get(block.bizId);
-                    if (passport == null) {
-                        throw new IllegalStateException("种子链盐修复失败：缺少护照 id=" + block.bizId);
+                    if (passport != null) {
+                        passportExists = true;
+                        payloadJson = mapper.writeValueAsString(new TreeMap<>(passport));
+                    } else {
+                        // 链上区块可能对应已清理的历史护照：保留原 payload 继续重算，保证链一致
+                        log.warn("[V44] 护照 id={} 已不存在，保留原 payload 参与盐修复", block.bizId);
+                        payloadJson = payloadJson == null ? "{}" : payloadJson;
                     }
-                    payloadJson = mapper.writeValueAsString(new TreeMap<>(passport));
                 }
                 String dataHash = Sha256Util.hex(salt + running
                         + Sha256Util.hex(payloadJson + salt));
-                if (passportBlock) {
+                if (passportExists) {
                     passportHashes.add(new PassportHash(block.bizId, dataHash));
                 }
                 updateBlock.setString(1, running);
@@ -117,7 +122,7 @@ public class V44__RepairChainSalt extends BaseJavaMigration {
         Map<Long, Map<String, Object>> result = new LinkedHashMap<>();
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT id, passport_no, product_name, standard, total_co2e, intensity, status "
-                        + "FROM carbon_passport WHERE id >= 6001 AND id <= 6060");
+                        + "FROM carbon_passport");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 Map<String, Object> payload = new LinkedHashMap<>();
