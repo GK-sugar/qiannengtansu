@@ -278,6 +278,39 @@ function cityByName(name: string) {
   const canonical = canonicalCity(name)
   return cityRows.value.find((row) => canonicalCity(row.name) === canonical)
 }
+
+interface GeoBounds { minLng: number; maxLng: number; minLat: number; maxLat: number }
+const cityGeoBounds = new Map<string, GeoBounds>()
+let provinceBounds: GeoBounds | null = null
+
+function collectGeoBounds(coords: unknown, acc: GeoBounds) {
+  if (!Array.isArray(coords) || !coords.length) return
+  if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+    const lng = coords[0] as number
+    const lat = coords[1] as number
+    acc.minLng = Math.min(acc.minLng, lng)
+    acc.maxLng = Math.max(acc.maxLng, lng)
+    acc.minLat = Math.min(acc.minLat, lat)
+    acc.maxLat = Math.max(acc.maxLat, lat)
+    return
+  }
+  for (const child of coords) collectGeoBounds(child, acc)
+}
+
+function cacheGeoBounds(geo: { features?: Array<{ properties?: { name?: string }; geometry?: { coordinates?: unknown } }> }) {
+  cityGeoBounds.clear()
+  const province: GeoBounds = { minLng: Infinity, maxLng: -Infinity, minLat: Infinity, maxLat: -Infinity }
+  for (const feature of geo.features ?? []) {
+    const name = feature.properties?.name
+    const coords = feature.geometry?.coordinates
+    if (!name || !coords) continue
+    const bounds: GeoBounds = { minLng: Infinity, maxLng: -Infinity, minLat: Infinity, maxLat: -Infinity }
+    collectGeoBounds(coords, bounds)
+    if (Number.isFinite(bounds.minLng)) cityGeoBounds.set(name, bounds)
+    collectGeoBounds(coords, province)
+  }
+  provinceBounds = Number.isFinite(province.minLng) ? province : null
+}
 function esc(value: unknown) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char))
 }
@@ -413,6 +446,7 @@ async function renderMap() {
       echarts.registerMap('guizhou', geo)
       mapRegistered = true
     }
+    if (!cityGeoBounds.size) cacheGeoBounds(geo)
     mapChart = echarts.init(mapRef.value)
     setMapOption()
     mapChart.on('mouseover', (params: any) => {
@@ -442,11 +476,27 @@ function showSpot(name: string) {
   nextTick(() => {
     if (!spotChart) spotChart = echarts.init(spotRef.value)
     else spotChart.resize()
+    const bounds = cityGeoBounds.get(canonicalCity(name))
+    let center: [number, number] | undefined
+    let zoom = 1.22
+    if (bounds) {
+      center = [(bounds.minLng + bounds.maxLng) / 2, (bounds.minLat + bounds.maxLat) / 2]
+      if (provinceBounds && spotRef.value) {
+        const width = spotRef.value.clientWidth || 1
+        const height = spotRef.value.clientHeight || 1
+        const pxPerDeg = Math.min(
+          width / Math.max(provinceBounds.maxLng - provinceBounds.minLng, 0.001),
+          height / Math.max(provinceBounds.maxLat - provinceBounds.minLat, 0.001)
+        )
+        const citySpan = Math.max(bounds.maxLng - bounds.minLng, bounds.maxLat - bounds.minLat) * pxPerDeg
+        if (citySpan > 0) zoom = Math.min(8, Math.max(1.5, (Math.min(width, height) * 0.46) / citySpan))
+      }
+    }
   spotChart.setOption({
     animationDuration: 260,
     animationEasing: 'cubicOut',
     series: [{
-      type: 'map', map: 'guizhou', z: 3, silent: true, zoom: 1.22, layoutCenter: ['50%', '50%'], layoutSize: '100%',
+      type: 'map', map: 'guizhou', z: 3, silent: true, zoom, center, layoutCenter: ['50%', '50%'], layoutSize: '100%',
       itemStyle: { areaColor: 'transparent', borderWidth: 0 },
       data: GEO_CITIES.map((city) => ({
         name: city.name,
