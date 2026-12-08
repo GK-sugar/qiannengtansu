@@ -1,6 +1,6 @@
 <template>
   <div class="big-screen">
-    <div class="big-screen-inner">
+    <div ref="screenRef" class="big-screen-inner">
     <canvas ref="bgRef" class="bg-canvas"></canvas>
     <div class="panel-tl"></div><div class="panel-tr"></div><div class="panel-bl"></div><div class="panel-br"></div>
 
@@ -197,6 +197,7 @@ const industryRows = ref<IndustryRow[]>([])
 const events = ref<ScreenEvent[]>([])
 const reviewTasks = ref<ReviewRow[]>([])
 const spotCity = ref<CityRow | null>(null)
+const screenRef = ref<HTMLElement>()
 const mapRef = ref<HTMLElement>()
 const pieRef = ref<HTMLElement>()
 const spotRef = ref<HTMLElement>()
@@ -437,7 +438,7 @@ function showSpot(name: string) {
   const value = toNumber(row?.emission ?? row?.value)
   if (!row || value === null || !spotRef.value || !mapRegistered) return
   spotCity.value = row
-  // 等 fixed 定位应用后再 init/resize，确保 echarts 读到正确宽高
+  // 等定位与尺寸应用后再 init/resize，确保 echarts 读到正确宽高
   nextTick(() => {
     if (!spotChart) spotChart = echarts.init(spotRef.value)
     else spotChart.resize()
@@ -445,7 +446,7 @@ function showSpot(name: string) {
     animationDuration: 260,
     animationEasing: 'cubicOut',
     series: [{
-      type: 'map', map: 'guizhou', z: 3, silent: true, zoom: 1.06, layoutCenter: ['50%', '50%'], layoutSize: '93%',
+      type: 'map', map: 'guizhou', z: 3, silent: true, zoom: 1.22, layoutCenter: ['50%', '50%'], layoutSize: '100%',
       itemStyle: { areaColor: 'transparent', borderWidth: 0 },
       data: GEO_CITIES.map((city) => ({
         name: city.name,
@@ -508,8 +509,20 @@ function tickClock() {
     : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} 星期${'日一二三四五六'[date.getDay()]}`
   timeText.value = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
+const DESIGN_WIDTH = 1920
+function fitScreen() {
+  const el = screenRef.value
+  if (!el) return
+  // 以设计宽度整体缩放，高度按窗口比例弹性分配，保证铺满视口
+  const zoom = Math.min(2.5, Math.max(0.3, window.innerWidth / DESIGN_WIDTH))
+  el.style.setProperty('zoom', String(zoom))
+  el.style.width = `${DESIGN_WIDTH}px`
+  el.style.height = `${window.innerHeight / zoom}px`
+}
+
 let scrollSyncTimer = 0
 const resize = () => {
+  fitScreen()
   mapChart?.resize(); pieChart?.resize(); spotChart?.resize()
   clearTimeout(scrollSyncTimer)
   scrollSyncTimer = window.setTimeout(() => { void syncAutoScrollers() }, 160)
@@ -518,6 +531,7 @@ const resize = () => {
 watch(locale, () => { void renderMap(); renderPie(); void syncAutoScrollers() })
 
 onMounted(async () => {
+  fitScreen()
   tickClock()
   clockTimer = window.setInterval(tickClock, 1000)
   window.addEventListener('resize', resize)
@@ -566,7 +580,7 @@ function drawBg() {
 .big-screen {
   position: fixed;
   inset: 0;
-  overflow: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
   color: #d7e6f7;
   background:
@@ -575,9 +589,8 @@ function drawBg() {
     linear-gradient(165deg, #040b16 0%, #061323 55%, #040a14 100%);
 }
 .big-screen-inner {
-  min-width: 960px;
-  min-height: 600px;
-  height: 100vh;
+  width: 1920px;
+  min-height: 560px;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -591,13 +604,13 @@ function drawBg() {
 .panel-bl { bottom: 0; left: 0; border-bottom-color: rgba(0,209,255,.7); border-left-color: rgba(0,209,255,.7); }
 .panel-br { bottom: 0; right: 0; border-bottom-color: rgba(0,209,255,.7); border-right-color: rgba(0,209,255,.7); }
 .bs-head {
-  position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: clamp(10px, 1.5vh, 14px) clamp(14px, 2vw, 28px);
+  position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 28px;
   .head-side { display: flex; align-items: center; gap: 12px; font-size: 13px; letter-spacing: 2px; color: #9fb6d4;
     &.right { justify-content: flex-end; } }
-  .hl-line { width: clamp(40px, 6vw, 90px); height: 1px; background: linear-gradient(90deg, transparent, rgba(0,209,255,.8));
+  .hl-line { width: 90px; height: 1px; background: linear-gradient(90deg, transparent, rgba(0,209,255,.8));
     &.r { background: linear-gradient(90deg, rgba(0,209,255,.8), transparent); } }
   .head-title { text-align: center; }
-  .ht-main { font-size: clamp(18px, 1.85vw, 26px); font-weight: 700; letter-spacing: clamp(2px, .35vw, 5px);
+  .ht-main { font-size: 26px; font-weight: 700; letter-spacing: 5px;
     background: linear-gradient(180deg, #eaf6ff 0%, #8fd8ff 60%, #4cc9ff 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 12px rgba(0,180,255,.35)); }
   .ht-sub { font-size: 10px; letter-spacing: 3px; color: #4d7a9e; margin-top: 4px; }
@@ -619,9 +632,9 @@ function drawBg() {
 }
 .bs-body {
   position: relative; z-index: 2; flex: 1; min-height: 0; display: grid;
-  grid-template-columns: clamp(250px, 23vw, 340px) minmax(0, 1fr) clamp(250px, 23vw, 340px);
-  grid-template-rows: minmax(0, 1fr); gap: clamp(8px, .9vw, 14px);
-  padding: 8px clamp(10px, 1.4vw, 20px) clamp(10px, 1.6vh, 18px);
+  grid-template-columns: 340px minmax(0, 1fr) 340px;
+  grid-template-rows: minmax(0, 1fr); gap: 14px;
+  padding: 8px 20px 18px;
 }
 .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .col.center { position: relative; }
@@ -641,7 +654,7 @@ function drawBg() {
   .pt-note { margin-left: auto; font-size: 10.5px; font-weight: 400; color: #5d7d9e; letter-spacing: 0.5px; }
 }
 .total-block .tb-main { display: flex; align-items: baseline;
-  .big-num { font-size: clamp(30px, 2.8vw, 42px); font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(0,229,170,.45); }
+  .big-num { font-size: 42px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(0,229,170,.45); }
   .tb-unit { margin-left: 10px; font-size: 14px; color: #7ea6c8; } }
 .tb-sub { font-size: 12px; color: #6683a3; margin: 4px 0 12px; }
 .mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -657,7 +670,7 @@ function drawBg() {
   .rank-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(120,160,200,.12); overflow: hidden;
     .rank-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #00b581, #00d1ff); } }
   .rank-val { color: #4cc9ff; font-variant-numeric: tabular-nums; width: 62px; text-align: right; } }
-.bs-chart { height: clamp(140px, 22vh, 190px); }
+.bs-chart { height: 190px; }
 .map-stage { position: relative; flex: 1; min-height: 420px; }
 .map-panel {
   position: absolute; inset: 0;
@@ -673,7 +686,7 @@ function drawBg() {
   box-shadow: inset 0 0 80px rgba(0, 209, 255, 0.06); transition: opacity 0.3s ease; &.on { opacity: 1; }
 }
 .map-spot {
-  position: fixed; left: 50%; top: 50%; width: 68vw; height: 68vh; transform: translate(-50%, -50%); z-index: 50; pointer-events: none; opacity: 0; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.55));
+  position: absolute; left: 50%; top: 50%; width: 130%; height: 100%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none; opacity: 0; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.55));
   transition: opacity 0.3s ease, filter 0.3s ease;
   &.on { opacity: 1; }
 }
@@ -728,8 +741,4 @@ function drawBg() {
 .big-screen :deep(::-webkit-scrollbar-thumb) { background: rgba(0, 209, 255, .22); border-radius: 2px; }
 .big-screen :deep(::-webkit-scrollbar-thumb:hover) { background: rgba(0, 209, 255, .4); }
 
-@media (max-width: 1100px) {
-  .bs-head .hl-text { display: none; }
-  .bs-head .hl-line { width: 28px; }
-}
 </style>
