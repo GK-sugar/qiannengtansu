@@ -383,6 +383,8 @@ async function saveFinding() {
   try {
     await request.post('/v1/gov/verification/findings', {
       ...finding,
+      owner: finding.owner.trim() || null,
+      deadline: finding.deadline || null,
       taskId: current.value?.id,
       taskNo: current.value?.task_no
     })

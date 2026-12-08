@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -114,6 +115,28 @@ class GovVerificationControllerTest {
 
         assertEquals(500, e.getCode());
         assertTrue(e.getMessage().contains("EPD 核查列表加载失败"));
+    }
+
+    @Test
+    void addFindingWritesNullForBlankOwnerAndDeadline() {
+        Result<Map<String, Object>> result = controller().addFinding(Map.of(
+                "content", "发现项内容", "owner", "  ", "deadline", ""));
+
+        assertEquals(0, result.getCode());
+        verify(jdbc).update(contains("INSERT INTO gov_verification_finding"),
+                isNull(), isNull(), isNull(), isNull(),
+                eq("FINDING"), eq("发现项内容"), eq("中"), isNull(), isNull());
+    }
+
+    @Test
+    void addFindingKeepsProvidedOwnerAndDeadline() {
+        Result<Map<String, Object>> result = controller().addFinding(Map.of(
+                "content", "发现项内容", "owner", "张三", "deadline", "2026-12-31"));
+
+        assertEquals(0, result.getCode());
+        verify(jdbc).update(contains("INSERT INTO gov_verification_finding"),
+                isNull(), isNull(), isNull(), isNull(),
+                eq("FINDING"), eq("发现项内容"), eq("中"), eq("张三"), eq("2026-12-31"));
     }
 
     @Test

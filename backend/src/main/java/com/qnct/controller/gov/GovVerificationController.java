@@ -241,9 +241,10 @@ public class GovVerificationController {
         }
         String category = body.get("category") == null ? "FINDING" : body.get("category").toString();
         String risk = body.get("risk") == null ? "中" : body.get("risk").toString();
+        // 整改期限与责任人为可选项，空串直接写 DATE 列会触发 Incorrect date value
         jdbc.update("INSERT INTO gov_verification_finding (task_id,org_id,task_no,ent_name,category,content,risk,owner,deadline,status) VALUES (?,?,?,?,?,?,?,?,?, 'OPEN')",
                 taskId, orgId, body.get("taskNo"), entName, category, content, risk,
-                body.get("owner"), body.get("deadline"));
+                nullIfBlank(body.get("owner")), nullIfBlank(body.get("deadline")));
         return Result.ok(Map.of("saved", true, "category", category));
     }
 
@@ -272,6 +273,15 @@ public class GovVerificationController {
             return Result.fail(404, "发现项不存在");
         }
         return Result.ok(Map.of("closed", true, "id", id));
+    }
+
+    /** 可选文本参数为空串/空白时按 NULL 入库，避免 DATE 列写入 '' 报错。 */
+    private Object nullIfBlank(Object value) {
+        if (value == null || !(value instanceof CharSequence)) {
+            return value;
+        }
+        String text = value.toString().trim();
+        return text.isEmpty() ? null : text;
     }
 
     private boolean ownsTask(Map<String, Object> row, Long userId) {
