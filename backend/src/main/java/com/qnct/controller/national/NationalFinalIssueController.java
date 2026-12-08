@@ -43,13 +43,17 @@ public class NationalFinalIssueController {
         this.jdbc = jdbc;
     }
 
-    /** 待终审清单：仅返回 nat_final_issue 中真实待终审记录。 */
+    /** 待终审清单：仅返回申请单确已通过核查机构复核（PENDING_NATIONAL）的待终审记录。 */
     @GetMapping("/pending")
     public Result<List<Map<String, Object>>> pending() {
         List<Map<String, Object>> out = new ArrayList<>();
         try {
             List<NatFinalIssue> rows = finalIssueMapper.selectList(
-                    new QueryWrapper<NatFinalIssue>().eq("status", "PENDING").orderByDesc("create_time"));
+                    new QueryWrapper<NatFinalIssue>()
+                            .eq("status", "PENDING")
+                            .inSql("application_no", "SELECT application_no FROM passport_application "
+                                    + "WHERE deleted=0 AND status='PENDING_NATIONAL'")
+                            .orderByDesc("create_time"));
             if (rows != null) {
                 for (NatFinalIssue r : rows) {
                     out.add(toRow(r));
@@ -94,6 +98,35 @@ public class NationalFinalIssueController {
             return Result.fail(409, "该申请当前状态不可终审：" + rec.getStatus());
         }
 
+        // 申请单必须存在，carbon_passport.application_id 为 NOT NULL，不能用占位值
+        Map<String, Object> application = requireApplication(no);
+        Long applicationId = asLong(application.get("id"));
+        Long orgId = rec.getOrgId() != null ? rec.getOrgId() : asLong(application.get("org_id"));
+        String appStatus = String.valueOf(application.get("status"));
+        if (applicationId == null || orgId == null) {
+            return Result.fail(400, "申请单缺少企业或主键信息，无法签发");
+        }
+
+        // 队列行滞后于真实签发时同步修正，避免「已签发」申请继续停留在待终审清单
+        Map<String, Object> existingPassport = findPassport(applicationId);
+        if (existingPassport != null) {
+            syncIssued(rec, existingPassport);
+            result.put("approval", true);
+            result.put("status", "APPROVED");
+            result.put("passportNo", existingPassport.get("passport_no"));
+            result.put("verifyToken", existingPassport.get("verify_token"));
+            result.put("hashChainSeq", rec.getHashChainSeq());
+            result.put("sync", true);
+            return Result.fail(409, "该申请已签发护照 " + existingPassport.get("passport_no")
+                    + "，已同步终审队列状态，请勿重复签发");
+        }
+        if ("ISSUED".equals(appStatus)) {
+            return Result.fail(409, "该申请已标记签发但缺少护照档案，请先核对碳足迹护照数据");
+        }
+        if (!"PENDING_NATIONAL".equals(appStatus)) {
+            return Result.fail(409, "该申请当前状态不可终审：" + appStatus + "（需核查机构复核通过）");
+        }
+
         if (!approval) {
             rec.setStatus("REJECTED");
             rec.setUpdateTime(LocalDateTime.now());
@@ -110,14 +143,6 @@ public class NationalFinalIssueController {
             result.put("rejectReason", body.getOrDefault("rejectReason", "终审未通过（原因未填写）"));
             result.put("decidedAt", LocalDateTime.now().toString());
             return Result.ok(result);
-        }
-
-        // 申请单必须存在，carbon_passport.application_id 为 NOT NULL，不能用占位值
-        Map<String, Object> application = requireApplication(no);
-        Long applicationId = asLong(application.get("id"));
-        Long orgId = rec.getOrgId() != null ? rec.getOrgId() : asLong(application.get("org_id"));
-        if (applicationId == null || orgId == null) {
-            return Result.fail(400, "申请单缺少企业或主键信息，无法签发");
         }
 
         // 终审通过：签发防伪护照 → 写入哈希链存证（F10）→ 生成防伪令牌（F11）
@@ -213,15 +238,57 @@ public class NationalFinalIssueController {
         return m;
     }
 
-    /** 按申请单号取申请主键与企业，用于 carbon_passport.application_id / org_id 必填字段。 */
+    /** 按申请单号取申请主键、企业与当前状态，用于签发必填字段与终审阶段校验。 */
     private Map<String, Object> requireApplication(String applicationNo) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, org_id FROM passport_application WHERE application_no = ? AND deleted = 0 LIMIT 1",
+                "SELECT id, org_id, status FROM passport_application WHERE application_no = ? AND deleted = 0 LIMIT 1",
                 applicationNo);
         if (rows.isEmpty()) {
             throw new BizException(400, "申请单不存在，无法终审签发");
         }
         return rows.get(0);
+    }
+
+    /** 取该申请最近的护照行；存在即说明已签发，不能再次签发。 */
+    private Map<String, Object> findPassport(Long applicationId) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, passport_no, verify_token, signer_name, issue_time FROM carbon_passport "
+                        + "WHERE application_id=? ORDER BY id DESC LIMIT 1",
+                applicationId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** 已存在护照时把队列行同步为 APPROVED，保证待终审清单与已签发列表口径一致。 */
+    private void syncIssued(NatFinalIssue rec, Map<String, Object> passport) {
+        rec.setStatus("APPROVED");
+        rec.setPassportNo((String) passport.get("passport_no"));
+        rec.setVerifyToken((String) passport.get("verify_token"));
+        rec.setHashChainSeq(lastPassportBlockSeq(asLong(passport.get("id"))));
+        Object signer = passport.get("signer_name");
+        if (rec.getSignerName() == null && signer != null) {
+            rec.setSignerName(signer.toString());
+        }
+        Object issueTime = passport.get("issue_time");
+        if (issueTime instanceof LocalDateTime time) {
+            rec.setIssueTime(time);
+        }
+        rec.setUpdateTime(LocalDateTime.now());
+        try {
+            finalIssueMapper.updateById(rec);
+        } catch (Exception e) {
+            log.error("终审队列同步已签发状态失败，applicationNo={}", rec.getApplicationNo(), e);
+            throw new BizException(500, "同步已签发状态失败，请稍后重试");
+        }
+    }
+
+    private Long lastPassportBlockSeq(Long passportId) {
+        if (passportId == null) {
+            return null;
+        }
+        List<Long> seqs = jdbc.queryForList(
+                "SELECT MAX(block_seq) FROM sys_hash_chain WHERE biz_type='PASSPORT' AND biz_id=?",
+                Long.class, passportId);
+        return seqs.isEmpty() ? null : seqs.get(0);
     }
 
     private Long asLong(Object value) {

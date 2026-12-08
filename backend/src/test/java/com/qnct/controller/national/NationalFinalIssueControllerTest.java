@@ -1,5 +1,6 @@
 package com.qnct.controller.national;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.qnct.common.BizException;
 import com.qnct.common.Result;
 import com.qnct.entity.NatFinalIssue;
@@ -18,6 +19,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +27,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -78,7 +81,8 @@ class NationalFinalIssueControllerTest {
         NatFinalIssue pending = pendingRecord();
         when(finalIssueMapper.selectOne(any())).thenReturn(pending);
         when(jdbc.queryForList(contains("FROM passport_application"), eq(APPLICATION_NO)))
-                .thenReturn(List.of(Map.of("id", APPLICATION_ID, "org_id", ORG_ID)));
+                .thenReturn(List.of(Map.of("id", APPLICATION_ID, "org_id", ORG_ID,
+                        "status", "PENDING_NATIONAL")));
 
         Map<String, Object> issued = new LinkedHashMap<>();
         issued.put("passportNo", "QN-PP-2026-0100");
@@ -127,6 +131,21 @@ class NationalFinalIssueControllerTest {
     }
 
     @Test
+    void pendingOnlyListsApplicationsAwaitingNationalReview() {
+        when(finalIssueMapper.selectList(any())).thenReturn(List.of());
+
+        Result<List<Map<String, Object>>> result = controller.pending();
+
+        assertEquals(0, result.getCode());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<QueryWrapper<NatFinalIssue>> captor = ArgumentCaptor.forClass(QueryWrapper.class);
+        verify(finalIssueMapper).selectList(captor.capture());
+        String sql = captor.getValue().getSqlSegment();
+        assertTrue(sql.contains("PENDING_NATIONAL"), sql);
+        assertTrue(sql.contains("status"), sql);
+    }
+
+    @Test
     void approveRejectsWhenApplicationIsMissing() {
         when(finalIssueMapper.selectOne(any())).thenReturn(pendingRecord());
         when(jdbc.queryForList(contains("FROM passport_application"), eq(APPLICATION_NO)))
@@ -169,8 +188,61 @@ class NationalFinalIssueControllerTest {
     }
 
     @Test
+    void approveSyncsQueueWhenPassportAlreadyExists() {
+        when(finalIssueMapper.selectOne(any())).thenReturn(pendingRecord());
+        when(jdbc.queryForList(contains("FROM passport_application"), eq(APPLICATION_NO)))
+                .thenReturn(List.of(Map.of("id", APPLICATION_ID, "org_id", ORG_ID, "status", "ISSUED")));
+        LocalDateTime issuedAt = LocalDateTime.of(2026, 11, 25, 16, 0);
+        when(jdbc.queryForList(contains("FROM carbon_passport"), eq(APPLICATION_ID)))
+                .thenReturn(List.of(Map.of("id", 6004L, "passport_no", "QN-PP-2026-0041",
+                        "verify_token", "token-0041", "signer_name", "国家应对气候变化战略中心 · 周司长",
+                        "issue_time", issuedAt)));
+        when(jdbc.queryForList(contains("FROM sys_hash_chain"), eq(Long.class), eq(6004L)))
+                .thenReturn(List.of(483L));
+
+        Result<Map<String, Object>> result = controller.decide(
+                Map.of("applicationNo", APPLICATION_NO, "approval", "true"));
+
+        assertEquals(409, result.getCode());
+        assertTrue(result.getMsg().contains("QN-PP-2026-0041"));
+        verify(passportService, never()).issue(any(), any(), anyString(), anyString(),
+                any(), any(), anyString(), any());
+
+        ArgumentCaptor<NatFinalIssue> captor = ArgumentCaptor.forClass(NatFinalIssue.class);
+        verify(finalIssueMapper).updateById(captor.capture());
+        NatFinalIssue synced = captor.getValue();
+        assertEquals("APPROVED", synced.getStatus());
+        assertEquals("QN-PP-2026-0041", synced.getPassportNo());
+        assertEquals("token-0041", synced.getVerifyToken());
+        assertEquals(483L, synced.getHashChainSeq());
+        assertEquals(issuedAt, synced.getIssueTime());
+        // 已签发申请只同步队列，不得再次回写申请状态为 ISSUED
+        verify(jdbc, never()).update(contains("UPDATE passport_application SET status='ISSUED'"),
+                any(), anyString());
+    }
+
+    @Test
+    void approveRejectsApplicationNotYetReviewedByAgency() {
+        when(finalIssueMapper.selectOne(any())).thenReturn(pendingRecord());
+        when(jdbc.queryForList(contains("FROM passport_application"), eq(APPLICATION_NO)))
+                .thenReturn(List.of(Map.of("id", APPLICATION_ID, "org_id", ORG_ID, "status", "PENDING_GOV")));
+
+        Result<Map<String, Object>> result = controller.decide(
+                Map.of("applicationNo", APPLICATION_NO, "approval", "true"));
+
+        assertEquals(409, result.getCode());
+        assertTrue(result.getMsg().contains("PENDING_GOV"));
+        verify(passportService, never()).issue(any(), any(), anyString(), anyString(),
+                any(), any(), anyString(), any());
+        verify(finalIssueMapper, never()).updateById(any(NatFinalIssue.class));
+    }
+
+    @Test
     void rejectUpdatesExistingPendingRecordWithoutIssuingPassport() {
         when(finalIssueMapper.selectOne(any())).thenReturn(pendingRecord());
+        when(jdbc.queryForList(contains("FROM passport_application"), eq(APPLICATION_NO)))
+                .thenReturn(List.of(Map.of("id", APPLICATION_ID, "org_id", ORG_ID,
+                        "status", "PENDING_NATIONAL")));
 
         Result<Map<String, Object>> result = controller.decide(
                 Map.of("applicationNo", APPLICATION_NO, "approval", "false", "rejectReason", "材料不符"));
