@@ -92,7 +92,7 @@ class ReadmeConsistencyTest {
         assertTrue(readme.contains(tables + " 张业务表"), "README 表数应按建表−删表净数");
         assertTrue(readme.contains("| 后端控制器 | " + controllers.size() + " 个 |"), "README 控制器数应与 controller 目录一致");
         assertTrue(readme.contains("| REST 接口 | " + endpoints + " 个 |"), "README 接口数应与 @*Mapping 合计一致");
-        assertTrue(readme.contains("后端 " + testClasses.size() + " 个测试类（" + testCases + " 用例）"), "README 后端测试数应与测试源码一致");
+        assertTrue(readme.contains("后端 " + testClasses.size() + " 个测试类（" + testCases + " 个 @Test"), "README 后端测试类数与 @Test 数应与测试源码一致");
         assertTrue(readme.contains("src 下共 " + vueFiles + " 个"), "README .vue 文件数应与 frontend/src 一致");
         assertTrue(readme.contains("views 页面 " + viewPages + " 个"), "README views 页面数应与 frontend/src/views 一致");
         assertTrue(readme.contains("前端 Vitest " + vitestFiles.size() + " 文件 " + vitestCases + " 用例"), "README Vitest 数应与前端测试文件一致");

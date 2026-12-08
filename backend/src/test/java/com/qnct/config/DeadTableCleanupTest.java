@@ -39,7 +39,6 @@ class DeadTableCleanupTest {
     void readmeReflectsCleanup() throws Exception {
         String readme = Files.readString(Path.of("../README.md"));
         assertTrue(readme.contains("空壳表清理（V45）"));
-        assertTrue(readme.contains("65 张业务表"));
         assertFalse(readme.contains("预留未接线表（保留）"));
     }
 }
