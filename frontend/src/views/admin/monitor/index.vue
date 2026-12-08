@@ -34,7 +34,7 @@
         :label="t('JVM 内存使用率', 'JVM Memory Usage')"
         :value="metrics.memory"
         suffix="%"
-        icon="Memory"
+        icon="Memo"
         tint="#4da3ff"
         :extra="t('已用', 'Used') + ' ' + metrics.memoryUsedMb + ' MB'"
         :animated="false"
