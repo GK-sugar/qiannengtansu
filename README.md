@@ -30,13 +30,13 @@
 
 | 指标 | 数值 | 说明 |
 |------|------|------|
-| 前端 `.vue` 文件 | src 下共 57 个 | views 页面 51 个（企业 19 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 登录/验真/注册等公共 7）+ 公共组件 4（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout + App.vue |
-| 后端控制器 | 50 个 | `backend/.../controller` 下 `*Controller.java` |
-| REST 接口 | 178 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
-| 数据库表 | 65 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5 3 + V6 3 + V7 6 + V19 1，V17 删除 4 张被取代的表 |
+| 前端 `.vue` 文件 | src 下共 58 个 | views 页面 52 个（企业 18 + 省厅 10 + 核查 4 + 国家 6 + 超管 7 + 登录/验真/注册等公共 7）+ 公共组件 4（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout + App.vue |
+| 后端控制器 | 53 个 | `backend/.../controller` 下 `*Controller.java` |
+| REST 接口 | 196 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
+| 数据库表 | 67 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5/V6/V7/V12/V19/V33/V49 新增 16 − V17/V27/V45 删除 9 |
 | 排放因子 | 38 条生效 | 能源燃烧 20 / 材料隐含 4 / 工业过程 10 / 运输 4（`emission_factor`，版本化扩展；V18 新增 14 种燃料/煤气 + 5 种 F-gas） |
 | 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
-| 测试 | 后端 81 个测试类（350 用例） + 前端 Vitest 10 文件 27 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、AI 助手角色页面隔离与导航匹配、开放 API 机构隔离失败关闭、数据包接收状态白名单、AI 降级公式编号、JWT 登出吊销、动态 RBAC 接口拦截；前端 statusDict / formulas / domI18n 单元测试 |
+| 测试 | 后端 97 个测试类（418 用例） + 前端 Vitest 15 文件 47 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、AI 助手角色页面隔离与导航匹配、开放 API 机构隔离失败关闭、数据包接收状态白名单、AI 降级公式编号、JWT 登出吊销、动态 RBAC 接口拦截；前端 statusDict / formulas / domI18n 单元测试 |
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
@@ -50,7 +50,7 @@
 |------|----------|
 | Scope 3 分摊口径 | 按物料类型 + 规则默认因子估算，未接入供应商级实测排放 |
 | 煤质校验口径 | 化验单缺项按「缺失（不通过）」处理，避免漏检放行 |
-| 中英切换 | 菜单/顶栏/品牌/角色/时钟、Element Plus 组件文案，以及 **views 下全部 50 个页面正文** + 4 个公共组件（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout 均已中英切换（持久化到 localStorage；状态枚举、日期、图表与模板文案由 Vitest 词典/状态字典/模板覆盖扫描回归；后端入库的公司名、车牌、地址、Scope 3 类别名等数据值按库中原样展示，不属于界面文案） |
+| 中英切换 | 菜单/顶栏/品牌/角色/时钟、Element Plus 组件文案，以及 **views 下全部 52 个页面正文** + 4 个公共组件（StatCard/EmptyState/FormulaHelp/AiAssistant）+ MainLayout 均已中英切换（持久化到 localStorage；状态枚举、日期、图表与模板文案由 Vitest 词典/状态字典/模板覆盖扫描回归；后端入库的公司名、车牌、地址、Scope 3 类别名等数据值按库中原样展示，不属于界面文案） |
 | RBAC 权限生效 | 菜单 + 接口级已生效；默认按端授予接口权限，可在权限树中细化。权限变更后接口下一次请求生效，已登录用户的前端菜单需重新登录刷新 |
 | 国家级异常处置 | 当前仅处理跨国扫码 `DISCREPANCY`，由国家级直接处置；省厅派单联动已列入后期优化 |
 | AI 会话历史 | 按浏览器 tab 的 `sessionId` 写入 `ai_conversation/ai_message`，刷新可恢复；关闭 tab 后开始新会话，跨 tab 会话列表未实现 |
@@ -114,7 +114,7 @@
 | FR-10 | 能效对标 | ✅ 企业端/核查端页面 + 实际值对标计算 |
 | FR-11 | 政策库 / 合规日历 | ✅ 10 + 10 条 + 每日 08:00 站内提醒 |
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
-| FR-13 | 多语言 | ✅ 菜单/框架 + views 50 页 + 公共组件中英切换（数据值按库中原样展示） |
+| FR-13 | 多语言 | ✅ 菜单/框架 + views 52 页 + 公共组件中英切换（数据值按库中原样展示） |
 | FR-14 | 自动化测试 | 🟡 后端 JUnit 全量（surefire 汇总）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
 | FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V50 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
@@ -162,9 +162,9 @@
 │  ├─ .env                          真实密钥（DASHSCOPE_API_KEY 等，已被 Git 忽略）
 │  └─ src/main/
 │     ├─ java/com/qnct/
-│     │  ├─ controller/             50 个控制器、178 个接口（五端 + 公开 + 注册 + 开放 API + 全站 AI 助手）
+│     │  ├─ controller/             53 个控制器、196 个接口（五端 + 公开 + 注册 + 开放 API + 全站 AI 助手）
 │     │  ├─ service/                业务服务（核算引擎 / 哈希链 / AI 网关 / 视觉网关 / 降级）
-│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（65 张业务表）
+│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（67 张业务表）
 │     │  ├─ config/                 SecurityConfig（JWT + URL 角色隔离 + SSE ASYNC 放行）
 │     │  ├─ security/               JwtAuthFilter / LoginUser
 │     │  └─ common/ task/ util/     统一响应体 / 定时采集 / 工具
@@ -178,7 +178,7 @@
 │  ├─ package.json  vite.config.ts  /api 代理到 8082
 │  ├─ .env.development / .env.production   VITE_API_BASE_URL / VITE_AMAP_JS_KEY
 │  └─ src/
-│     ├─ views/                     50 个页面文件（企业 18 + 省厅 9 + 核查 4 + 国家 6 + 超管 6 + 公共/通用 7）
+│     ├─ views/                     52 个页面文件（企业 18 + 省厅 10 + 核查 4 + 国家 6 + 超管 7 + 公共/通用 7）
 │     ├─ components/ layout/        StatCard / EmptyState / FormulaHelp / AiAssistant（全站小碳）/ 主布局
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
@@ -213,7 +213,26 @@
 │   ├─ V28__passport_issue_backfill.sql      终审签发护照持久化回填（补齐 carbon_passport + 链块核对）
 │   ├─ V29__passport_application_snapshot.sql 护照申请保留产品名/标准快照列
 │   ├─ V30__passport_review_flow.sql         护照申请自动流转 + 单位注释修正 + 省厅初审菜单/接口权限
-│   └─ V31__finding_org_scope.sql            核查发现项补 org_id 并回填（EPD 发现项纳入市州数据范围）
+│   ├─ V31__finding_org_scope.sql            核查发现项补 org_id 并回填（EPD 发现项纳入市州数据范围）
+│   ├─ V32__carbon_report_archive_key.sql    报告按 (org_id, product_id, period) 去重 + 唯一键
+│   ├─ V33__hash_chain_sequence.sql          哈希链序号表 sys_chain_sequence（行锁串行分配）
+│   ├─ V34__seed_data_repairs.sql            种子数据修正（报告 hash/物流/证据/CBAM/碳账户/日历）
+│   ├─ V35__RepairDemoChain.java             按运行时盐重写种子链 401–483 并重算哈希
+│   ├─ V36__activity_product_backfill.sql    活动数据按设施/期间/主产品回填 product_id
+│   ├─ V37__schema_integrity.sql             统一 collation、补关键索引、清理冗余索引
+│   ├─ V38__key_foreign_keys.sql             护照/报告/活动/物流/CBAM 关键链路外键
+│   ├─ V39__query_indexes.sql                审计分页与活动数据年度查询索引
+│   ├─ V40__api_key_expiry.sql               API Key 365 天过期 + 清理占位演示 Key
+│   ├─ V41__gov_inspector_scope.sql          收敛省厅执法员权限（只保留大屏/派单/打卡/标准库）
+│   ├─ V42__user_token_version.sql           sys_user.token_version 令牌版本吊销
+│   ├─ V43__ent_user_org_scope.sql           ENT_USER 数据范围改为 ORG
+│   ├─ V44__RepairChainSalt.java             按 HASH_SALT 重算种子链（401–516）
+│   ├─ V45__drop_dead_tables.sql             删除 4 张无读写空壳表
+│   ├─ V46__business_closure.sql             EPD 证书 + CBAM 报送/审核字段
+│   ├─ V47__closure_fields.sql               金融审批 / 整改闭环 / 核查归档字段
+│   ├─ V48__user_last_active.sql             在线会话 last_active_time
+│   ├─ V49__cbam_cert_sequence.sql           CBAM 证书流水序列表
+│   └─ V50__audit_time_index.sql             审计索引幂等兜底
 ├─ sql/                             运维脚本（cleanup_demo_data / update_emission_factor_yearly）+ snapshot 整库快照
 ├─ README.md                        唯一文档入口（含文档汇总 / 需求状态 / 审计状态）
 ├─ deploy/                                   docker-compose.yml + nginx.conf + .env.example
@@ -239,7 +258,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 ```
 
-> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V50 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 65 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V50 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 67 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
 > `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
 >
@@ -295,7 +314,7 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 实跑结论 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V50` | Flyway 迁移（**46 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V50` | Flyway 迁移（**47 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 | `sql/snapshot/qnct_full_20261205.sql` | 整库备份归档（70 表 + `flyway_schema_history`） | 不参与初始化；需要恢复时手工导入 |
@@ -343,11 +362,23 @@ Flyway V1~V50 迁移内容（按实际文件名，后端首次启动自动执行
 | V36 | `V36__activity_product_backfill.sql` | 活动数据按设施/期间报告/主产品回填 `product_id`，为按产品拆分报告做准备 |
 | V37 | `V37__schema_integrity.sql` | 统一 12 张表 collation；`carbon_report.task_id` 置空废弃；补关键索引、删前缀冗余索引 |
 | V38 | `V38__key_foreign_keys.sql` | 为护照/报告/活动/物流/CBAM 关键链路补外键 |
+| V39 | `V39__query_indexes.sql` | 审计分页 `idx_audit_operate_time(operate_time,id)`、活动数据年度 `idx_act_period(period)` 索引 |
+| V40 | `V40__api_key_expiry.sql` | 存量 API Key 补 365 天过期、清理 V7 占位演示 Key、默认 scope 增加 `open:passport` |
+| V41 | `V41__gov_inspector_scope.sql` | 收敛 GOV_INSPECTOR：保留大屏/派单/打卡/标准库，收回初审、因子库、签章等写权限 |
+| V42 | `V42__user_token_version.sql` | `sys_user.token_version`：改密/停用/锁定后旧 JWT 立即失效 |
+| V43 | `V43__ent_user_org_scope.sql` | ENT_USER 数据范围由 SELF 改为 ORG（企业内协作共享本企业数据） |
+| V44 | `V44__RepairChainSalt`（Java） | 按运行时 `HASH_SALT` 重算 V3 种子链 + V23 补链范围（401–516）的哈希 |
+| V45 | `V45__drop_dead_tables.sql` | 删除无读写的空壳表：`ent_facility` / `sc_supplier_contract` / `ent_rectify_budget` / `sys_server_metric` |
+| V46 | `V46__business_closure.sql` | EPD 证书文件/哈希/签发人时间字段；CBAM 申报提交与国家级审核、回执字段 |
+| V47 | `V47__closure_fields.sql` | 金融批复额度/审批意见、整改闭环确认、核查任务归档文件与时间字段 |
+| V48 | `V48__user_last_active.sql` | `sys_user.last_active_time`，JWT 过滤器分钟级刷新，用于在线会话统计 |
+| V49 | `V49__cbam_cert_sequence.sql` | 新增 `cbam_cert_sequence`：CBAM 证书编号按「年度-企业」行锁串行分配 |
+| V50 | `V50__audit_time_index.sql` | `idx_audit_operate_time` 幂等兜底：V39 已建时跳过，缺失才补建 |
 
-> **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V38 连续迁移允许缺 V21。
+> **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V50 连续迁移允许缺 V21。
 > **空壳表清理（V45）**：`ent_facility`、`sc_supplier_contract`、`ent_rectify_budget`、`sys_server_metric` 仅有种子数据、无代码读写，已删除；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
-> **业务闭环字段（V46）**：`ent_product_footprint` 增加 EPD 证书字段 `epd_file_id` / `epd_verify_hash` / `epd_issue_by` / `epd_issue_time`；`ent_cbam_declaration` 增加报送/审核字段 `submit_time` / `review_by` / `review_time` / `review_comment` / `receipt_file_id` / `receipt_hash`。仅扩列，不新增表，表总数仍为 65。
-> **审批与归档字段（V47）**：`fin_credit_apply` 增加批复额度与审批意见字段（审批通过回写 `fin_credit_profile.credit_quota`）；`ent_rectify_issue` 增加闭环确认字段；`gov_inspection_task` 增加归档文件与归档时间。仅扩列，表总数仍为 65。
+> **业务闭环字段（V46）**：`ent_product_footprint` 增加 EPD 证书字段 `epd_file_id` / `epd_verify_hash` / `epd_issue_by` / `epd_issue_time`；`ent_cbam_declaration` 增加报送/审核字段 `submit_time` / `review_by` / `review_time` / `review_comment` / `receipt_file_id` / `receipt_hash`。仅扩列，不新增表。
+> **审批与归档字段（V47）**：`fin_credit_apply` 增加批复额度与审批意见字段（审批通过回写 `fin_credit_profile.credit_quota`）；`ent_rectify_issue` 增加闭环确认字段；`gov_inspection_task` 增加归档文件与归档时间。仅扩列，不新增表。
 > **在线会话字段（V48）**：`sys_user` 增加 `last_active_time`，JWT 过滤器按分钟级节流刷新，管理端据此统计最近 30 分钟在线会话；不引入模拟会话表。
 
 启动后端时，Flyway 自动检测版本并依次执行（幂等，已执行过的不重复）。
@@ -419,7 +450,7 @@ Flyway V1~V50 迁移内容（按实际文件名，后端首次启动自动执行
 
 ## API 一览
 
-共 **50 个控制器、178 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
+共 **53 个控制器、196 个接口**，统一前缀 `/api/v1`，按端做 URL 级角色隔离：
 
 | 端 | 控制器 | 前缀 | 接口数 | 主要职责 |
 | --- | --- | --- | --- | --- |
@@ -572,12 +603,12 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 ## 测试
 
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（配置 `DASHSCOPE_API_KEY` 后使用 qwen3-vl-plus，字段精确匹配）→ 确认入库 → AI 碳管家流式回答 → 核算标准切换（国标 / 行标 / 团标联动）→ 物流地图（配置 `AMAP_WEB_KEY` 后真实底图渲染，否则 Canvas 兜底）。
-- **接口冒烟**：178 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
+- **接口冒烟**：196 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
 - **注册链路**：13/13 接口端到端 + 重启冒烟 7/7，企业与核查机构各开通 1 个账号，哈希链 460—464 对账 0 处不一致。
-- **自动化回归**：后端 `mvn test`（81 个测试类 350 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权 MockMvc、证据链隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、开放 API 机构隔离、数据包接收状态、文件存储路径穿越/畸形 Base64、JWT 吊销、RBAC 接口拦截等）；前端 `npm run test`（Vitest 10 文件 27 用例）+ `npm run type-check`。
+- **自动化回归**：后端 `mvn test`（97 个测试类 418 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权 MockMvc、证据链隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、开放 API 机构隔离、数据包接收状态、文件存储路径穿越/畸形 Base64、JWT 吊销、RBAC 接口拦截等）；前端 `npm run test`（Vitest 15 文件 47 用例）+ `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时返回明确错误或空状态，不注入演示数据，页面不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
-- **页面走查**：五端 50 个页面 + 公共组件全角色回归（推荐演示路线即回归清单）。
+- **页面走查**：五端 52 个页面 + 公共组件全角色回归（推荐演示路线即回归清单）。
 
 ## AI 使用说明
 
