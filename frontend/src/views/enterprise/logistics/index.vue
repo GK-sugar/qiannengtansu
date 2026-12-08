@@ -579,21 +579,22 @@ function drawRoute() {
       if (!geometry) continue
       const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates : [geometry.coordinates]
       for (const polygon of polygons) {
-        for (const ring of polygon) {
-          if (!ring?.length) continue
-          ctx.beginPath()
+        const rings = polygon.filter((ring: number[][]) => ring?.length)
+        if (!rings.length) continue
+        ctx.beginPath()
+        for (const ring of rings) {
           ring.forEach((point: number[], index: number) => {
             const x = px(point[0])
             const y = py(point[1])
             if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
           })
           ctx.closePath()
-          ctx.fillStyle = 'rgba(0,181,129,0.10)'
-          ctx.fill()
-          ctx.strokeStyle = 'rgba(120,220,200,0.55)'
-          ctx.lineWidth = 1.2
-          ctx.stroke()
         }
+        ctx.fillStyle = 'rgba(0,181,129,0.10)'
+        ctx.fill('evenodd')
+        ctx.strokeStyle = 'rgba(120,220,200,0.55)'
+        ctx.lineWidth = 1.2
+        ctx.stroke()
       }
     }
     ctx.restore()
