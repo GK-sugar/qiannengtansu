@@ -15,3 +15,5 @@ spring:
 logging:
   level:
     com.qnct: debug
+    # MyBatis Mapper SQL 逐条 DEBUG 噪声过大；保留业务 debug，Mapper 只看 info 及以上
+    com.qnct.mapper: info

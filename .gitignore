@@ -23,6 +23,7 @@ backend/uploads/
 backend/data/
 # logs
 *.log
+*.err
 logs/
 # editor
 .idea/
