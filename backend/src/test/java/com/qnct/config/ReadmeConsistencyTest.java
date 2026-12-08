@@ -45,8 +45,10 @@ class ReadmeConsistencyTest {
         assertFalse(readme.contains("五端 50 个页面"));
         assertFalse(readme.contains("V1→V50"));
         assertFalse(readme.contains("V1~V50"));
-        assertTrue(readme.contains("V1→V51"));
-        assertTrue(readme.contains("V1~V51"));
+        assertFalse(readme.contains("V1→V51"));
+        assertFalse(readme.contains("V1~V51"));
+        assertTrue(readme.contains("V1→V52"));
+        assertTrue(readme.contains("V1~V52"));
     }
 
     @Test
