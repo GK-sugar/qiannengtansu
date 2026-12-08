@@ -138,7 +138,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { locale, t } from '@/utils/i18n'
 
@@ -423,15 +422,6 @@ function setMapOption() {
     series: [{
       type: 'map', map: 'guizhou', geoIndex: 0,
       data: GEO_CITIES.map((city) => ({ name: city.name, value: cityShare.value[city.name] }))
-    }, {
-      type: 'scatter', coordinateSystem: 'geo', geoIndex: 0, symbolSize: 6, zlevel: 3,
-      itemStyle: { color: '#ffdf32', borderColor: 'rgba(255, 223, 50, 0.45)', borderWidth: 3, shadowColor: 'rgba(255,223,50,.7)', shadowBlur: 10 },
-      label: {
-        show: true, position: 'right', distance: 7, formatter: '威宁（毕节）', color: '#eaf5ff', fontSize: 11.5, fontWeight: 700,
-        textShadowColor: 'rgba(2, 16, 32, 0.9)', textShadowBlur: 4
-      },
-      tooltip: { formatter: '威宁自治县 · 隶属毕节市<br/>中间隔六盘水市钟山区大湾镇飞地，故地图上呈两块' },
-      data: [{ name: '威宁自治县', value: [104.23, 26.83] }]
     }]
   }, true)
 }
@@ -450,15 +440,10 @@ async function renderMap() {
     mapChart = echarts.init(mapRef.value)
     setMapOption()
     mapChart.on('mouseover', (params: any) => {
-      if (params.name === '威宁自治县') { hideSpot(); return }
       const row = cityByName(params.name)
       if (row && toNumber(row.emission ?? row.value) !== null) showSpot(params.name)
     })
     mapChart.on('click', (params: any) => {
-      if (params.name === '威宁自治县') {
-        ElMessage.info(t('威宁自治县隶属毕节市，因中间隔六盘水市钟山区大湾镇飞地，地图上显示为独立色块', 'Weining County belongs to Bijie; a exclave causes separate block on map'))
-        return
-      }
       const row = cityByName(params.name)
       if (row) router.push({ name: 'GovCityDetail', params: { name: canonicalCity(row.name) } })
     })
