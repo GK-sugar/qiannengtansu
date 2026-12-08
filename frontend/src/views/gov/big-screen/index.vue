@@ -88,12 +88,14 @@
       <div class="col right">
         <div class="panel warn-panel">
           <div class="panel-title"><span class="pt-bar"></span>{{ t('智能初审预警', 'Review Alerts') }}</div>
-          <div v-if="warnings.length" class="warn-list">
-            <div v-for="warning in warnings" :key="warning.no" class="warn-item">
-              <span class="w-dot"></span>
-              <div class="w-body">
-                <div class="w-title">{{ warning.title }}<el-tag size="small" type="warning" round>{{ $dict('VERIFY_CONCLUSION', warning.status) }}</el-tag></div>
-                <div class="w-sub">{{ warning.reason }}</div>
+          <div v-if="warnings.length" ref="warnListRef" class="warn-list">
+            <div v-for="copy in warnCopies" :key="'wc' + copy" class="scroll-copy" :aria-hidden="copy > 1 ? 'true' : undefined">
+              <div v-for="warning in warnings" :key="warning.no" class="warn-item">
+                <span class="w-dot"></span>
+                <div class="w-body">
+                  <div class="w-title">{{ warning.title }}<el-tag size="small" type="warning" round>{{ $dict('VERIFY_CONCLUSION', warning.status) }}</el-tag></div>
+                  <div class="w-sub">{{ warning.reason }}</div>
+                </div>
               </div>
             </div>
           </div>
@@ -115,10 +117,12 @@
 
         <div class="panel event-panel">
           <div class="panel-title"><span class="pt-bar"></span>{{ t('平台动态', 'Platform Events') }}<span class="pt-note">{{ t('后端事件接口', 'from event API') }}</span></div>
-          <div v-if="events.length" class="event-list">
-            <div v-for="event in events" :key="(event.time || '') + (event.text || '')" class="event-row">
-              <span class="er-time">{{ event.time || '—' }}</span>
-              <span class="er-text">{{ event.text || '—' }}</span>
+          <div v-if="events.length" ref="eventListRef" class="event-list">
+            <div v-for="copy in eventCopies" :key="'ec' + copy" class="scroll-copy" :aria-hidden="copy > 1 ? 'true' : undefined">
+              <div v-for="event in events" :key="(event.time || '') + (event.text || '')" class="event-row">
+                <span class="er-time">{{ event.time || '—' }}</span>
+                <span class="er-text">{{ event.text || '—' }}</span>
+              </div>
             </div>
           </div>
           <div v-else class="bs-empty">{{ t('暂无平台动态', 'No events') }}</div>
@@ -131,6 +135,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
@@ -196,12 +201,58 @@ const mapRef = ref<HTMLElement>()
 const pieRef = ref<HTMLElement>()
 const spotRef = ref<HTMLElement>()
 const bgRef = ref<HTMLCanvasElement>()
+const warnListRef = ref<HTMLElement>()
+const eventListRef = ref<HTMLElement>()
+const warnCopies = ref(1)
+const eventCopies = ref(1)
 let mapChart: echarts.ECharts | null = null
 let pieChart: echarts.ECharts | null = null
 let spotChart: echarts.ECharts | null = null
 let mapRegistered = false
 let clockTimer = 0
 let bgRaf = 0
+
+interface AutoScroller { el: HTMLElement; period: number; pos: number }
+const autoScrollers = new Map<string, AutoScroller>()
+let autoScrollRaf = 0
+let autoScrollLast = 0
+
+function runAutoScroll(timestamp: number) {
+  const delta = autoScrollLast ? Math.min((timestamp - autoScrollLast) / 1000, 0.1) : 0
+  autoScrollLast = timestamp
+  for (const scroller of autoScrollers.values()) {
+    const { el, period } = scroller
+    if (period <= 0 || el.matches(':hover')) continue
+    scroller.pos += 22 * delta
+    if (scroller.pos >= period) scroller.pos -= period
+    el.scrollTop = scroller.pos
+  }
+  autoScrollRaf = requestAnimationFrame(runAutoScroll)
+}
+
+async function syncAutoScrollers() {
+  await nextTick()
+  autoScrollers.clear()
+  warnCopies.value = 1
+  eventCopies.value = 1
+  await nextTick()
+
+  const setup = async (key: string, el: HTMLElement | undefined, copies: Ref<number>) => {
+    if (!el) return
+    el.scrollTop = 0
+    if (el.scrollHeight <= el.clientHeight + 4) return
+    copies.value = 2
+    await nextTick()
+    const first = el.children[0] as HTMLElement | undefined
+    const second = el.children[1] as HTMLElement | undefined
+    const period = first && second ? second.offsetTop - first.offsetTop : el.scrollHeight / 2
+    if (period > 0) autoScrollers.set(key, { el, period, pos: 0 })
+  }
+
+  await setup('warn', warnListRef.value, warnCopies)
+  await setup('event', eventListRef.value, eventCopies)
+  if (!autoScrollRaf && autoScrollers.size) autoScrollRaf = requestAnimationFrame(runAutoScroll)
+}
 
 function toNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
@@ -447,6 +498,7 @@ function renderPie() {
 
 watch(cityRows, () => { if (mapChart) setMapOption() })
 watch(industryRank, async () => { await nextTick(renderPie) })
+watch([warnings, events], () => { void syncAutoScrollers() })
 
 const pad = (value: number) => String(value).padStart(2, '0')
 function tickClock() {
@@ -456,9 +508,14 @@ function tickClock() {
     : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} 星期${'日一二三四五六'[date.getDay()]}`
   timeText.value = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
-const resize = () => { mapChart?.resize(); pieChart?.resize(); spotChart?.resize() }
+let scrollSyncTimer = 0
+const resize = () => {
+  mapChart?.resize(); pieChart?.resize(); spotChart?.resize()
+  clearTimeout(scrollSyncTimer)
+  scrollSyncTimer = window.setTimeout(() => { void syncAutoScrollers() }, 160)
+}
 
-watch(locale, () => { void renderMap(); renderPie() })
+watch(locale, () => { void renderMap(); renderPie(); void syncAutoScrollers() })
 
 onMounted(async () => {
   tickClock()
@@ -467,10 +524,14 @@ onMounted(async () => {
   bgRaf = requestAnimationFrame(drawBg)
   await Promise.all([loadData(), renderMap()])
   await nextTick(renderPie)
+  await syncAutoScrollers()
 })
 onBeforeUnmount(() => {
   clearInterval(clockTimer)
   cancelAnimationFrame(bgRaf)
+  cancelAnimationFrame(autoScrollRaf)
+  autoScrollRaf = 0
+  clearTimeout(scrollSyncTimer)
   window.removeEventListener('resize', resize)
   mapChart?.dispose()
   pieChart?.dispose()
@@ -514,8 +575,8 @@ function drawBg() {
     linear-gradient(165deg, #040b16 0%, #061323 55%, #040a14 100%);
 }
 .big-screen-inner {
-  min-width: 1180px;
-  min-height: 620px;
+  min-width: 960px;
+  min-height: 600px;
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -530,13 +591,13 @@ function drawBg() {
 .panel-bl { bottom: 0; left: 0; border-bottom-color: rgba(0,209,255,.7); border-left-color: rgba(0,209,255,.7); }
 .panel-br { bottom: 0; right: 0; border-bottom-color: rgba(0,209,255,.7); border-right-color: rgba(0,209,255,.7); }
 .bs-head {
-  position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 28px;
+  position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: clamp(10px, 1.5vh, 14px) clamp(14px, 2vw, 28px);
   .head-side { display: flex; align-items: center; gap: 12px; font-size: 13px; letter-spacing: 2px; color: #9fb6d4;
     &.right { justify-content: flex-end; } }
-  .hl-line { width: 90px; height: 1px; background: linear-gradient(90deg, transparent, rgba(0,209,255,.8));
+  .hl-line { width: clamp(40px, 6vw, 90px); height: 1px; background: linear-gradient(90deg, transparent, rgba(0,209,255,.8));
     &.r { background: linear-gradient(90deg, rgba(0,209,255,.8), transparent); } }
   .head-title { text-align: center; }
-  .ht-main { font-size: 26px; font-weight: 700; letter-spacing: 5px;
+  .ht-main { font-size: clamp(18px, 1.85vw, 26px); font-weight: 700; letter-spacing: clamp(2px, .35vw, 5px);
     background: linear-gradient(180deg, #eaf6ff 0%, #8fd8ff 60%, #4cc9ff 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 12px rgba(0,180,255,.35)); }
   .ht-sub { font-size: 10px; letter-spacing: 3px; color: #4d7a9e; margin-top: 4px; }
@@ -557,7 +618,10 @@ function drawBg() {
   border-radius: 6px; background: rgba(120, 24, 24, .55); color: #ffc4c4; font-size: 12px;
 }
 .bs-body {
-  position: relative; z-index: 2; flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr 340px; grid-template-rows: minmax(0, 1fr); gap: 14px; padding: 8px 20px 18px;
+  position: relative; z-index: 2; flex: 1; min-height: 0; display: grid;
+  grid-template-columns: clamp(250px, 23vw, 340px) minmax(0, 1fr) clamp(250px, 23vw, 340px);
+  grid-template-rows: minmax(0, 1fr); gap: clamp(8px, .9vw, 14px);
+  padding: 8px clamp(10px, 1.4vw, 20px) clamp(10px, 1.6vh, 18px);
 }
 .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .col.center { position: relative; }
@@ -577,7 +641,7 @@ function drawBg() {
   .pt-note { margin-left: auto; font-size: 10.5px; font-weight: 400; color: #5d7d9e; letter-spacing: 0.5px; }
 }
 .total-block .tb-main { display: flex; align-items: baseline;
-  .big-num { font-size: 42px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(0,229,170,.45); }
+  .big-num { font-size: clamp(30px, 2.8vw, 42px); font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 24px rgba(0,229,170,.45); }
   .tb-unit { margin-left: 10px; font-size: 14px; color: #7ea6c8; } }
 .tb-sub { font-size: 12px; color: #6683a3; margin: 4px 0 12px; }
 .mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -593,7 +657,7 @@ function drawBg() {
   .rank-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(120,160,200,.12); overflow: hidden;
     .rank-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #00b581, #00d1ff); } }
   .rank-val { color: #4cc9ff; font-variant-numeric: tabular-nums; width: 62px; text-align: right; } }
-.bs-chart { height: 190px; }
+.bs-chart { height: clamp(140px, 22vh, 190px); }
 .map-stage { position: relative; flex: 1; min-height: 420px; }
 .map-panel {
   position: absolute; inset: 0;
@@ -609,7 +673,7 @@ function drawBg() {
   box-shadow: inset 0 0 80px rgba(0, 209, 255, 0.06); transition: opacity 0.3s ease; &.on { opacity: 1; }
 }
 .map-spot {
-  position: fixed; left: 50%; top: 50%; width: 60vw; height: 60vh; transform: translate(-50%, -50%); z-index: 50; pointer-events: none; opacity: 0; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.55));
+  position: fixed; left: 50%; top: 50%; width: 68vw; height: 68vh; transform: translate(-50%, -50%); z-index: 50; pointer-events: none; opacity: 0; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.55));
   transition: opacity 0.3s ease, filter 0.3s ease;
   &.on { opacity: 1; }
 }
@@ -630,7 +694,9 @@ function drawBg() {
 }
 .spot-in-enter-active, .spot-in-leave-active { transition: opacity 0.25s ease, transform 0.25s ease; }
 .spot-in-enter-from, .spot-in-leave-to { opacity: 0; transform: translateY(10px); }
-.warn-list { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; }
+.warn-list { flex: 1; min-height: 0; overflow-y: auto; }
+.scroll-copy { display: flex; flex-direction: column; gap: 10px; }
+.scroll-copy + .scroll-copy { margin-top: 10px; }
 .warn-item { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(255, 176, 32, 0.06); border-left: 3px solid #ffb020;
   .w-dot { width: 7px; height: 7px; border-radius: 50%; background: #ffb020; margin-top: 5px; flex-shrink: 0; animation: pulse 1.6s infinite; }
   .w-title { font-size: 12.5px; color: #d7e6f7; display: flex; align-items: center; gap: 8px; }
@@ -648,8 +714,22 @@ function drawBg() {
 .cr-bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(120,160,200,.12); overflow: hidden; }
 .cr-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #00b581, #00d1ff); }
 .cr-val { width: 52px; flex: none; text-align: right; font-size: 11px; color: #4cc9ff; font-variant-numeric: tabular-nums; }
-.event-list { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow-y: auto; }
+.event-list { flex: 1; min-height: 0; overflow-y: auto; }
+.event-list .scroll-copy { gap: 6px; }
+.event-list .scroll-copy + .scroll-copy { margin-top: 6px; }
 .event-row { display: flex; gap: 8px; padding: 6px 9px; border-radius: 6px; background: rgba(0, 180, 255, 0.045); border: 1px solid rgba(0, 180, 255, 0.08); }
 .er-time { width: 44px; flex: none; font-size: 10px; color: #5d7d9e; font-variant-numeric: tabular-nums; }
 .er-text { flex: 1; min-width: 0; font-size: 10.5px; color: #cde4f7; line-height: 1.45; }
+
+.warn-list, .event-list, .city-rank { scrollbar-width: thin; scrollbar-color: rgba(0, 209, 255, .22) transparent; }
+.big-screen { scrollbar-width: thin; scrollbar-color: rgba(0, 209, 255, .22) transparent; }
+.big-screen :deep(::-webkit-scrollbar) { width: 4px; height: 4px; }
+.big-screen :deep(::-webkit-scrollbar-track) { background: transparent; }
+.big-screen :deep(::-webkit-scrollbar-thumb) { background: rgba(0, 209, 255, .22); border-radius: 2px; }
+.big-screen :deep(::-webkit-scrollbar-thumb:hover) { background: rgba(0, 209, 255, .4); }
+
+@media (max-width: 1100px) {
+  .bs-head .hl-text { display: none; }
+  .bs-head .hl-line { width: 28px; }
+}
 </style>

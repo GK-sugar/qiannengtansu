@@ -9,7 +9,7 @@ import bigScreenSource from '../../views/gov/big-screen/index.vue?raw'
 describe('mobile accessibility guards', () => {
   it('big screen keeps a horizontal scroll container for narrow viewports', () => {
     expect(bigScreenSource).toContain('big-screen-inner')
-    expect(bigScreenSource).toContain('min-width: 1180px')
+    expect(bigScreenSource).toContain('min-width: 960px')
     expect(bigScreenSource).toContain('overflow: auto')
   })
 
