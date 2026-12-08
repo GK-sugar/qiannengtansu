@@ -386,8 +386,10 @@ function showSpot(name: string) {
   const value = toNumber(row?.emission ?? row?.value)
   if (!row || value === null || !spotRef.value || !mapRegistered) return
   spotCity.value = row
-  if (!spotChart) spotChart = echarts.init(spotRef.value)
-  else spotChart.resize()
+  // 等 fixed 定位应用后再 init/resize，确保 echarts 读到正确宽高
+  nextTick(() => {
+    if (!spotChart) spotChart = echarts.init(spotRef.value)
+    else spotChart.resize()
   spotChart.setOption({
     animationDuration: 260,
     animationEasing: 'cubicOut',
@@ -414,6 +416,7 @@ function showSpot(name: string) {
     }]
   }, true)
   mapChart?.setOption({ tooltip: { show: false } })
+  })
 }
 function hideSpot() {
   if (!spotCity.value) return
@@ -513,7 +516,7 @@ function drawBg() {
 .big-screen-inner {
   min-width: 1180px;
   min-height: 620px;
-  min-height: 100vh;
+  height: 100vh;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -522,10 +525,10 @@ function drawBg() {
 .panel-tl, .panel-tr, .panel-bl, .panel-br {
   position: absolute; width: 120px; height: 120px; z-index: 1; pointer-events: none; border: 2px solid transparent;
 }
-.panel-tl { top: -2px; left: -2px; border-top-color: rgba(0,209,255,.7); border-left-color: rgba(0,209,255,.7); }
-.panel-tr { top: -2px; right: -2px; border-top-color: rgba(0,209,255,.7); border-right-color: rgba(0,209,255,.7); }
-.panel-bl { bottom: -2px; left: -2px; border-bottom-color: rgba(0,209,255,.7); border-left-color: rgba(0,209,255,.7); }
-.panel-br { bottom: -2px; right: -2px; border-bottom-color: rgba(0,209,255,.7); border-right-color: rgba(0,209,255,.7); }
+.panel-tl { top: 0; left: 0; border-top-color: rgba(0,209,255,.7); border-left-color: rgba(0,209,255,.7); }
+.panel-tr { top: 0; right: 0; border-top-color: rgba(0,209,255,.7); border-right-color: rgba(0,209,255,.7); }
+.panel-bl { bottom: 0; left: 0; border-bottom-color: rgba(0,209,255,.7); border-left-color: rgba(0,209,255,.7); }
+.panel-br { bottom: 0; right: 0; border-bottom-color: rgba(0,209,255,.7); border-right-color: rgba(0,209,255,.7); }
 .bs-head {
   position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 28px;
   .head-side { display: flex; align-items: center; gap: 12px; font-size: 13px; letter-spacing: 2px; color: #9fb6d4;
@@ -554,7 +557,7 @@ function drawBg() {
   border-radius: 6px; background: rgba(120, 24, 24, .55); color: #ffc4c4; font-size: 12px;
 }
 .bs-body {
-  position: relative; z-index: 2; flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr 340px; gap: 14px; padding: 8px 20px 18px;
+  position: relative; z-index: 2; flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr 340px; grid-template-rows: minmax(0, 1fr); gap: 14px; padding: 8px 20px 18px;
 }
 .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .col.center { position: relative; }
@@ -606,8 +609,9 @@ function drawBg() {
   box-shadow: inset 0 0 80px rgba(0, 209, 255, 0.06); transition: opacity 0.3s ease; &.on { opacity: 1; }
 }
 .map-spot {
-  position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.45));
-  transform: translateY(8px) scale(0.995); transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); &.on { opacity: 1; transform: none; }
+  position: fixed; left: 50%; top: 50%; width: 60vw; height: 60vh; transform: translate(-50%, -50%); z-index: 50; pointer-events: none; opacity: 0; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.55));
+  transition: opacity 0.3s ease, filter 0.3s ease;
+  &.on { opacity: 1; }
 }
 .spot-card {
   position: absolute; left: 16px; bottom: 16px; z-index: 4; width: 218px; padding: 14px 16px; border-radius: 12px;
