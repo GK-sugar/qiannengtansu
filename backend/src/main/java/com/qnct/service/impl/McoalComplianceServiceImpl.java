@@ -13,10 +13,13 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * FR-09 煤质合规校验
@@ -146,6 +149,7 @@ public class McoalComplianceServiceImpl implements McoalComplianceService {
                 Long orgId = ((Number) rows.get(0).get("org_id")).longValue();
                 String reportNo = (String) rows.get(0).get("report_no");
                 GovAnomalyAlert alert = new GovAnomalyAlert();
+                alert.setAlertNo(generateAlertNo(labReportId));
                 alert.setOrgId(orgId);
                 alert.setDataType("COAL_QUALITY");
                 alert.setDataId(labReportId);
@@ -187,6 +191,13 @@ public class McoalComplianceServiceImpl implements McoalComplianceService {
         r.deviations.put(key, dev);
         r.passMap.put(key, pass);
         return pass;
+    }
+
+    /** 预警编号：YJ-日期-化验单id-8位随机；前缀与种子数据 YJ-2026-xxxx 保持一致。 */
+    static String generateAlertNo(Long labReportId) {
+        return "YJ-" + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+                + "-" + labReportId
+                + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
     }
 
     private BigDecimal dictNumber(String code, BigDecimal def) {
