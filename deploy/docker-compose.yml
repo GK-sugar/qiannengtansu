@@ -66,6 +66,8 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SERVER_PORT: "8082"
       TZ: Asia/Shanghai
+      # 根文件系统只读：logback 必须写到可写的 backend-data 卷
+      LOG_DIR: ${LOG_DIR:-/app/data/logs}
       # MySQL 连接：使用专用应用账号，非 root
       MYSQL_HOST: ${MYSQL_HOST:-mysql}
       MYSQL_PORT: ${MYSQL_PORT:-3306}
