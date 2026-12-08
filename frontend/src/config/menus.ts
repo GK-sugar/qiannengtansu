@@ -57,13 +57,8 @@ export const ROLE_MENUS: Record<RoleKey, MenuItem[]> = {
         { path: '/enterprise/esg', title: 'ESG 披露', titleEn: 'ESG Disclosure', icon: 'DataAnalysis' }
       ]
     },
-    {
-      path: '#tools', title: '智能与工具', titleEn: 'Tools', icon: 'ChatDotRound',
-      children: [
-        { path: '/enterprise/ai', title: 'AI 碳管家', titleEn: 'AI Assistant', icon: 'ChatDotRound' },
-        { path: '/enterprise/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
-      ]
-    }
+    { path: '/enterprise/ai', title: 'AI 碳管家', titleEn: 'AI Assistant', icon: 'ChatDotRound' },
+    { path: '/enterprise/standards', title: '标准与政策库', titleEn: 'Standards & Policy', icon: 'Reading' }
   ],
   gov: [
     {
