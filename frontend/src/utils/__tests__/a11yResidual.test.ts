@@ -4,6 +4,7 @@ import checkinSource from '../../views/checkin/index.vue?raw'
 import aiSource from '../../components/AiAssistant.vue?raw'
 import bigScreenSource from '../../views/gov/big-screen/index.vue?raw'
 import mainSource from '../../main.ts?raw'
+import iconsSource from '../../config/icons.ts?raw'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -43,7 +44,9 @@ describe('accessibility residual guards', () => {
   })
 
   it('collapse and KPI trend icons are globally registered', () => {
-    expect(mainSource).toContain('CaretBottom, CaretTop')
-    expect(mainSource).toContain('Expand, Fold')
+    for (const icon of ['CaretBottom', 'CaretTop', 'Expand', 'Fold']) {
+      expect(iconsSource).toContain(icon)
+    }
+    expect(mainSource).toContain('Object.entries(APP_ICONS)')
   })
 })

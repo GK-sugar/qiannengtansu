@@ -1,13 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { ElLoading } from 'element-plus'
-import {
-  ArrowDown, Back, Bell, Calendar, CaretBottom, CaretTop, ChatDotRound, Check, Checked,
-  CircleCheck, CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
-  Document, Download, Expand, Fold, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
-  Medal, MoreFilled, Plus, Promotion, QuestionFilled, Refresh, Right, Search, Upload,
-  UploadFilled, User, Warning
-} from '@element-plus/icons-vue'
+import { APP_ICONS } from './config/icons'
 // 组件样式由 ElementPlusResolver 按需注入；服务式 API 的样式需显式引入
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
@@ -44,14 +38,7 @@ declare module 'vue' {
 }
 
 // 全局注册 Element Plus 图标（模板中直接 <el-icon><HomeFilled/></el-icon> 使用）
-const icons = {
-  ArrowDown, Back, Bell, Calendar, CaretBottom, CaretTop, ChatDotRound, Check, Checked,
-  CircleCheck, CircleCheckFilled, CircleCloseFilled, Clock, Close, CopyDocument, Cpu, DataBoard,
-  Document, Download, Expand, Fold, FullScreen, HomeFilled, InfoFilled, Loading, Lock, MagicStick,
-  Medal, MoreFilled, Plus, Promotion, QuestionFilled, Refresh, Right, Search, Upload,
-  UploadFilled, User, Warning
-}
-for (const [key, component] of Object.entries(icons)) {
+for (const [key, component] of Object.entries(APP_ICONS)) {
   app.component(key, component)
 }
 
