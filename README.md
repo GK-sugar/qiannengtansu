@@ -2,11 +2,11 @@
 
 前后端分离的碳足迹「双轨合规 + 多级溯源」智能系统，覆盖 **碳数据采集 → 智能核算 → 区块链式哈希验真 → 电子护照 → 绿色金融** 全链路，面向贵州省重点产业（煤矿 / 新能源材料工厂），按 **企业端 / 省生态环境厅端 / 第三方核查机构端 / 国家级审批部门端 / 超级管理员端** 五端隔离，数据按国家 / 省 / 市 / 企业四级权限管控。
 
-> 本项目严格对齐**国内碳市场与"双碳"政策**设计，法规依据包括：《中共中央 国务院关于完整准确全面贯彻新发展理念做好碳达峰碳中和工作的意见》（2030 碳达峰 / 2060 碳中和）、生态环境部《碳排放权交易管理办法（试行）》（全国碳市场 2.0）、《温室气体自愿减排交易管理办法（试行）》（2023-10-19 发布，2024-01-22 全国温室气体自愿减排交易市场正式启动）、GB/T 32150/32151 工业企业温室气体核算系列标准、《交通运输领域碳达峰实施方案》（交运发〔2023〕128 号）、《金融机构环境信息披露指南》等。
+> 本项目严格对齐**国内碳市场与"双碳"政策**设计，法规依据包括：《中共中央 国务院关于完整准确全面贯彻新发展理念做好碳达峰碳中和工作的意见》（2030 碳达峰 / 2060 碳中和）、生态环境部《碳排放权交易管理办法（试行）》（全国碳市场 2.0）、生态环境部《全国碳排放权交易市场覆盖钢铁、水泥、铝冶炼行业工作方案》（环气候〔2025〕23号）、15 部门《关于建立碳足迹管理体系的实施方案》（环气候〔2024〕30号）、《温室气体自愿减排交易管理办法（试行）》（生态环境部、市场监管总局令第31号，2023-10-19 发布，2024-01-22 全国温室气体自愿减排交易市场正式启动；2026-09-20 修正）、GB/T 32150/32151 工业企业温室气体核算系列标准；行业参考：交规划发〔2022〕56号《交通运输部等四部门贯彻落实〈中共中央 国务院关于完整准确全面贯彻新发展理念做好碳达峰碳中和工作的意见〉的实施意见》、JR/T 0227—2021《金融机构环境信息披露指南》（推荐性金融行业标准）。
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V53 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
+- 数据库设计：Flyway V1~V54 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -35,8 +35,8 @@
 | REST 接口 | 196 个 | 控制器上的 `@Get/Post/Put/Delete/PatchMapping` 合计 |
 | 数据库表 | 67 张业务表 | 不含 `flyway_schema_history`；V1 初始 60 + V5/V6/V7/V12/V19/V33/V49 新增 16 − V17/V27/V45 删除 9 |
 | 排放因子 | 38 条生效 | 能源燃烧 20 / 材料隐含 4 / 工业过程 10 / 运输 4（`emission_factor`，版本化扩展；V18 新增 14 种燃料/煤气 + 5 种 F-gas） |
-| 方法学 / 政策 / 合规日历 | 24 / 10 / 10 条 | V6 初始 + V8 扩种 |
-| 测试 | 后端 101 个测试类（428 个 @Test，全量 436 用例） + 前端 Vitest 18 文件 56 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、AI 助手角色页面隔离与导航匹配、开放 API 机构隔离失败关闭、数据包接收状态白名单、AI 降级公式编号、JWT 登出吊销、动态 RBAC 接口拦截；前端 statusDict / formulas / domI18n 单元测试 |
+| 方法学 / 政策 / 合规日历 | 24 / 11 / 10 条 | V6 初始 + V8 扩种 + V54 补 CBAM 2025/2083 |
+| 测试 | 后端 102 个测试类（433 个 @Test，全量 441 用例） + 前端 Vitest 18 文件 56 用例 | 含 MockMvc 接口测试（CBAM 验真）、证据链机构隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、AI 助手角色页面隔离与导航匹配、开放 API 机构隔离失败关闭、数据包接收状态白名单、AI 降级公式编号、JWT 登出吊销、动态 RBAC 接口拦截；前端 statusDict / formulas / domI18n 单元测试 |
 
 ### 2. 能力基线与优化路线（原《可持续优化方案》）
 
@@ -116,7 +116,7 @@
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | ✅ 菜单/框架 + views 52 页 + 公共组件中英切换（数据值按库中原样展示） |
 | FR-14 | 自动化测试 | 🟡 后端 JUnit 全量（surefire 汇总）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V53 + Docker Compose + README |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V54 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -183,7 +183,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V53 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V54 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置/基础排放因子
 │   ├─ V3__demo_seed.sql                     5 端演示账号 + 演示业务记录（活动/护照/化验/供应链/物流）
@@ -258,7 +258,7 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 ```
 
-> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V53 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 67 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V54 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 67 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
 > `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
 >
@@ -314,14 +314,14 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 实跑结论 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V53` | Flyway 迁移（**50 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V54` | Flyway 迁移（**51 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
 | `sql/snapshot/qnct_full_20261205.sql` | 整库备份归档（70 表 + `flyway_schema_history`） | 不参与初始化；需要恢复时手工导入 |
 
 `sql/` 只保留两个人工运维脚本 + 一个整库快照归档，不再承担建库、建表或种子数据初始化。
 
-Flyway V1~V53 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V54 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -377,8 +377,9 @@ Flyway V1~V53 迁移内容（按实际文件名，后端首次启动自动执行
 | V51 | `V51__national_final_issue_reconcile.sql` | 国家级终审队列按申请单实况对齐：已签发 → APPROVED 回填护照/链号，已退回 → REJECTED，未到终审阶段 → 删除 |
 | V52 | `V52__admin_finance_permission.sql` | 超管端绿色金融审批：新增 `admin:finance` 菜单 + `api:admin:finance` 接口权限并授予 `SUPER_ADMIN` |
 | V53 | `V53__energy_benchmark_standard_fix.sql` | 能效对标标准号/限额校正：按现行国标 3 级限定值更新 8 条，删除无现行标准的 NCM 前驱体基准；修正煤炭、焦炭、电解铝、粗钢、水泥、火电、磷酸二铵标准号与指标口径 |
+| V54 | `V54__legal_citation_and_grid_factor_fix.sql` | 政策文号（环气候〔2025〕23号、环气候〔2024〕30号、CCER 令第31号、发改环资〔2022〕622号）与 CBAM (EU) 2025/2083/2023-1773 生效日修正；合规日历正式期节点；Scope 3 类别编号；贵州电网因子 0.4989（公告2024年第33号） |
 
-> **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V53 连续迁移允许缺 V21。
+> **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V54 连续迁移允许缺 V21。
 > **空壳表清理（V45）**：`ent_facility`、`sc_supplier_contract`、`ent_rectify_budget`、`sys_server_metric` 仅有种子数据、无代码读写，已删除；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
 > **业务闭环字段（V46）**：`ent_product_footprint` 增加 EPD 证书字段 `epd_file_id` / `epd_verify_hash` / `epd_issue_by` / `epd_issue_time`；`ent_cbam_declaration` 增加报送/审核字段 `submit_time` / `review_by` / `review_time` / `review_comment` / `receipt_file_id` / `receipt_hash`。仅扩列，不新增表。
 > **审批与归档字段（V47）**：`fin_credit_apply` 增加批复额度与审批意见字段（审批通过回写 `fin_credit_profile.credit_quota`）；`ent_rectify_issue` 增加闭环确认字段；`gov_inspection_task` 增加归档文件与归档时间。仅扩列，不新增表。
@@ -535,7 +536,7 @@ docker compose --env-file .env up -d --build
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 用覆盖文件启用：证书放到 `deploy/ssl/cert.pem`/`key.pem`，执行 `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`（`${HTTPS_PORT:-443}` → 8443，TLS 实例使用 `nginx.ssl.conf`），无需手改 compose。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
-- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V53，Docker 与单独 jar 的初始化路径完全一致。
+- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V54，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 生产上线验证清单
@@ -608,7 +609,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 - **关键链路浏览器实测**：真实 JWT 登录 → 化验单上传识别（配置 `DASHSCOPE_API_KEY` 后使用 qwen3-vl-plus，字段精确匹配）→ 确认入库 → AI 碳管家流式回答 → 核算标准切换（国标 / 行标 / 团标联动）→ 物流路径规划与 Canvas 轨迹（严格 CSP 下无 eval/worker 违规）。
 - **接口冒烟**：196 个接口 × 五端角色权限矩阵，未登录 / 越权访问受保护接口返回 401 / 403。
 - **注册链路**：13/13 接口端到端 + 重启冒烟 7/7，企业与核查机构各开通 1 个账号，哈希链 460—464 对账 0 处不一致。
-- **自动化回归**：后端 `mvn test`（101 个测试类、428 个 @Test，全量 436 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权 MockMvc、证据链隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、开放 API 机构隔离、数据包接收状态、文件存储路径穿越/畸形 Base64、JWT 吊销、RBAC 接口拦截等）；前端 `npm run test`（Vitest 18 文件 56 用例）+ `npm run type-check`。
+- **自动化回归**：后端 `mvn test`（102 个测试类、433 个 @Test，全量 441 用例：核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权 MockMvc、证据链隔离、Scope3 分摊、404 映射、审计过滤/脱敏/快照注册、开放 API 机构隔离、数据包接收状态、文件存储路径穿越/畸形 Base64、JWT 吊销、RBAC 接口拦截等）；前端 `npm run test`（Vitest 18 文件 56 用例）+ `npm run type-check`。
 - **降级验证**：MySQL / Redis / 大模型 / 地图 / OSS 任一不可用时返回明确错误或空状态，不注入演示数据，页面不白屏。
 - **存证回归**：哈希链一键验链，篡改任意区块导致整链断裂并标红；公开验真页比对 token 与存证。
 - **页面走查**：五端 52 个页面 + 公共组件全角色回归（推荐演示路线即回归清单）。
@@ -628,7 +629,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V53；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V54；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏 / CSP 报错**：前端默认 Canvas 地理底图，不加载高德 JSAPI（2.0 需要 eval/blob worker，与最小权限 CSP 冲突）；确需高德底图时设 `VITE_AMAP_JSAPI_ENABLED=true` 并同步放宽 nginx CSP。
 
@@ -653,7 +654,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 | 因子类别 | 数据来源 | 覆盖范围 |
 |----------|----------|----------|
 | 能源燃烧 | 生态环境部《省级温室气体清单编制指南》+ IPCC 2006 清单指南（2019 修订）缺省值 | 原煤（及无烟煤/烟煤/次烟煤/褐煤）、焦炭、汽油、煤油、柴油、燃料油、LPG、原油、石脑油、石油焦、天然气、焦炉/高炉/转炉煤气 |
-| 电网 | 生态环境部年度电网因子公告 | 全国电网 0.5366 kgCO₂e/kWh、贵州电网 0.5703 kgCO₂e/kWh |
+| 电网 | 生态环境部、国家统计局公告 2024 年第 33 号 | 全国电网 0.5366 kgCO₂e/kWh；贵州电网 0.4989 kgCO₂e/kWh（2022 年省级因子） |
 | 材料隐含碳 | GB/T 24067 / ISO 14067 产品碳足迹方法 | 碳酸锂、磷酸、LFP 前驱体、三元前驱体 |
 | 工业过程 | GB/T 32150/32151 系列 + IPCC 2006 Vol.3 | 石灰石分解、电解铝（含 PFC）、电弧炉炼钢、水泥熟料、煤制氢 |
 | 逸散 / F-gas | IPCC AR5 (2014) GWP100 | SF₆、HFC-134a、HFC-32、R410A、R404A |
@@ -718,19 +719,19 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 
 ### 五、Scope 3 分摊规则（`sc_scope3_rule` 表，7 条）
 
-> 每条规则指定具体物料/服务类别 + 分摊方法（PHYSICAL 按重量/ECONOMIC 按金额/USER_ACTIVITY 按活动量/AVERAGE 用默认因子）+ ISO 14067 Scope 3 子类别编号（1~15）。贵州省电网默认排放因子 0.5703 kgCO₂e/kWh（EF-ELEC-GZ-2026）已预置。
+> 每条规则指定具体物料/服务类别 + 分摊方法（PHYSICAL 按重量/ECONOMIC 按金额/USER_ACTIVITY 按活动量/AVERAGE 用默认因子）+ **GHG Protocol Scope 3 Standard** 类别编号（1~15，非 ISO 14067 子类别）。贵州省电网默认排放因子 0.4989 kgCO₂e/kWh（EF-ELEC-GZ-2022，生态环境部、国家统计局公告 2024 年第 33 号）已预置。
 >
 > **说明**：Scope 3 已接入分摊计算（`POST /enterprise/scope3/calculate`），按物料流 + 规则默认因子估算；供应商级实测排放仍为后续深化项。
 
-| 物料/服务类别 | 分摊方法 | Scope 3 子类别 | 规则公式 |
-|---------------|----------|----------------|----------|
-| 原煤（RAW_COAL） | 物理分摊 | 类别 10（其他间接）| 上游排放 × （自身用煤量 ÷ 供应链总用煤量）|
-| 碳酸锂（LITHIUM_CARBONATE） | 金额分摊 | 类别 11（资本货物）| 上游排放 × （自身采购额 ÷ 供应商总采购额）|
-| 前驱体（PRECURSOR） | 金额分摊 | 类别 11（资本货物）| 上游排放 × （前驱体采购额 ÷ 正极总采购额）|
-| 运输（TRANSPORT） | 活动量分摊 | 类别 4（运输与仓储）| 运输排放 × （自身运输 t·km ÷ 全供应链 t·km）|
-| 电力（ELECTRICITY） | 平均因子 | 类别 2（间接能源）| 0.5703 kgCO₂e/kWh × 外购电量（贵州电网）|
-| 通用供应商（GENERAL_SUPPLIER） | 平均因子 | 类别 1（上游原材料）| 供应商整体平均排放强度 × 采购量 |
-| 废弃物（WASTE） | 活动量分摊 | 类别 5（废弃物产生）| 处置排放 × 自身废物量比例 |
+| 物料/服务类别 | 分摊方法 | GHG Protocol 类别 | 规则公式 |
+|---------------|----------|------------------|----------|
+| 原煤（RAW_COAL） | 物理分摊 | 类别 1（采购商品和服务）| 上游排放 × （自身用煤量 ÷ 供应链总用煤量）|
+| 碳酸锂（LITHIUM_CARBONATE） | 金额分摊 | 类别 1（采购商品和服务）| 上游排放 × （自身采购额 ÷ 供应商总采购额）|
+| 前驱体（PRECURSOR） | 金额分摊 | 类别 1（采购商品和服务）| 上游排放 × （前驱体采购额 ÷ 正极总采购额）|
+| 运输（TRANSPORT） | 活动量分摊 | 类别 4（上游运输和配送）| 运输排放 × （自身运输 t·km ÷ 全供应链 t·km）|
+| 电力（ELECTRICITY） | 平均因子 | 类别 3（燃料和能源相关活动；Scope 2 排放）| 0.4989 kgCO₂e/kWh × 外购电量（贵州电网）|
+| 通用供应商（GENERAL_SUPPLIER） | 平均因子 | 类别 1（采购商品和服务）| 供应商整体平均排放强度 × 采购量 |
+| 废弃物（WASTE） | 活动量分摊 | 类别 5（运营中产生的废弃物）| 处置排放 × 自身废物量比例 |
 
 ### 六、国内政策对齐
 
@@ -739,10 +740,10 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 | 《中共中央 国务院关于完整准确全面贯彻新发展理念做好碳达峰碳中和工作的意见》| 中共中央、国务院 | 整体架构以 2030 碳达峰 / 2060 碳中和双碳目标为导向 |
 | 《2030 年前碳达峰行动方案》| 国务院 | 10 个重点行业（煤炭/钢铁/化工/建材/有色/交通/建筑/电力/新能源/CCUS）全覆盖 |
 | 《碳排放权交易管理办法（试行）》| 生态环境部 | `ent_carbon_account` 表建模配额 / 履约 / 交易，全国碳市场 2.0 接入占位 |
-| 《温室气体自愿减排交易管理办法（试行）》| 生态环境部、市场监管总局（2023-10-19 发布，2024-01-22 市场启动）| `ent_vam_record` 瓦斯台账 + 甲烷排放/利用表，作为 CCER 申报雏形 |
+| 《温室气体自愿减排交易管理办法（试行）》| 生态环境部、市场监管总局令第31号（2023-10-19 发布，2024-01-22 市场启动；2026-09-20 修正）| `ent_vam_record` 瓦斯台账 + 甲烷排放/利用表，作为 CCER 申报雏形 |
 | 《温室气体排放核算与报告要求》系列 | 国家标准化管理委员会（GB/T 32150/32151）| `emission_factor.CALC_METHOD` 字典覆盖各行业方法学，F1~F5 公式严格按通则 |
-| 《交通运输领域碳达峰实施方案》| 交通运输部（交运发〔2023〕128 号）| `LogisticsController` 支持公路/铁路/水运三种方式 + 各运输方式 emission_factor |
-| 《金融机构环境信息披露指南》| 中国人民银行 | `fin_credit_profile` 信誉分 4 维度聚合，可扩展为 E(环境)/S(社会)/G(治理) 三栏 |
+| 《交通运输部等四部门贯彻落实〈中共中央 国务院关于完整准确全面贯彻新发展理念做好碳达峰碳中和工作的意见〉的实施意见》| 交通运输部、国家铁路局、中国民航局、国家邮政局（交规划发〔2022〕56号，成文 2022-04-18）| `LogisticsController` 支持公路/铁路/水运三种方式 + 各运输方式 emission_factor |
+| 《金融机构环境信息披露指南》（JR/T 0227—2021，推荐性金融行业标准）| 中国人民银行（2021-07-22）| `fin_credit_profile` 信誉分 4 维度聚合，可扩展为 E(环境)/S(社会)/G(治理) 三栏 |
 | 《"十四五"节能减排综合工作方案》| 国务院 | 重点排放单位强制披露 / 节能审查纳入因子库 |
 
 ### 七、国际化规则参考（CBAM / ISO）
@@ -750,8 +751,9 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 | 规则 | 用途 | 本系统落地 |
 |------|------|------------|
 | **CBAM**（碳边境调节机制，EU）| 应购证书 + 关税影响测算 | `CbamController` + `NationalTariffController` + `ref_cn_product` 产品基准库 |
+| Regulation (EU) 2025/2083 | CBAM 简化修订：50t 豁免仅适用钢铁/铝/化肥/水泥（不含电力、氢）；授权申报人 2026-03-31 前申请；首次年度申报 2027-09-30；自 2027 年季度末持证比例 50% | `CbamController` 豁免判断 + `compliance_calendar` 正式期节点 |
 | ISO 14067:2018 | 产品碳足迹核算 | `emission_factor` + `ent_product_footprint` + `sc_scope3_rule` |
 | ISO 14064 | 组织温室气体核查 | `gov_verification` / `agency_review` 核查工作台 |
-| GHG Protocol | Scope 1/2/3 标准 | F1~F5 核算引擎 + Scope 3 规则库（分摊计算未接入） |
+| GHG Protocol | Scope 1/2/3 标准 | F1~F5 核算引擎 + Scope 3 规则库（已接入 `/enterprise/scope3/calculate` 分摊计算） |
 | IPCC 2006 / AR5 | 全球变暖潜势（GWP）| `emission_factor.GWP` 字段（CO₂=1、CH₄=28、N₂O=265）|
 | CORSIA（ICAO）| 航空碳补偿与减排 | `emission_factor` 航空运输因子 |

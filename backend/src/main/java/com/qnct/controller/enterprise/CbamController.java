@@ -92,7 +92,7 @@ public class CbamController {
         m.put("freeAllowancePct", CarbonMath.cbamFactor(year));
         m.put("euaPrice", euaPrice());
         m.put("exemptThreshold", 50);
-        m.put("note", "CBAM 2026-01-01 正式期；50 t/年以下豁免；CBAM 因子按欧盟年度表 2026 年 97.5% 退坡至 2034 年 0");
+        m.put("note", "CBAM 2026-01-01 正式期；50 t/年以下豁免仅适用钢铁、铝、化肥、水泥，电力与氢不适用；CBAM 因子按欧盟年度表 2026 年 97.5% 退坡至 2034 年 0");
         return Result.ok(m);
     }
 
@@ -127,7 +127,7 @@ public class CbamController {
             return Result.fail(500, "未配置有效 EUA 参考价");
         }
 
-        // 50 t 是“进口商年度累计”豁免线，不是单次申报线
+        // 50 t 是“进口商年度累计”豁免线，不是单次申报线；仅钢铁/铝/化肥/水泥适用，电力与氢除外
         BigDecimal priorExport = BigDecimal.ZERO;
         try {
             BigDecimal sum = jdbc.queryForObject(
@@ -140,7 +140,7 @@ public class CbamController {
             log.warn("CBAM 申报：年度累计出口量查询失败，orgId={} year={}，本次按 0 计算", orgId, year, e);
         }
         BigDecimal annualExport = priorExport.add(exportQty);
-        boolean exempt = annualExport.compareTo(new BigDecimal("50")) < 0;
+        boolean exempt = deMinimisEligible(cnCode) && annualExport.compareTo(new BigDecimal("50")) < 0;
         BigDecimal cost = exempt ? BigDecimal.ZERO : CarbonMath.cbamCost(embedded, year, price);
 
         jdbc.update("INSERT INTO ent_cbam_declaration (org_id,installation_id,period_year,cn_code,product_name,export_qty,direct_emission,indirect_emission,embedded_emission,free_allowance_pct,eua_price,certificate_cost,exempt,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -184,6 +184,28 @@ public class CbamController {
     }
 
     /** EUA 参考价：取关税规则表当前有效值；未配置时返回空，不使用固定参考价。 */
+    /** (EU) 2025/2083：50t/年豁免仅适用钢铁、铝、化肥、水泥，电力与氢始终须申报。 */
+    private boolean deMinimisEligible(String cnCode) {
+        String code = cnCode == null ? "" : cnCode.trim();
+        if (code.startsWith("2716") || code.startsWith("2804") || code.startsWith("2844")) {
+            return false;
+        }
+        try {
+            List<String> industries = jdbc.queryForList(
+                    "SELECT industry FROM ref_cn_product WHERE cn_code=? LIMIT 1", String.class, code);
+            if (!industries.isEmpty()) {
+                String industry = industries.get(0);
+                if ("POWER".equalsIgnoreCase(industry) || "HYDROGEN".equalsIgnoreCase(industry)) {
+                    return false;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("CBAM 豁免判断：CN 品类查询失败 cnCode={}，按需申报处理", code, e);
+            return false;
+        }
+        return true;
+    }
+
     private BigDecimal euaPrice() {
         List<NatTariffRule> rules = tariffMapper.selectList(new LambdaQueryWrapper<NatTariffRule>()
                 .eq(NatTariffRule::getStatus, "ACTIVE"));

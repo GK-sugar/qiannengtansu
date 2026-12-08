@@ -2,7 +2,7 @@
   <div class="page">
     <div class="hero-banner">
       <div class="title">{{ t('Scope 3 供应链排放分摊', 'Scope 3 Supply-chain Emission Allocation') }}</div>
-      <div class="sub">{{ t('按 ISO 14067 / GHG Protocol 对上游采购、物流运输、废弃物等 15 个 Scope 3 子类别进行自动分摊计算', 'Auto-allocates 15 Scope 3 subcategories (purchased goods, logistics, waste, etc.) per ISO 14067 / GHG Protocol') }}</div>
+      <div class="sub">{{ t('按 GHG Protocol Scope 3 Standard 对上游采购、物流运输、废弃物等 15 个类别进行自动分摊计算', 'Auto-allocates 15 Scope 3 categories (purchased goods, logistics, waste, etc.) per the GHG Protocol Scope 3 Standard') }}</div>
     </div>
 
     <el-alert v-if="loadError" type="error" :closable="false" show-icon :title="loadError" class="load-error" />

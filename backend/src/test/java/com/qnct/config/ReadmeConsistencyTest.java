@@ -49,8 +49,10 @@ class ReadmeConsistencyTest {
         assertFalse(readme.contains("V1~V51"));
         assertFalse(readme.contains("V1→V52"));
         assertFalse(readme.contains("V1~V52"));
-        assertTrue(readme.contains("V1→V53"));
-        assertTrue(readme.contains("V1~V53"));
+        assertFalse(readme.contains("V1→V53"));
+        assertFalse(readme.contains("V1~V53"));
+        assertTrue(readme.contains("V1→V54"));
+        assertTrue(readme.contains("V1~V54"));
     }
 
     @Test

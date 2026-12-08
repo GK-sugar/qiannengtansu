@@ -182,7 +182,7 @@ public class Scope3ServiceImpl implements Scope3Service {
             case "RAW_COAL": return BigDecimal.valueOf(180);
             case "LITHIUM_CARBONATE": return BigDecimal.valueOf(480);
             case "PRECURSOR": return BigDecimal.valueOf(780);
-            case "ELECTRICITY": return BigDecimal.valueOf(0.5703);
+            case "ELECTRICITY": return BigDecimal.valueOf(0.4989);
             case "TRANSPORT": return BigDecimal.valueOf(62);
             case "WASTE": return BigDecimal.valueOf(120);
             default: return BigDecimal.valueOf(50);
