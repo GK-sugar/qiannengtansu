@@ -169,6 +169,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Check, CopyDocument } from '@element-plus/icons-vue'
 import request from '@/utils/request'
+import { amapJsapiEnabled } from '@/utils/amap'
 import { locale, t } from '@/utils/i18n'
 
 interface City { name: string; lng: number; lat: number }
@@ -192,12 +193,15 @@ interface Track {
 interface TimelineNode { city: string; desc: string; timeText: string; state: 'done' | 'active' | 'wait' }
 
 const amapKey = import.meta.env.VITE_AMAP_JS_KEY || ''
+const amapEnabled = amapJsapiEnabled(amapKey, import.meta.env.VITE_AMAP_JSAPI_ENABLED)
 const mapMode = ref<'canvas' | 'amap'>('canvas')
-const mapTipKind = ref<'loading' | 'nokey' | 'fallback' | ''>(amapKey ? 'loading' : 'nokey')
+const mapTipKind = ref<'loading' | 'nokey' | 'disabled' | 'fallback' | ''>(
+  amapEnabled ? 'loading' : amapKey ? 'disabled' : 'nokey')
 const mapTip = computed(() =>
   mapTipKind.value === 'loading' ? t('正在尝试加载高德底图…', 'Loading AMap basemap…')
     : mapTipKind.value === 'fallback' ? t('高德底图不可用，已切换 Canvas 地理底图', 'AMap unavailable, switched to Canvas geographic map')
-    : mapTipKind.value === 'nokey' ? t('在 .env 配置 VITE_AMAP_JS_KEY 后自动切换高德底图', 'Set VITE_AMAP_JS_KEY in .env to auto-switch to AMap')
+    : mapTipKind.value === 'disabled' ? t('高德 JSAPI 默认关闭（严格 CSP 下会触发 eval/blob worker 违规），当前使用 Canvas 地理底图', 'AMap JSAPI is off by default (eval/blob workers violate strict CSP); using Canvas geographic map')
+    : mapTipKind.value === 'nokey' ? t('未配置高德 Key，当前使用 Canvas 地理底图', 'No AMap key configured; using Canvas geographic map')
     : '')
 const cities: City[] = [
   { name: '贵阳市', lng: 106.63, lat: 26.65 },
@@ -657,7 +661,7 @@ function drawAmapRoute() {
 }
 
 async function tryAmap() {
-  if (!amapKey) return
+  if (!amapEnabled) return
   const AMap = await new Promise<any>(resolve => {
     const script = document.createElement('script')
     script.src = `https://webapi.amap.com/maps?v=2.0&key=${amapKey}`
@@ -687,7 +691,7 @@ async function tryAmap() {
 
 function fallbackTip() {
   mapMode.value = 'canvas'
-  mapTipKind.value = amapKey ? 'fallback' : 'nokey'
+  mapTipKind.value = 'fallback'
   drawRoute()
 }
 
@@ -704,7 +708,7 @@ const onResize = () => {
 }
 
 onMounted(async () => {
-  void tryAmap()
+  if (amapEnabled) void tryAmap()
   void loadGeo()
   window.addEventListener('resize', onResize)
   await loadTrips(true)
