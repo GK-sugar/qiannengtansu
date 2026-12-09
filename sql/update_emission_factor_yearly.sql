@@ -70,8 +70,8 @@ CREATE TABLE `tmp_emission_factor_publish` (
 --   (`factor_code`,`factor_name`,`category`,`factor_value`,`unit`,`scope`,`factor_year`,
 --    `geo_scope`,`version`,`source_org`,`owner_org_id`,`data_scope`)
 -- VALUES
---   ('EF-ELEC-GZ','贵州省电网平均排放因子','ENERGY',0.536600,'kgCO2e/kWh','2',2027,
---    'PROVINCE_GZ','V2027','贵州省生态环境厅',NULL,'PLATFORM');
+--   ('EF-ELEC-GZ','贵州省电网平均排放因子','ENERGY',0.498900,'kgCO2e/kWh','2',2027,
+--    'PROVINCE_GZ','V2027','生态环境部、国家统计局公告2024年第33号',NULL,'PLATFORM');
 
 -- ----------------------------------------------------------------------------
 -- 2. 历史核算指纹（发布前后必须一致）

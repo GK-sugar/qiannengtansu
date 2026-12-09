@@ -40,6 +40,7 @@ TRUNCATE TABLE ent_product_footprint;
 TRUNCATE TABLE lab_report;
 TRUNCATE TABLE lab_report_item;
 TRUNCATE TABLE ent_vam_record;
+TRUNCATE TABLE ent_evidence_chain;
 
 -- 监管/核查/整改链路
 TRUNCATE TABLE gov_review_task;
@@ -75,12 +76,17 @@ TRUNCATE TABLE ai_message;
 TRUNCATE TABLE sys_hash_chain;
 TRUNCATE TABLE sys_verify_log;
 TRUNCATE TABLE sys_audit_log;
+TRUNCATE TABLE sys_audit_snapshot;
 TRUNCATE TABLE sys_api_invoke_log;
 TRUNCATE TABLE sys_notification;
 TRUNCATE TABLE sys_file;
 
 -- 注册申请（保留账号，清申请记录）
 TRUNCATE TABLE sys_register_apply;
+
+-- 业务编号序列重置，保证清理后从 1 重新开始
+UPDATE sys_chain_sequence SET next_seq = 1 WHERE id = 1;
+TRUNCATE TABLE cbam_cert_sequence;
 
 -- 演示账号：禁用全部公开默认口令账号（含 superadmin）
 -- 生产首启用 APP_BOOTSTRAP_ADMIN_PASSWORD 引导；开发环境可手工重置密码后重新启用。
