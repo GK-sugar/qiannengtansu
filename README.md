@@ -6,7 +6,7 @@
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台
 - **文档单一入口**：功能、数字与状态以本文「文档汇总」章节为准；原《可持续优化方案》《黔能碳溯_产业链说明》《功能清单与需求分析.pdf》的内容已并入本文，原文件已删除。
-- 数据库设计：Flyway V1~V55 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
+- 数据库设计：Flyway V1~V56 连续迁移（V21 预留）（见 `backend/src/main/resources/db/migration/`）；单一数据库 `qnct`（不再提供 `-demo` 独立演示库模式）
 - 部署：Nginx + Docker Compose，已配 HTTPS/HSTS + SSE 流式 + 安全响应头
 
 ## 功能概览
@@ -116,7 +116,7 @@
 | FR-12 | 证据链 | ✅ 发票/磅单/运单/化验单/照片逐条挂接业务对象，支持上传与下载 |
 | FR-13 | 多语言 | ✅ 菜单/框架 + views 52 页 + 公共组件中英切换（数据值按库中原样展示） |
 | FR-14 | 自动化测试 | 🟡 后端 JUnit 全量（surefire 汇总）+ 前端 Vitest；注册/审批状态机全覆盖仍可继续 |
-| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V55 + Docker Compose + README |
+| FR-15 | 构建 / 部署 | ✅ JDK17 脚本 + Flyway V1~V56 + Docker Compose + README |
 | FR-16 | 注册与二级审批 | ✅ 省级初审 → 国家终审 → 自动开通 + REGISTER 上链 |
 
 ### 5. 历史审计问题处理状态
@@ -184,7 +184,7 @@
 │     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios 封装 / 演示账号
 │     ├─ config/ styles/            配置 / 全局样式
 │     └─ assets/                    自绘 Logo / 签章 / 插画（SVG/Canvas，零版权）
-├─ backend/src/main/resources/db/migration/   Flyway V1~V55 自动迁移（首次启动按版本顺序执行）
+├─ backend/src/main/resources/db/migration/   Flyway V1~V56 自动迁移（首次启动按版本顺序执行）
 │   ├─ V1__init_schema.sql                   初始 60 张业务表
 │   ├─ V2__base_data.sql                     角色/字典/配置/基础排放因子
 │   ├─ V3__demo_seed.sql                     5 端演示账号 + 演示业务记录（活动/护照/化验/供应链/物流）
@@ -236,7 +236,8 @@
 │   ├─ V52__admin_finance_permission.sql     超管端绿色金融菜单/接口权限
 │   ├─ V53__energy_benchmark_standard_fix.sql 能效对标标准号/限额校正
 │   ├─ V54__legal_citation_and_grid_factor_fix.sql 政策文号/CBAM/Scope3/贵州电网因子
-│   └─ V55__policy_citation_audit_fix.sql     发电指南/三项规则/CBAM 生效日自查修正
+│   ├─ V55__policy_citation_audit_fix.sql     发电指南/三项规则/CBAM 生效日自查修正
+│   └─ V56__restore_cbam_dict_and_config.sql  旧基线库补齐 CBAM 年度字典与 EUA 参考价配置
 ├─ sql/                             运维脚本（cleanup_demo_data / update_emission_factor_yearly）+ snapshot 整库快照
 ├─ README.md                        唯一文档入口（含文档汇总 / 需求状态 / 审计状态）
 ├─ deploy/                                   docker-compose.yml + nginx.conf + .env.example
@@ -262,11 +263,11 @@ JDK 17 · Maven 3.9+ · Node.js 18+（推荐 20/24 LTS）· MySQL 8.0+ · Redis 
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS qnct DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 ```
 
-> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V55 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 67 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
+> **Flyway 是唯一数据库初始化入口**：后端首次启动时，Flyway 会自动按 V1→V56 顺序执行迁移脚本（`backend/src/main/resources/db/migration/`），幂等、已执行过的不重复。包含 67 张业务表、CEADS 历史排放、审计快照、演示组织/用户、演示业务记录、字典配置、38 条平台排放因子、方法学/政策/合规日历、能效对标、CBAM CN 基准、Scope 3 规则与市州覆盖演示数据。
 >
 > `sql/schema.sql`、`base-data.sql`、`demo-seed.sql` 已删除，不要再手工执行或挂载到 `docker-entrypoint-initdb.d`；否则会与 Flyway 迁移重叠（例如 V24 重复加列）。
 >
-> `sql/snapshot/qnct_full_20261205.sql` 仅作整库备份归档，不参与初始化；需要恢复时手工导入。
+> `sql/snapshot/qnct_full_20261209.sql` 仅作整库备份归档，不参与初始化；需要恢复时手工导入。
 ### 2. 配置密钥（外部能力可选，数据库配置必填）
 
 ```bash
@@ -318,14 +319,14 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 
 | 文件 | 用途 | 实跑结论 |
 | --- | --- | --- |
-| `backend/src/main/resources/db/migration/V1~V55` | Flyway 迁移（**52 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
+| `backend/src/main/resources/db/migration/V1~V56` | Flyway 迁移（**53 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
 | `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT；示例值需按当期公告替换（全国 0.5366 / 贵州 0.4989 为当前示例） |
 | `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；清业务数据（含证据链/审计快照）并重置哈希链、CBAM 证书序列，保留账号/字典/标准库 |
-| `sql/snapshot/qnct_full_20261205.sql` | 整库备份归档（70 表 + `flyway_schema_history`） | 不参与初始化；需要恢复时手工导入 |
+| `sql/snapshot/qnct_full_20261209.sql` | 整库备份归档（V56 全量，68 表 = 67 业务表 + `flyway_schema_history`） | 不参与初始化；需要恢复时手工导入 |
 
 `sql/` 只保留两个人工运维脚本 + 一个整库快照归档，不再承担建库、建表或种子数据初始化。
 
-Flyway V1~V55 迁移内容（按实际文件名，后端首次启动自动执行）：
+Flyway V1~V56 迁移内容（按实际文件名，后端首次启动自动执行）：
 
 | 版本 | 文件名 | 内容 |
 |------|--------|------|
@@ -383,8 +384,9 @@ Flyway V1~V55 迁移内容（按实际文件名，后端首次启动自动执行
 | V53 | `V53__energy_benchmark_standard_fix.sql` | 能效对标标准号/限额校正：按现行国标 3 级限定值更新 8 条，删除无现行标准的 NCM 前驱体基准；修正煤炭、焦炭、电解铝、粗钢、水泥、火电、磷酸二铵标准号与指标口径 |
 | V54 | `V54__legal_citation_and_grid_factor_fix.sql` | 政策文号（环气候〔2025〕23号、环气候〔2024〕30号、CCER 令第31号、发改环资〔2022〕622号）与 CBAM (EU) 2025/2083/2023-1773 生效日修正；合规日历正式期节点；Scope 3 类别编号；贵州电网因子 0.4989（公告2024年第33号） |
 | V55 | `V55__policy_citation_audit_fix.sql` | 政策库自查：发电设施指南改 环办气候函〔2022〕485号（并注明 2026 年 237 号更新）、三项规则改 生态环境部公告2021年第21号、CBAM 2023/956 公布/生效日与 2023/1773 公布日修正 |
+| V56 | `V56__restore_cbam_dict_and_config.sql` | 幂等补齐旧基线库缺失的 `CBAM_FACTOR_YEAR` 9 个年度字典项与 `cbam.eua.price` 配置（对齐 V2 种子） |
 
-> **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V55 连续迁移允许缺 V21。
+> **V21 说明**：V21 为预留版本，未创建迁移文件；Flyway `out-of-order=false` 下不要补建 V21，V1→V56 连续迁移允许缺 V21。
 > **空壳表清理（V45）**：`ent_facility`、`sc_supplier_contract`、`ent_rectify_budget`、`sys_server_metric` 仅有种子数据、无代码读写，已删除；`sys_permission` / `sys_role_permission` / `sys_user_role` 已接入动态 RBAC，`ai_conversation` / `ai_message` 已接入 AI 会话历史，`sys_verify_log` 已接入公开验真留痕。
 > **业务闭环字段（V46）**：`ent_product_footprint` 增加 EPD 证书字段 `epd_file_id` / `epd_verify_hash` / `epd_issue_by` / `epd_issue_time`；`ent_cbam_declaration` 增加报送/审核字段 `submit_time` / `review_by` / `review_time` / `review_comment` / `receipt_file_id` / `receipt_hash`。仅扩列，不新增表。
 > **审批与归档字段（V47）**：`fin_credit_apply` 增加批复额度与审批意见字段（审批通过回写 `fin_credit_profile.credit_quota`）；`ent_rectify_issue` 增加闭环确认字段；`gov_inspection_task` 增加归档文件与归档时间。仅扩列，不新增表。
@@ -545,7 +547,7 @@ docker compose --env-file .env up -d --build
 - 默认 `deploy/nginx.conf` 为 HTTP 直接服务，开箱即可启动；生产 HTTPS 用覆盖文件启用：证书放到 `deploy/ssl/cert.pem`/`key.pem`，执行 `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`（`${HTTPS_PORT:-443}` → 8443，TLS 实例使用 `nginx.ssl.conf`），无需手改 compose。
 - `deploy/nginx.conf` 已针对 **SSE 长连接（AI 碳管家流式回答）** 关闭代理缓冲、放大超时。
 - 后端 Docker 构建默认使用 `backend/docker-maven-settings.xml` 中的阿里云 Maven 镜像；海外构建可把 url 换成 Maven Central。
-- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V55，Docker 与单独 jar 的初始化路径完全一致。
+- MySQL 容器只创建空库，不再挂载 `sql/` 初始化脚本；后端首次启动由 Flyway 从空库顺序执行 V1→V56，Docker 与单独 jar 的初始化路径完全一致。
 - 回滚：保留上一版 jar 与 dist，切换后重启即可；数据库升级前必须备份。
 
 ### 生产上线验证清单
@@ -638,7 +640,7 @@ powershell -ExecutionPolicy Bypass -File deploy/restore.ps1 -File deploy/backups
 - **Windows 下 npm 命令找不到**：PowerShell 用 `npm.cmd run dev`（Git Bash 用 `npm` 即可）。
 - **后端编译报 JDK 版本错误**：必须显式指定 Temurin17，系统默认 JDK 不可用。
 - **IDEA 报「Port 8082 was already in use」**：已有另一个后端实例占用 8082，先停掉它（同一时间只能跑一个后端）。
-- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V55；数据库故障不再自动切换演示数据。
+- **接口报 500 / 无数据**：检查 MySQL 连接；首次启动 Flyway 已自动执行 V1~V56；数据库故障不再自动切换演示数据。
 - **AI 回答是固定话术**：未填 `DASHSCOPE_API_KEY`，自动走本地知识库降级；填入后即 qwen-plus 实时回答。
 - **物流地图白屏 / CSP 报错**：前端默认 Canvas 地理底图，不加载高德 JSAPI（2.0 需要 eval/blob worker，与最小权限 CSP 冲突）；确需高德底图时设 `VITE_AMAP_JSAPI_ENABLED=true` 并同步放宽 nginx CSP。
 
