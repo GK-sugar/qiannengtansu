@@ -116,7 +116,7 @@
 | 数据库表 | 67 张业务表 | 不含 `flyway_schema_history`；建表 76 − 删表 9 |
 | 排放因子 | 38 条生效 | 能源燃烧 20 / 材料隐含 4 / 工业过程 10 / 运输 4 |
 | 数据库迁移 | 53 个 SQL 脚本 + V35/V44 Java 迁移 | Flyway V1~V56（V21 预留） |
-| 测试 | 后端 104 个测试类（437 个 @Test + 1 个 @ParameterizedTest，全量 445 用例）；前端 Vitest 18 文件 56 用例 | 核算/CBAM、AI 隔离、哈希链、RBAC、MockMvc、Scope 3、审计脱敏等回归 |
+| 测试 | 后端 104 个测试类（439 个 @Test + 1 个 @ParameterizedTest，全量 447 用例）；前端 Vitest 18 文件 56 用例 | 核算/CBAM、AI 隔离、哈希链、RBAC、MockMvc、Scope 3、审计脱敏等回归 |
 
 ## 技术栈
 
@@ -313,7 +313,7 @@ docker compose --env-file .env up -d --build
 
 ## 测试
 
-- **后端**：`mvn test`，445 用例全通过；覆盖核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权、证据链隔离、Scope 3 分摊、404 映射、审计过滤/脱敏/快照、开放 API 机构隔离、JWT 吊销等。
+- **后端**：`mvn test`，447 用例全通过；覆盖核算/CBAM、AI 隔离、哈希链、RBAC、Screen、CBAM 验真/证书四值/文件下载授权、证据链隔离、Scope 3 分摊、404 映射、审计过滤/脱敏/快照、开放 API 机构隔离、JWT 吊销等。
 - **前端**：`npm run test`（Vitest 18 文件 56 用例）+ `npm run type-check`。
 - **关键链路**：真实 JWT 登录 → 化验单识别 → 确认入库 → AI 流式回答 → 核算标准切换 → 物流路径与 Canvas 轨迹（严格 CSP 下无 eval/worker 违规）。
 - **降级与存证**：MySQL / Redis / 大模型 / 地图 / OSS 不可用时返回明确错误或空状态，不注入演示数据；哈希链一键验链，篡改任意区块整链断裂并标红；公开验真页比对 token 与存证。
