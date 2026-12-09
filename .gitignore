@@ -28,6 +28,7 @@ logs/
 # editor
 .idea/
 .vscode/
+.vs/
 .DS_Store
 # 本地存储（运行生成文件）；data/ceads 为 CEADs 公开数据，需纳入仓库供队友复现
 /data/*
