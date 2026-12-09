@@ -155,9 +155,9 @@ class FlywayMigrationCheckTest {
             }
             try (ResultSet result = statement.executeQuery(
                     "SELECT COUNT(*) FROM compliance_calendar "
-                            + "WHERE deadline_md NOT REGEXP '^[0-9]{2}-[0-9]{2}$'")) {
+                            + "WHERE deadline_md NOT REGEXP '^([0-9]{2}-[0-9]{2}|[0-9]{4}-[0-9]{2}-[0-9]{2})$'")) {
                 assertTrue(result.next());
-                assertEquals(0, result.getInt(1), "V34 合规日历仍有不可解析 deadline");
+                assertEquals(0, result.getInt(1), "V34 合规日历仍有不可解析 deadline（支持 MM-dd 或 YYYY-MM-DD）");
             }
 
             // V36：有产品的企业，活动数据 product_id 应已回填，且不能悬空

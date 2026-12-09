@@ -145,7 +145,8 @@ public class OpsScheduledTask {
     }
 
     /**
-     * 把 compliance_calendar.deadline_md (MM-dd) + period_type 解析成具体年份的截止日期。
+     * 把 compliance_calendar.deadline_md（MM-dd 或一次性 YYYY-MM-DD）+ period_type 解析成具体年份的截止日期。
+     * 一次性 YYYY-MM-DD 已过期返回 null，避免每日重复逾期提醒；
      * ANNUAL → 当年 MM-dd（已过则按明年）；
      * QUARTERLY → 当前季度末；
      * MONTHLY → 下个月的 MM-dd（已过则下下个月）。
@@ -157,6 +158,10 @@ public class OpsScheduledTask {
     /** 可测试的 deadline 解析：ANNUAL / QUARTERLY / MONTHLY 统一返回具体日期。 */
     static LocalDate resolveDeadlineValue(String deadlineMd, String periodType, LocalDate today) {
         try {
+            if (deadlineMd != null && deadlineMd.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                LocalDate oneOff = LocalDate.parse(deadlineMd);
+                return oneOff.isBefore(today) ? null : oneOff;
+            }
             String[] parts = deadlineMd.split("-");
             int mm = Integer.parseInt(parts[0]);
             int dd = Integer.parseInt(parts[1]);
