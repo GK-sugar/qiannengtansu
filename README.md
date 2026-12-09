@@ -2,7 +2,7 @@
 
 前后端分离的碳足迹「双轨合规 + 多级溯源」系统，覆盖 **碳数据采集 → 智能核算 → 哈希链验真 → 电子护照 → 绿色金融** 全链路，面向贵州省重点产业（煤矿 / 新能源材料工厂），按 **企业端 / 省生态环境厅端 / 第三方核查机构端 / 国家级审批部门端 / 超级管理员端** 五端隔离，数据按国家 / 省 / 市 / 企业四级权限管控。
 
-> 法规对齐：双碳工作意见（2030 碳达峰 / 2060 碳中和）、生态环境部《碳排放权交易管理办法（试行）》、环气候〔2025〕23 号（钢铁/水泥/铝冶炼纳入全国碳市场）、环气候〔2024〕30 号（碳足迹管理体系）、温室气体自愿减排交易管理办法（令第 31 号，2026-09-20 修正）、GB/T 32150/32151 核算系列；行业参考交规划发〔2022〕56 号、JR/T 0227—2021。
+> 法规对齐：双碳工作意见（2030 碳达峰 / 2060 碳中和）、生态环境部《碳排放权交易管理办法（试行）》、环气候〔2025〕23 号（钢铁/水泥/铝冶炼纳入全国碳市场）、环气候〔2024〕30 号（碳足迹管理体系）、温室气体自愿减排交易管理办法（令第 31 号）、GB/T 32150/32151 核算系列；行业参考交规划发〔2022〕56 号、JR/T 0227—2021。
 
 - 项目性质：两周极速开发课程实践 · 企业级 / 政务级 SaaS 演示平台。
 - 文档单一入口：功能、数字与状态以本文件为准；原《功能清单与需求分析》《可持续优化方案》《产业链说明》已并入并删除。
@@ -106,7 +106,7 @@
 └─ 注册申请 /register：企业/机构提交证照，省级初审 → 国家终审 → 自动开通；申请单号 + 预留手机号可查进度
 ```
 
-## 工程指标（2026-12-09 实测）
+## 工程指标
 
 | 指标 | 数值 | 说明 |
 |------|------|------|
@@ -130,6 +130,39 @@
 | 地图 / AI | 高德 JS API 2.0（可选）· 百炼 DashScope qwen-plus / qwen3-vl-plus |
 | 存储 / 监控 | 阿里云 OSS（可选，降级本机磁盘）· Actuator + Micrometer |
 | 部署 | Nginx + Docker Compose（HTTPS/HSTS/CSP、SSE 长连接） |
+
+## 目录结构
+
+```text
+黔能碳溯/
+├─ backend/                         Spring Boot 3.3 单体服务（端口 8082）
+│  ├─ pom.xml
+│  └─ src/main/
+│     ├─ java/com/qnct/
+│     │  ├─ controller/             53 个控制器、196 个接口
+│     │  ├─ service/                核算引擎 / 哈希链 / AI 网关 / 视觉网关
+│     │  ├─ mapper/ entity/ dto/    MyBatis-Plus 数据访问（67 张业务表）
+│     │  ├─ config/ security/       JWT、URL 角色隔离、数据域拦截
+│     │  └─ common/ task/ util/     统一响应体 / 定时任务 / 工具
+│     ├─ java/db/migration/         V35 / V44 Java 迁移
+│     └─ resources/
+│        ├─ application*.yml        公共 / dev / prod 配置（环境变量占位）
+│        ├─ ai/                     项目知识 project-knowledge.md + 页面目录
+│        └─ db/migration/           Flyway V1~V56（53 个 SQL 脚本）
+├─ frontend/                        Vue 3 + Vite + TS（端口 5175）
+│  ├─ vite.config.ts                /api 代理到 8082
+│  └─ src/
+│     ├─ views/                     views 页面 52 个（五端 + 公共页）
+│     ├─ components/ layout/        公共组件（StatCard 等）与主布局
+│     ├─ router/ stores/ utils/     路由守卫 / Pinia / Axios / 演示账号
+│     ├─ config/ styles/ assets/    配置 / 全局样式 / 自绘素材
+│     └─ **/*.test.ts               前端 Vitest 18 文件 56 用例
+├─ sql/                             运维脚本 + snapshot 整库快照
+├─ deploy/                          docker-compose / nginx / .env.example
+├─ scripts/                         build-backend / start-backend / gen-assets
+├─ docs/                            注册审批状态机等补充文档
+└─ README.md                        唯一文档入口
+```
 
 ## 快速开始
 
@@ -232,7 +265,7 @@ Dev 代理将 `/api` 转发到 8082；生产构建 `npm run build`，产物 `fro
 - **F10 哈希链**：`h_i = SHA256(salt ‖ h_{i−1} ‖ SHA256(data_i ‖ salt))`，任意篡改整链断裂。
 - **F11 护照验真签名**：`token = SHA256(passport_no + ":" + site_salt)` 取前 16 位。
 - **F12 大屏热力分级**：市州排放 ÷ 全省总量映射五级着色。
-- **F13 CBAM 关税影响**：`影响额 ≈ Q出口 × I产品 × (1 − CBAM 因子) × EUA 参考价`；EUA 87.27 €/tCO₂e（2026-11-19），因子 2026 年 97.5% → 2034 年 0%。
+- **F13 CBAM 关税影响**：`影响额 ≈ Q出口 × I产品 × (1 − CBAM 因子) × EUA 参考价`；EUA 参考价 87.27 €/tCO₂e，因子 2026 年 97.5% → 2034 年 0%。
 
 ## API 摘要
 
