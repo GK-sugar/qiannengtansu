@@ -319,8 +319,8 @@ Dev 代理自动把 `/api` 转发到后端 8082。生产构建：`npm run build`
 | 文件 | 用途 | 实跑结论 |
 | --- | --- | --- |
 | `backend/src/main/resources/db/migration/V1~V55` | Flyway 迁移（**52 个 SQL 脚本 + V35/V44 Java 迁移**，V21 预留） | 唯一数据库初始化入口，自动创建 `flyway_schema_history` |
-| `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT |
-| `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；保留账号/字典/标准库 |
+| `sql/update_emission_factor_yearly.sql` | 排放因子年度换版模板 | 手工执行：旧版置 EXPIRED + 新版 INSERT；示例值需按当期公告替换（全国 0.5366 / 贵州 0.4989 为当前示例） |
+| `sql/cleanup_demo_data.sql` | 演示业务数据清理 | 手工执行，默认不跑；清业务数据（含证据链/审计快照）并重置哈希链、CBAM 证书序列，保留账号/字典/标准库 |
 | `sql/snapshot/qnct_full_20261205.sql` | 整库备份归档（70 表 + `flyway_schema_history`） | 不参与初始化；需要恢复时手工导入 |
 
 `sql/` 只保留两个人工运维脚本 + 一个整库快照归档，不再承担建库、建表或种子数据初始化。
